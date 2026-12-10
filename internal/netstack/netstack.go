@@ -130,6 +130,12 @@ func (ns *Stack) Run(ctx context.Context) error {
 			go ns.h.HandleEcho(e)
 			continue
 		}
+		if hiddenEcho(p) {
+			// an echo request parseEcho cannot take (fragmented, behind
+			// IPv6 extension headers): the stack would reassemble and
+			// answer it itself, so it is dropped
+			continue
+		}
 		var proto tcpip.NetworkProtocolNumber
 		switch p[0] >> 4 {
 		case 4:
@@ -301,4 +307,107 @@ func checksum(b []byte, initial uint32) uint16 {
 		sum = sum&0xffff + sum>>16
 	}
 	return uint16(sum)
+}
+
+// hiddenEcho reports packets that may carry an ICMP echo request that
+// parseEcho does not take: IPv4 ICMP fragments, and IPv6 packets whose
+// ICMPv6 header follows extension headers or a fragment header.
+func hiddenEcho(p []byte) bool {
+	switch p[0] >> 4 {
+	case 4:
+		if len(p) < header.IPv4MinimumSize {
+			return false
+		}
+		ip := header.IPv4(p)
+		return ip.Protocol() == uint8(header.ICMPv4ProtocolNumber) && (ip.More() || ip.FragmentOffset() != 0)
+	case 6:
+		if len(p) < header.IPv6MinimumSize {
+			return false
+		}
+		next := p[6]
+		off := header.IPv6MinimumSize
+		fragmented := false
+		for i := 0; i < 8; i++ {
+			switch next {
+			case 0, 43, 60: // hop-by-hop, routing, destination options
+				if len(p) < off+8 {
+					return true
+				}
+				next, off = p[off], off+8*(int(p[off+1])+1)
+			case 44: // fragment
+				if len(p) < off+8 {
+					return true
+				}
+				fragmented = true
+				next, off = p[off], off+8
+			case 58: // ICMPv6
+				if off == header.IPv6MinimumSize && !fragmented {
+					return false // parseEcho's case; not an echo request
+				}
+				if fragmented || len(p) < off+1 {
+					return true
+				}
+				return p[off] == uint8(header.ICMPv6EchoRequest)
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// Unreachable tells the system that the flow from src to dst (proto 6 =
+// TCP, 17 = UDP) is refused, as if from dst: ICMP port unreachable (or
+// ICMPv6 code 4), as a firewall's reject does by default; systems report
+// it to the socket as "connection refused". A rejected UDP flow gets this
+// instead of a silent drop.
+func (ns *Stack) Unreachable(src, dst netip.AddrPort, proto uint8) {
+	// the quoted packet: the flow's IP header and 8 bytes of its transport
+	// header (ports, then zeros)
+	var l4 [8]byte
+	binary.BigEndian.PutUint16(l4[0:], src.Port())
+	binary.BigEndian.PutUint16(l4[2:], dst.Port())
+	if src.Addr().Is4() {
+		quoted := make([]byte, header.IPv4MinimumSize+8)
+		q := header.IPv4(quoted)
+		q.Encode(&header.IPv4Fields{TotalLength: uint16(len(quoted)), TTL: 64, Protocol: proto,
+			SrcAddr: tcpip.AddrFrom4(src.Addr().As4()), DstAddr: tcpip.AddrFrom4(dst.Addr().As4())})
+		q.SetChecksum(^q.CalculateChecksum())
+		copy(quoted[header.IPv4MinimumSize:], l4[:])
+		b := make([]byte, header.IPv4MinimumSize+header.ICMPv4MinimumSize+len(quoted))
+		ip := header.IPv4(b)
+		ip.Encode(&header.IPv4Fields{TotalLength: uint16(len(b)), TTL: 64, Protocol: uint8(header.ICMPv4ProtocolNumber),
+			SrcAddr: tcpip.AddrFrom4(dst.Addr().As4()), DstAddr: tcpip.AddrFrom4(src.Addr().As4())})
+		ip.SetChecksum(^ip.CalculateChecksum())
+		icmp := header.ICMPv4(ip.Payload())
+		icmp.SetType(header.ICMPv4DstUnreachable)
+		icmp.SetCode(header.ICMPv4PortUnreachable)
+		copy(icmp.Payload(), quoted)
+		icmp.SetChecksum(0)
+		icmp.SetChecksum(^checksum(icmp, 0))
+		ns.write(b)
+		return
+	}
+	quoted := make([]byte, header.IPv6MinimumSize+8)
+	q := header.IPv6(quoted)
+	qs, qd := tcpip.AddrFrom16(src.Addr().As16()), tcpip.AddrFrom16(dst.Addr().As16())
+	q.Encode(&header.IPv6Fields{PayloadLength: 8, TransportProtocol: tcpip.TransportProtocolNumber(proto),
+		HopLimit: 64, SrcAddr: qs, DstAddr: qd})
+	copy(quoted[header.IPv6MinimumSize:], l4[:])
+	b := make([]byte, header.IPv6MinimumSize+header.ICMPv6DstUnreachableMinimumSize+len(quoted))
+	ip := header.IPv6(b)
+	ip.Encode(&header.IPv6Fields{PayloadLength: uint16(len(b) - header.IPv6MinimumSize),
+		TransportProtocol: header.ICMPv6ProtocolNumber, HopLimit: 64, SrcAddr: qd, DstAddr: qs})
+	icmp := header.ICMPv6(ip.Payload())
+	icmp.SetType(header.ICMPv6DstUnreachable)
+	icmp.SetCode(header.ICMPv6PortUnreachable)
+	payload := b[header.IPv6MinimumSize+header.ICMPv6DstUnreachableMinimumSize:]
+	copy(payload, quoted)
+	icmp.SetChecksum(0)
+	icmp.SetChecksum(header.ICMPv6Checksum(header.ICMPv6ChecksumParams{
+		Header: icmp[:header.ICMPv6DstUnreachableMinimumSize], Src: qd, Dst: qs,
+		PayloadCsum: checksum(payload, 0), PayloadLen: len(payload),
+	}))
+	ns.write(b)
 }
