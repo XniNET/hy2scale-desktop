@@ -3,7 +3,7 @@ module github.com/xninets/hy2scale-desktop
 go 1.27.0
 
 require (
-	github.com/FrankoonG/hy2scale/core v0.0.0-20261210162416-622fcc6e18bb
+	github.com/FrankoonG/hy2scale/core v0.0.0-20261210193855-95c5d17928ed
 	github.com/apernet/hysteria/core/v2 v2.14.0
 	github.com/ebitengine/purego v0.11.3
 	go.yaml.in/yaml/v3 v3.0.5

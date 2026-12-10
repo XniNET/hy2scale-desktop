@@ -80,6 +80,9 @@ type gatewayState struct {
 	cancel context.CancelFunc
 	cfg    Gateway
 	st     GatewayStatus
+	// wake cuts the retry wait short (a punched gateway, when the
+	// device's addresses change).
+	wake chan struct{}
 }
 
 // CoreVersion is the hy2scale version of the core this client embeds; it
@@ -163,6 +166,7 @@ func (e *Engine) Run(ctx context.Context) {
 	go e.node.StartLatencyProber(ctx)
 	go e.node.StartRateTicker(ctx)
 	e.syncGateways()
+	go e.watchPunch(ctx)
 	<-ctx.Done()
 	e.mu.Lock()
 	for _, g := range e.gateways {
@@ -215,7 +219,7 @@ func (e *Engine) syncGateways() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(e.runCtx)
-		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
+		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}, wake: make(chan struct{}, 1)}
 		e.gateways[name] = gs
 		go e.joinLoop(ctx, gs)
 	}
@@ -223,7 +227,7 @@ func (e *Engine) syncGateways() {
 
 func sameGateway(a, b Gateway) bool {
 	return a.Name == b.Name && slices.Equal(a.Addrs, b.Addrs) && a.Password == b.Password &&
-		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA
+		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA && samePunch(a.Punch, b.Punch)
 }
 
 // Gateways reports every configured gateway.
@@ -297,6 +301,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 		case <-ctx.Done():
 			return
 		case <-time.After(backoff):
+		case <-gs.wake:
 		}
 		backoff = min(backoff*2, 30*time.Second)
 	}
@@ -306,8 +311,8 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 // credentials. The client never falls back to registering or plain hy2.
 var ErrNotAccess = errors.New("the gateway does not grant node access to this user")
 
-// join dials the gateway's addresses in order and attaches the first that
-// answers. It returns when the attachment ends.
+// join tries the gateway's addresses in order, then punches if configured.
+// It returns when the attachment ends.
 func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	g := gs.cfg
 	tlsCfg, err := tlsConfig(g)
@@ -321,41 +326,60 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 			lastErr = err
 			continue
 		}
-		c, _, err := hyclient.NewClient(&hyclient.Config{
-			ConnFactory: connFactory{e.opts.Bypass},
-			ServerAddr:  ra,
-			Auth:        g.Password,
-			TLSConfig:   tlsCfg,
-			QUICConfig: hyclient.QUICConfig{
-				InitialStreamReceiveWindow: 8 << 20, MaxStreamReceiveWindow: 8 << 20,
-				InitialConnectionReceiveWindow: 16 << 20, MaxConnectionReceiveWindow: 16 << 20,
-			},
-		})
+		client, err := dialGateway(connFactory{e.opts.Bypass}, ra, g.Password, tlsCfg)
 		if err != nil {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
 		}
-		err = e.node.AttachAccess(ctx, g.Name, c, func(actual string) bool {
-			e.setStatus(gs, func(s *GatewayStatus) {
-				s.Connected, s.Since, s.Addr, s.LastErr = true, time.Now(), addr, ""
-				s.Actual = ""
-				if actual != g.Name {
-					s.Actual = actual
-				}
-			})
-			if actual != g.Name {
-				e.logf("gateway %s reports the name %q: paths must use that name", g.Name, actual)
-			}
-			e.tree.Kick()
-			return true
-		})
-		c.Close()
-		if errors.Is(err, node.ErrAccessRefused) {
-			return addr, ErrNotAccess
+		answered, err := e.attachGateway(ctx, gs, client, addr)
+		if answered || g.Punch == nil || ctx.Err() != nil {
+			return addr, err
 		}
-		return addr, err
+		lastErr = err
+	}
+	if g.Punch != nil && ctx.Err() == nil {
+		return e.joinPunched(ctx, gs, tlsCfg)
 	}
 	return "", lastErr
+}
+
+func dialGateway(factory hyclient.ConnFactory, addr net.Addr, password string, tlsCfg hyclient.TLSConfig) (hyclient.Client, error) {
+	client, _, err := hyclient.NewClient(&hyclient.Config{
+		ConnFactory: factory,
+		ServerAddr:  addr,
+		Auth:        password,
+		TLSConfig:   tlsCfg,
+		QUICConfig: hyclient.QUICConfig{
+			InitialStreamReceiveWindow: 8 << 20, MaxStreamReceiveWindow: 8 << 20,
+			InitialConnectionReceiveWindow: 16 << 20, MaxConnectionReceiveWindow: 16 << 20,
+		},
+	})
+	return client, err
+}
+
+func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyclient.Client, addr string) (bool, error) {
+	defer client.Close()
+	g := gs.cfg
+	answered := false
+	err := e.node.AttachAccess(ctx, g.Name, client, func(actual string) bool {
+		answered = true
+		e.setStatus(gs, func(s *GatewayStatus) {
+			s.Connected, s.Since, s.Addr, s.LastErr = true, time.Now(), addr, ""
+			s.Actual = ""
+			if actual != g.Name {
+				s.Actual = actual
+			}
+		})
+		if actual != g.Name {
+			e.logf("gateway %s reports the name %q: paths must use that name", g.Name, actual)
+		}
+		e.tree.Kick()
+		return true
+	})
+	if errors.Is(err, node.ErrAccessRefused) {
+		err = ErrNotAccess
+	}
+	return answered, err
 }
 
 func tlsConfig(g Gateway) (hyclient.TLSConfig, error) {

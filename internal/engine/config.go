@@ -17,7 +17,8 @@ type Gateway struct {
 	Name string `yaml:"name" json:"name"`
 	// Addrs: hy2 addresses ("host:port"). The first is dialled first; the
 	// others are tried in order when it fails.
-	Addrs []string `yaml:"addrs" json:"addrs"`
+	Addrs []string     `yaml:"addrs" json:"addrs"`
+	Punch *PunchConfig `yaml:"punch,omitempty" json:"punch,omitempty"`
 	// Password: the user's password on that node.
 	Password string `yaml:"password" json:"password"`
 	// TLS: SNI (default "hy2scale"), Insecure (accept any certificate),
@@ -27,6 +28,17 @@ type Gateway struct {
 	CA       string `yaml:"ca,omitempty" json:"ca,omitempty"`
 	// Disabled: configured but not joined.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+}
+
+// PunchConfig enables a punched connection after direct addresses fail.
+type PunchConfig struct {
+	// Signal lists mesh paths ending at the gateway, in fallback order.
+	Signal []string `yaml:"signal" json:"signal"`
+	// Family is "ipv4", "ipv6", or empty for both.
+	Family    string `yaml:"family,omitempty" json:"family,omitempty"`
+	NoPortMap bool   `yaml:"no_port_map,omitempty" json:"no_port_map,omitempty"`
+	// NoBirthday turns off the many-socket method for a random-port NAT.
+	NoBirthday bool `yaml:"no_birthday,omitempty" json:"no_birthday,omitempty"`
 }
 
 // Config is the engine's configuration.
@@ -71,7 +83,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: name contains /", g.Name)
 		case seen[g.Name]:
 			return fmt.Errorf("config: gateway %q: duplicate name", g.Name)
-		case len(g.Addrs) == 0:
+		case len(g.Addrs) == 0 && g.Punch == nil:
 			return fmt.Errorf("config: gateway %q: no address", g.Name)
 		}
 		seen[g.Name] = true
