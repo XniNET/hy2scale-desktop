@@ -21,8 +21,12 @@ type kroute struct {
 	gw    route.Addr
 }
 
+// cloned: a route the kernel cloned or a link-layer (ARP/ND) entry. A
+// static route is never one of them: macOS also sets RTF_LLINFO on IPv6
+// host routes added to a point-to-point interface (flags UHLS), and
+// skipping those made every Apply add them again.
 func (r kroute) cloned() bool {
-	return r.flags&(unix.RTF_WASCLONED|unix.RTF_LLINFO) != 0
+	return r.flags&unix.RTF_STATIC == 0 && r.flags&(unix.RTF_WASCLONED|unix.RTF_LLINFO) != 0
 }
 
 func (r kroute) scoped() bool { return r.flags&unix.RTF_IFSCOPE != 0 }
