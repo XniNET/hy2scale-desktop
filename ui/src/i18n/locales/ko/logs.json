@@ -1,0 +1,19 @@
+{
+  "logs.all": "전체",
+  "logs.allSources": "모든 출처",
+  "logs.download": "다운로드",
+  "logs.empty": "로그 없음",
+  "logs.error": "오류",
+  "logs.latest": "최신",
+  "logs.loadFailed": "불러오기 실패",
+  "logs.lvl.error": "오류",
+  "logs.lvl.info": "정보",
+  "logs.lvl.warn": "경고",
+  "logs.newLines": "새 로그 {{count}}개",
+  "logs.olderDropped": "이전 로그는 보관되지 않음",
+  "logs.refresh": "새로 고침",
+  "logs.search": "검색",
+  "logs.title": "로그",
+  "logs.warn": "경고",
+  "logs.wrap": "줄 바꿈"
+}

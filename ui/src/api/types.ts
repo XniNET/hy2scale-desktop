@@ -1,0 +1,267 @@
+// Shapes of the daemon's control API (Go: internal/api, internal/client,
+// internal/engine, core/node) and of the app shell (internal/uiserver).
+import type { PolicyConfig } from './policy';
+
+export type CaptureState = 'off' | 'connecting' | 'on' | 'error';
+
+export interface State {
+  state: CaptureState;
+  since: string;
+  error?: string;
+}
+
+export interface Cause {
+  policy?: string;
+  path: string;
+  rule?: string;
+  reason: string;
+  full?: boolean;
+}
+
+export interface CaptureSummary {
+  mode: 'selective' | 'full';
+  full4?: boolean;
+  full6?: boolean;
+  prefixes: number;
+  host_routes: number;
+  full_by?: Cause[];
+}
+
+export interface Traffic {
+  exit_up: number;
+  exit_down: number;
+  direct_up: number;
+  direct_down: number;
+  active: number;
+  total: number;
+  denied_total: number;
+}
+
+export interface TrafficNow extends Traffic {
+  up_rate: number;
+  down_rate: number;
+  exit_up_rate: number;
+  exit_down_rate: number;
+}
+
+export interface TrafficSample {
+  t: number;
+  exit_up: number;
+  exit_down: number;
+  direct_up: number;
+  direct_down: number;
+}
+
+export interface GatewayStatus {
+  name: string;
+  actual?: string;
+  addr?: string;
+  connected: boolean;
+  since?: string;
+  mode?: 'restricted' | 'full';
+  last_error?: string;
+  punched?: boolean;
+  latency_ms?: number;
+  tx_rate?: number;
+  rx_rate?: number;
+  conns?: number;
+  conns_up?: number;
+}
+
+export interface ReconcileStats {
+  applies: number;
+  repairs: number;
+  last_repair?: string;
+  last_report?: string;
+  last_error?: string;
+}
+
+export interface Status {
+  version: string;
+  core_version: string;
+  name: string;
+  started: string;
+  state: State;
+  capture: CaptureSummary;
+  gateways: GatewayStatus[];
+  traffic: TrafficNow;
+  reconcile: ReconcileStats;
+}
+
+export interface System {
+  os: 'darwin' | 'windows' | string;
+  arch: string;
+  version: string;
+  core_version: string;
+  hostname: string;
+  instance: string;
+  tun?: string;
+  uplink?: string;
+  uplink_v4: boolean;
+  uplink_v6: boolean;
+  uplink_dns?: string[];
+  config_path: string;
+  block_other_dns: boolean;
+}
+
+/** A node as its parent sees it (core/node TreePeer). */
+export interface TreePeer {
+  name: string;
+  exit_node: boolean;
+  direction: string;
+  via: string;
+  latency_ms: number;
+  nested: boolean;
+  disabled?: boolean;
+  native?: boolean;
+  version?: string;
+  conns?: number;
+  conns_up?: number;
+  punched?: string[];
+  tx_rate: number;
+  rx_rate: number;
+  max_rate?: number;
+  /** public address per family; null = unknown */
+  egress: { ipv4?: EgressIP | null; ipv6?: EgressIP | null } | null;
+  egress_probed?: boolean;
+  connected?: boolean;
+  incompatible?: boolean;
+  [k: string]: unknown;
+}
+
+export interface EgressIP {
+  ip?: string;
+  ok?: boolean;
+  [k: string]: unknown;
+}
+
+/** path ("G1", "G1/X") → its children. */
+export type Tree = Record<string, TreePeer[]>;
+
+export interface PunchConfig {
+  signal: string[];
+  family?: '' | 'ipv4' | 'ipv6';
+  no_port_map?: boolean;
+  no_birthday?: boolean;
+}
+
+export interface Gateway {
+  name: string;
+  addrs: string[];
+  punch?: PunchConfig;
+  password: string;
+  sni?: string;
+  insecure?: boolean;
+  ca?: string;
+  disabled?: boolean;
+}
+
+/** The configuration file (daemon.File). */
+export interface Config {
+  name: string;
+  instance: string;
+  gateways: Gateway[];
+  nested?: string[];
+  disabled_paths?: string[];
+  policy?: PolicyConfig | null;
+  geoip?: string[];
+  dns_upstreams?: string;
+  tun: { name: string; mtu: number };
+  connect: boolean;
+}
+
+export interface ConfigDoc {
+  revision: string;
+  path: string;
+  config: Config;
+}
+
+export type FlowAction = 'exit' | 'default' | 'deny' | 'reject' | 'failed';
+
+export interface FlowInfo {
+  id: number;
+  net: 'tcp' | 'udp' | string;
+  src: string;
+  dst: string;
+  host?: string;
+  action: FlowAction;
+  paths?: string[];
+  mode?: '' | 'quality' | 'aggregate';
+  policy?: string;
+  policy_name?: string;
+  rule?: string;
+  rule_name?: string;
+  rule_path?: number[];
+  reason?: string;
+  start: string;
+  end?: string;
+  up: number;
+  down: number;
+  error?: string;
+}
+
+export interface Flows {
+  live: FlowInfo[];
+  recent: FlowInfo[];
+}
+
+export interface LogEntry {
+  seq: number;
+  time: string;
+  level: 'info' | 'warn' | 'error';
+  source: string;
+  msg: string;
+}
+
+export interface Capture extends CaptureSummary {
+  list: string[];
+  truncated?: boolean;
+  host_list: string[];
+  causes: Cause[];
+  always: string[];
+  dns_servers: string[];
+}
+
+export interface Explain {
+  net?: 'tcp' | 'udp' | 'icmp';
+  host: string;
+  port: number;
+}
+
+export interface Decision {
+  action: Exclude<FlowAction, 'failed'>;
+  paths?: string[];
+  mode?: '' | 'quality' | 'aggregate';
+  policy?: string;
+  policy_name?: string;
+  rule?: string;
+  rule_name?: string;
+  rule_path?: number[];
+  reason?: string;
+  chain?: { policy: string; policy_name: string; rule: string; rule_name?: string; path: number[]; otherwise?: boolean; depth: number }[];
+  fields?: Record<string, string>;
+  captured: boolean;
+  error?: string;
+}
+
+/** The app shell (not the daemon). */
+export interface ShellInfo {
+  version: string;
+  os: string;
+  arch: string;
+  /** the app starts at login */
+  autostart: boolean;
+  /** the daemon: installed as a service, and reachable */
+  service: { installed: boolean; running: boolean; path?: string };
+  /** dev harness: native actions are simulated */
+  dev?: boolean;
+}
+
+/** One line of the event stream. */
+export type LiveEvent =
+  | { type: 'status'; data: Status }
+  | { type: 'tree'; data: Tree }
+  | { type: 'log'; data: LogEntry }
+  | { type: 'flows'; data: Flows }
+  | { type: 'daemon'; data: { up: boolean; error?: string } }
+  | { type: 'shell'; data: Partial<ShellInfo> };

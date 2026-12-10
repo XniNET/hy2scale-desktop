@@ -1,0 +1,19 @@
+{
+  "logs.all": "全部",
+  "logs.allSources": "全部来源",
+  "logs.download": "下载",
+  "logs.empty": "暂无日志",
+  "logs.error": "错误",
+  "logs.latest": "最新",
+  "logs.loadFailed": "加载失败",
+  "logs.lvl.error": "错误",
+  "logs.lvl.info": "信息",
+  "logs.lvl.warn": "警告",
+  "logs.newLines": "{{count}} 条新日志",
+  "logs.olderDropped": "更早的日志已不再保留",
+  "logs.refresh": "刷新",
+  "logs.search": "搜索",
+  "logs.title": "日志",
+  "logs.warn": "警告",
+  "logs.wrap": "自动换行"
+}

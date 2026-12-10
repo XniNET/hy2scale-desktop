@@ -1,0 +1,19 @@
+{
+  "logs.all": "All",
+  "logs.allSources": "All sources",
+  "logs.download": "Download",
+  "logs.empty": "No log lines",
+  "logs.error": "Errors",
+  "logs.latest": "Latest",
+  "logs.loadFailed": "Failed to load",
+  "logs.lvl.error": "Error",
+  "logs.lvl.info": "Info",
+  "logs.lvl.warn": "Warn",
+  "logs.newLines": "{{count}} new",
+  "logs.olderDropped": "Earlier lines are no longer kept",
+  "logs.refresh": "Refresh",
+  "logs.search": "Search",
+  "logs.title": "Logs",
+  "logs.warn": "Warnings",
+  "logs.wrap": "Wrap lines"
+}

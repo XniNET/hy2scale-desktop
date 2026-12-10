@@ -26,8 +26,11 @@ go.work.sum
 *.key
 *.crt
 
-# Front-end dependencies and builds.
+# Front-end dependencies and builds (ui/dist is built before go build;
+# its placeholder keeps go:embed working in a fresh checkout).
 node_modules/
+/ui/dist/*
+!/ui/dist/.gitkeep
 
 # Vendored dependencies (go mod vendor, for offline builds on vetr).
 /vendor/

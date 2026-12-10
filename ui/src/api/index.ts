@@ -1,0 +1,30 @@
+import { daemon, shell } from './client';
+import type {
+  Capture, Config, ConfigDoc, Decision, Explain, Flows, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
+} from './types';
+
+export * from './types';
+export { ApiError, isDaemonDown } from './client';
+
+export const getStatus = () => daemon.get<Status>('/status');
+export const getSystem = () => daemon.get<System>('/system');
+export const getTree = () => daemon.get<Tree>('/tree');
+export const getConfig = () => daemon.get<ConfigDoc>('/config');
+/** Replaces the configuration; 409 when it changed since `revision`. */
+export const putConfig = (config: Config, revision: string) => daemon.put<ConfigDoc>('/config', { revision, config });
+export const connect = () => daemon.post<State>('/connect');
+export const disconnect = () => daemon.post<State>('/disconnect');
+export const getFlows = () => daemon.get<Flows>('/flows');
+export const closeFlow = (id: number) => daemon.del<{ closed: number }>(`/flows/${id}`);
+export const closeAllFlows = () => daemon.del<{ closed: number }>('/flows');
+export const getLogs = (after = 0) => daemon.get<LogEntry[]>(`/logs?after=${after}`);
+export const getTraffic = () => daemon.get<TrafficSample[]>('/traffic');
+export const getCapture = () => daemon.get<Capture>('/capture');
+export const explain = (x: Explain) => daemon.post<Decision>('/explain', x);
+export const retryGateway = (name: string) => daemon.post<void>(`/gateways/${encodeURIComponent(name)}/retry`);
+export const flushDNS = () => daemon.post<void>('/dns/flush');
+
+export const getShellInfo = () => shell.info<ShellInfo>();
+export const shellAction = shell.act;
+export * from './policy';
+export * from './quality';
