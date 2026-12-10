@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -13,6 +12,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
 	"github.com/xninets/hy2scale-desktop/internal/netstack"
+	"github.com/xninets/hy2scale-desktop/internal/platform"
 )
 
 // handler serves the flows the network stack terminates.
@@ -202,17 +202,25 @@ func (h *handler) HandleEcho(e *netstack.Echo) {
 	e.Reply(append([]byte(nil), buf[2:n]...))
 }
 
-// errNoLocalPing: pinging from this device is not implemented yet.
-var errNoLocalPing = errors.New("client: local ping not available")
-
-// echoHere answers an echo whose decision is the default route: a real
-// ping from this device. Captured destinations reach this only when the
-// capture set is larger than the policy needs.
+// echoHere answers an echo whose decision is the default route with a
+// real ping from this device over the uplink (captured destinations reach
+// this when the capture set is larger than the policy needs). A platform
+// without a pinger gets no reply: a false reply would claim reachability
+// nobody checked.
 func (c *Client) echoHere(ctx context.Context, e *netstack.Echo, d policy.Decision) {
-	// TODO: unprivileged ICMP (darwin) / IcmpSendEcho2 (windows) through
-	// the platform, bound to the uplink. Until then no reply: a false
-	// reply would claim reachability nobody checked.
-	_ = errNoLocalPing
+	p, ok := c.plat.(platform.Pinger)
+	if !ok {
+		return
+	}
+	ttl := 0
+	if e.TTL > 1 {
+		ttl = int(e.TTL) - 1 // this device is one hop
+	}
+	data, err := p.Ping(ctx, e.Dst, e.Seq, e.Data, ttl)
+	if err != nil {
+		return
+	}
+	e.Reply(data)
 }
 
 // stack returns the running network stack (nil when stopped).
