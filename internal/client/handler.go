@@ -65,18 +65,31 @@ func blackhole(conn *netstack.TCPConn) {
 
 type closeWriter interface{ CloseWrite() error }
 
-// relayTCP copies both ways; a direction that ends half-closes the other
-// side when it can, and the pair closes when both are done.
+// halfCloseGrace bounds how long the surviving direction may run after
+// the other one ended (as hy2scale's proxies do): long enough for a
+// request/response to finish, short enough that a peer that never sends
+// its FIN cannot hold the flow.
+const halfCloseGrace = 30 * time.Second
+
+// relayTCP copies both ways. When a direction reaches EOF the other side
+// gets a half-close (CloseWrite) so it sees a clean FIN and its response
+// still flows back; a connection that cannot carry a half-close (a relay
+// stream: hysteria's Close also cancels reading) is left open instead,
+// and in both cases the surviving direction is bounded by
+// halfCloseGrace. A copy error tears both down.
 func relayTCP(a, b net.Conn) {
 	var wg sync.WaitGroup
+	var once sync.Once
+	abort := func() { once.Do(func() { a.Close(); b.Close() }) }
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
-		io.Copy(dst, src)
-		if cw, ok := dst.(closeWriter); ok {
-			cw.CloseWrite()
-		} else {
-			dst.Close()
+		if _, err := io.Copy(dst, src); err != nil {
+			abort()
+			return
 		}
+		halfClose(dst)
+		src.SetReadDeadline(time.Now().Add(halfCloseGrace))
+		dst.SetReadDeadline(time.Now().Add(halfCloseGrace))
 	}
 	wg.Add(2)
 	go cp(a, b)
@@ -84,6 +97,18 @@ func relayTCP(a, b net.Conn) {
 	wg.Wait()
 	a.Close()
 	b.Close()
+}
+
+// halfClose ends c's write side only, when it can.
+func halfClose(c net.Conn) {
+	if cw, ok := c.(closeWriter); ok {
+		cw.CloseWrite()
+		return
+	}
+	if nh, ok := c.(interface{ NoHalfClose() bool }); ok && nh.NoHalfClose() {
+		return // closing would abort the response still in flight
+	}
+	c.Close()
 }
 
 // udpIdle ends a UDP flow with no traffic either way.
