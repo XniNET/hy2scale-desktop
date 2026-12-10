@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -39,13 +40,25 @@ func (p *darwinPlatform) OpenTun(name string, mtu int) (platform.Tun, error) {
 
 type ownedTun struct {
 	*utun
-	p *darwinPlatform
+	p      *darwinPlatform
+	closed bool // under p.mu
 }
 
+// Close releases what Apply installed outside the device (the DNS key),
+// then closes the device, which takes its addresses and routes with it.
 func (t *ownedTun) Close() error {
+	t.p.mu.Lock()
+	var rerr error
+	if !t.closed {
+		t.closed = true
+		if _, err := t.p.dns.sync(t.name, nil, nil); err != nil {
+			rerr = fmt.Errorf("release %s: dns: %w", t.name, err)
+		}
+	}
+	t.p.mu.Unlock()
 	err := t.utun.Close()
 	t.p.tuns.Delete(t.index)
-	return err
+	return errors.Join(err, rerr)
 }
 
 func sortPrefixes(ps []netip.Prefix) {
@@ -57,15 +70,29 @@ func sortPrefixes(ps []netip.Prefix) {
 	})
 }
 
-// Apply reconciles addresses, then routes, then DNS, each against the
-// state read back from the system. It continues past errors and returns
-// them joined, with the report of what it did change.
+func (p *darwinPlatform) Capabilities() platform.Capabilities {
+	// No packet filter of our own: BlockOtherDNS is not offered.
+	return platform.Capabilities{BlockOtherDNS: false}
+}
+
+func (p *darwinPlatform) UplinkDNS() ([]netip.Addr, error) {
+	return p.dns.uplinkDNS()
+}
+
+// Apply reconciles the interface (up, MTU), addresses, then routes, then
+// DNS, each against the state read back from the system. It continues
+// past errors and returns them joined, with the report of what it did
+// change. Config.BlockOtherDNS is ignored (Capabilities).
 func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Report, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var rep platform.Report
 	var errs []error
 	name, index := t.Name(), t.Index()
+	ot, _ := t.(*ownedTun)
+	if ot != nil && ot.closed {
+		return rep, fmt.Errorf("apply %s: %w", name, os.ErrClosed)
+	}
 
 	st, err := readInterface(index)
 	if err != nil {
@@ -74,8 +101,24 @@ func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Repo
 	if !st.exists {
 		return rep, fmt.Errorf("interface %s (#%d) does not exist", name, index)
 	}
-	if _, err := ensureUp(name); err != nil {
+	if changed, err := ensureUp(name); err != nil {
 		errs = append(errs, err)
+	} else if changed {
+		rep.InterfaceChanged = true
+	}
+	mtu := c.MTU
+	if mtu <= 0 && ot != nil {
+		mtu = ot.openMTU
+	}
+	if mtu > 0 {
+		if ot != nil {
+			ot.mtu.Store(int32(mtu))
+		}
+		if changed, err := ensureMTU(name, mtu); err != nil {
+			errs = append(errs, err)
+		} else if changed {
+			rep.InterfaceChanged = true
+		}
 	}
 
 	// Addresses.
@@ -127,9 +170,6 @@ func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Repo
 	rep.DNSChanged = changed
 	if err != nil {
 		errs = append(errs, fmt.Errorf("dns: %w", err))
-	}
-	if c.BlockOtherDNS {
-		errs = append(errs, fmt.Errorf("BlockOtherDNS: %w", platform.ErrUnsupported))
 	}
 
 	sortPrefixes(rep.AddedAddrs)

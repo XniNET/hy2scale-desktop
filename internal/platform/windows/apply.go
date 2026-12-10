@@ -39,7 +39,7 @@ func syncInterface(t *tun) (bool, error) {
 			errs = append(errs, fmt.Errorf("interface %s family %d: %w", t.name, fam, err))
 			continue
 		}
-		mtu := uint32(t.mtu)
+		mtu := uint32(t.mtu.Load())
 		if fam == windows.AF_INET6 && mtu < minMTU6 {
 			mtu = row.NLMTU // IPv6 cannot run below 1280; leave it
 		}
@@ -134,12 +134,16 @@ func syncRoutes(t *tun, want []netip.Prefix, r *platform.Report) error {
 	}
 	have := map[netip.Prefix]bool{}
 	present := map[netip.Prefix]bool{} // any protocol: already routed into the adapter
+	other := map[netip.Prefix]winipcfg.LUID{}
 	for i := range rows {
-		if rows[i].InterfaceLUID != t.luid {
-			continue
-		}
 		p := rows[i].DestinationPrefix.Prefix()
 		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits())
+		if rows[i].InterfaceLUID != t.luid {
+			if !special(p) {
+				other[p] = rows[i].InterfaceLUID
+			}
+			continue
+		}
 		present[p] = true
 		if rows[i].Protocol == winipcfg.RouteProtocolNetMgmt {
 			have[p] = true
@@ -167,6 +171,10 @@ func syncRoutes(t *tun, want []netip.Prefix, r *platform.Report) error {
 		if have[p] {
 			continue
 		}
+		if l, ok := other[p]; ok && !present[p] {
+			errs = append(errs, fmt.Errorf("route %s: add: already routed to interface %s", p, ifaceName(l)))
+			continue
+		}
 		err := t.luid.AddRoute(p, unspecified(p), routeMetric)
 		if errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) && present[p] {
 			continue // the system's own route for an address prefix already does it
@@ -178,6 +186,23 @@ func syncRoutes(t *tun, want []netip.Prefix, r *platform.Report) error {
 		r.AddedRoutes = append(r.AddedRoutes, p)
 	}
 	return errors.Join(errs...)
+}
+
+// special reports destinations the system puts on every interface by
+// itself (multicast, IPv6 link-local, limited broadcast); another
+// interface having them is no conflict.
+func special(p netip.Prefix) bool {
+	a := p.Addr()
+	return a.IsMulticast() || (a.Is6() && a.IsLinkLocalUnicast()) ||
+		a == netip.AddrFrom4([4]byte{255, 255, 255, 255})
+}
+
+// ifaceName names an interface for an error message.
+func ifaceName(l winipcfg.LUID) string {
+	if row, err := l.Interface(); err == nil {
+		return fmt.Sprintf("%q (#%d)", row.Alias(), row.InterfaceIndex)
+	}
+	return fmt.Sprintf("LUID %#x", uint64(l))
 }
 
 func unspecified(p netip.Prefix) netip.Addr {
@@ -206,9 +231,16 @@ func sortedPrefixes(m map[netip.Prefix]bool) []netip.Prefix {
 func (p *plat) apply(t *tun, st *tunState, c platform.Config) (platform.Report, error) {
 	var r platform.Report
 	var errs []error
-	if _, err := syncInterface(t); err != nil {
+	mtu := c.MTU
+	if mtu <= 0 {
+		mtu = t.openMTU
+	}
+	t.mtu.Store(int32(mtu))
+	ifChanged, err := syncInterface(t)
+	if err != nil {
 		errs = append(errs, err)
 	}
+	r.InterfaceChanged = ifChanged
 	if err := syncAddrs(t, c.Addrs, &r); err != nil {
 		errs = append(errs, err)
 	}

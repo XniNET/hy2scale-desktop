@@ -42,12 +42,15 @@ func adapterGUID(name string) windows.GUID {
 
 // tun is a wintun adapter with one session.
 type tun struct {
-	p       *plat
-	name    string
-	guid    windows.GUID
-	luid    winipcfg.LUID
-	index   int
-	mtu     int
+	p     *plat
+	name  string
+	guid  windows.GUID
+	luid  winipcfg.LUID
+	index int
+	// openMTU is the MTU OpenTun set; mtu is the one currently wanted
+	// (Config.MTU when non-zero, else openMTU).
+	openMTU int
+	mtu     atomic.Int32
 	adapter *wintun.Adapter
 	session wintun.Session
 	readEv  windows.Handle // wintun's "packets available" event
@@ -62,7 +65,7 @@ type tun struct {
 
 func (t *tun) Name() string { return t.name }
 func (t *tun) Index() int   { return t.index }
-func (t *tun) MTU() int     { return t.mtu }
+func (t *tun) MTU() int     { return int(t.mtu.Load()) }
 
 // Read returns one packet. It blocks until a packet arrives or Close.
 func (t *tun) Read(b []byte) (int, error) {
@@ -168,12 +171,13 @@ func openTun(p *plat, name string, mtu int) (*tun, error) {
 		name:    name,
 		guid:    guid,
 		luid:    winipcfg.LUID(a.LUID()),
-		mtu:     mtu,
+		openMTU: mtu,
 		adapter: a,
 		session: s,
 		readEv:  s.ReadWaitEvent(),
 		closeEv: closeEv,
 	}
+	t.mtu.Store(int32(mtu))
 	if row, err := t.luid.Interface(); err == nil {
 		t.index = int(row.InterfaceIndex)
 		if alias := row.Alias(); alias != "" {

@@ -16,6 +16,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"sync"
 	"syscall"
@@ -150,6 +151,14 @@ func (p *plat) ownLUIDs() map[uint64]bool {
 
 func (p *plat) Uplink() (platform.Uplink, error) {
 	return findUplink(p.ownLUIDs())
+}
+
+func (p *plat) Capabilities() platform.Capabilities {
+	return platform.Capabilities{BlockOtherDNS: true}
+}
+
+func (p *plat) UplinkDNS() ([]netip.Addr, error) {
+	return uplinkDNS(p.ownLUIDs())
 }
 
 const (

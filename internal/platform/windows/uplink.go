@@ -4,6 +4,10 @@ package windows
 
 import (
 	"errors"
+	"net/netip"
+	"strconv"
+	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
@@ -97,4 +101,66 @@ func findUplink(own map[uint64]bool) (platform.Uplink, error) {
 		V4:    has[0][luid],
 		V6:    has[1][luid],
 	}, nil
+}
+
+// uplinkDNS returns the resolvers of the uplink interface as the stack
+// reports them (configured or from DHCP / router advertisements). Our own
+// adapters are never the uplink, so their resolvers never appear. The
+// site-local placeholders Windows lists for an interface without IPv6
+// resolvers (the deprecated site-local well-known DNS addresses 1 to 3 of
+// RFC 3879 / draft-ietf-ipv6-dns-discovery) are left out.
+func uplinkDNS(own map[uint64]bool) ([]netip.Addr, error) {
+	up, err := findUplink(own)
+	if err != nil {
+		return nil, err
+	}
+	as, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC,
+		winipcfg.GAAFlagSkipUnicast|winipcfg.GAAFlagSkipAnycast|winipcfg.GAAFlagSkipMulticast|winipcfg.GAAFlagSkipFriendlyName)
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Addr
+	for _, a := range as {
+		if int(a.IfIndex) != up.Index || own[uint64(a.LUID)] {
+			continue
+		}
+		for d := a.FirstDNSServerAddress; d != nil; d = d.Next {
+			if ip, ok := sockaddrAddr(d.Address); ok && !dnsPlaceholder(ip) {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out, nil
+}
+
+// sockaddrAddr converts a SOCKET_ADDRESS, keeping the zone of an IPv6
+// link-local address (needed to reach it).
+func sockaddrAddr(sa windows.SocketAddress) (netip.Addr, bool) {
+	if sa.Sockaddr == nil {
+		return netip.Addr{}, false
+	}
+	switch sa.Sockaddr.Addr.Family {
+	case windows.AF_INET:
+		p := (*syscall.RawSockaddrInet4)(unsafe.Pointer(sa.Sockaddr))
+		return netip.AddrFrom4(p.Addr), true
+	case windows.AF_INET6:
+		p := (*syscall.RawSockaddrInet6)(unsafe.Pointer(sa.Sockaddr))
+		a := netip.AddrFrom16(p.Addr).Unmap()
+		if a.Is6() && a.IsLinkLocalUnicast() && p.Scope_id != 0 {
+			a = a.WithZone(strconv.FormatUint(uint64(p.Scope_id), 10))
+		}
+		return a, true
+	}
+	return netip.Addr{}, false
+}
+
+// dnsPlaceholder: the three well-known site-local DNS placeholders
+// (prefix FEC0:0:0:FFFF, interface IDs 1 to 3), built from bytes.
+func dnsPlaceholder(a netip.Addr) bool {
+	if !a.Is6() || a.Is4In6() {
+		return false
+	}
+	b := a.As16()
+	prefix := [14]byte{0xfe, 0xc0, 0, 0, 0, 0, 0xff, 0xff}
+	return [14]byte(b[:14]) == prefix && b[14] == 0 && b[15] >= 1 && b[15] <= 3
 }

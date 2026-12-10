@@ -30,6 +30,9 @@ type dnsStore struct {
 	mu    sync.Mutex
 	l     *sysLibs
 	store uintptr
+	// ever: every server this process has published. configd updates the
+	// global DNS after a key is removed, not at once.
+	ever map[netip.Addr]bool
 }
 
 func (d *dnsStore) open() error {
@@ -111,6 +114,14 @@ func (d *dnsStore) sync(ifname string, servers []netip.Addr, domains []string) (
 	if len(match) == 0 {
 		match = []string{""}
 	}
+	if d.ever == nil {
+		d.ever = map[netip.Addr]bool{}
+	}
+	// Recorded before the write, so that a key that may exist is never
+	// mistaken for the uplink's.
+	for _, a := range servers {
+		d.ever[a.Unmap()] = true
+	}
 	want := l.dict(map[string]uintptr{
 		"ServerAddresses":                  l.strArray(addrs),
 		"SupplementalMatchDomains":         l.strArray(match),
@@ -150,6 +161,77 @@ func (d *dnsStore) globalDNS() (string, error) {
 	k := l.str("ServerAddresses")
 	defer l.Release(k)
 	return strings.Join(l.strings(l.DictionaryGetValue(v, k)), ","), nil
+}
+
+// uplinkDNS reads the resolvers of the primary network service from its
+// own DNS keys (Setup: overrides State:, as configd merges them). The
+// global DNS configuration is only a fallback: configd derives it from
+// the resolvers in effect, which include ours while it is installed.
+// Resolvers this process publishes or has published are left out, and a
+// source made only of them is skipped.
+func (d *dnsStore) uplinkDNS() ([]netip.Addr, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.open(); err != nil {
+		return nil, err
+	}
+	var sources []string
+	if id := d.primaryService(); id != "" {
+		sources = append(sources,
+			"Setup:/Network/Service/"+id+"/DNS",
+			"State:/Network/Service/"+id+"/DNS")
+	}
+	sources = append(sources, "State:/Network/Global/DNS")
+	for _, src := range sources {
+		var out []netip.Addr
+		for _, s := range d.serverAddresses(src) {
+			a, err := netip.ParseAddr(s)
+			if err != nil || d.ever[a.Unmap()] {
+				continue
+			}
+			out = append(out, a.Unmap())
+		}
+		if len(out) > 0 {
+			return out, nil
+		}
+	}
+	return nil, nil
+}
+
+// primaryService returns the ID of the primary IPv4 service, else IPv6.
+func (d *dnsStore) primaryService() string {
+	l := d.l
+	k := l.str("PrimaryService")
+	defer l.Release(k)
+	for _, g := range []string{"State:/Network/Global/IPv4", "State:/Network/Global/IPv6"} {
+		key := l.str(g)
+		v := l.StoreCopyValue(d.store, key)
+		l.Release(key)
+		if v == 0 {
+			continue
+		}
+		id, ok := l.goStr(l.DictionaryGetValue(v, k))
+		l.Release(v)
+		if ok && id != "" {
+			return id
+		}
+	}
+	return ""
+}
+
+// serverAddresses reads ServerAddresses of a DNS dictionary key.
+func (d *dnsStore) serverAddresses(key string) []string {
+	l := d.l
+	kr := l.str(key)
+	defer l.Release(kr)
+	v := l.StoreCopyValue(d.store, kr)
+	if v == 0 {
+		return nil
+	}
+	defer l.Release(v)
+	k := l.str("ServerAddresses")
+	defer l.Release(k)
+	return l.strings(l.DictionaryGetValue(v, k))
 }
 
 func flushDNSCache() error {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -29,7 +30,10 @@ type utun struct {
 	rc    syscall.RawConn
 	name  string
 	index int
-	mtu   int
+	// openMTU is the MTU OpenTun set; mtu is the one currently wanted
+	// (Config.MTU when non-zero, else openMTU).
+	openMTU int
+	mtu     atomic.Int32
 
 	closeOnce sync.Once
 	closeErr  error
@@ -37,7 +41,7 @@ type utun struct {
 
 func (u *utun) Name() string { return u.name }
 func (u *utun) Index() int   { return u.index }
-func (u *utun) MTU() int     { return u.mtu }
+func (u *utun) MTU() int     { return int(u.mtu.Load()) }
 
 func (u *utun) Read(b []byte) (int, error) {
 	var hdr [4]byte
@@ -140,7 +144,9 @@ func openUtun(hint string, mtu int) (*utun, error) {
 		f.Close()
 		return nil, err
 	}
-	return &utun{f: f, rc: rc, name: name, index: ifi.Index, mtu: mtu}, nil
+	u := &utun{f: f, rc: rc, name: name, index: ifi.Index, openMTU: mtu}
+	u.mtu.Store(int32(mtu))
+	return u, nil
 }
 
 func connectUtun(unit uint32) (int, error) {
@@ -191,6 +197,35 @@ func setMTU(name string, mtu int) error {
 	return nil
 }
 
+func getMTU(name string) (int, error) {
+	fd, err := inetSocket(unix.AF_INET)
+	if err != nil {
+		return 0, err
+	}
+	defer unix.Close(fd)
+	req, err := unix.IoctlGetIfreqMTU(fd, name)
+	if err != nil {
+		return 0, fmt.Errorf("SIOCGIFMTU %s: %w", name, err)
+	}
+	return int(req.MTU), nil
+}
+
+// ensureMTU sets the MTU of name to mtu unless it already has it; it
+// reports whether it had to.
+func ensureMTU(name string, mtu int) (bool, error) {
+	cur, err := getMTU(name)
+	if err != nil {
+		return false, err
+	}
+	if cur == mtu {
+		return false, nil
+	}
+	if err := setMTU(name, mtu); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // ifreqFlags is struct ifreq with the ifru_flags member.
 type ifreqFlags struct {
 	Name  [unix.IFNAMSIZ]byte
@@ -212,12 +247,12 @@ func ifFlags(name string) (uint16, error) {
 	return req.Flags, nil
 }
 
-// setUp sets IFF_UP; it reports whether the flag had to be set.
 func setUp(name string) error {
 	_, err := ensureUp(name)
 	return err
 }
 
+// ensureUp sets IFF_UP; it reports whether the flag had to be set.
 func ensureUp(name string) (bool, error) {
 	fl, err := ifFlags(name)
 	if err != nil {
