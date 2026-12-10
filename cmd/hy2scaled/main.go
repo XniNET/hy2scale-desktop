@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/ipc"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -28,9 +30,9 @@ import (
 type File struct {
 	engine.Config `yaml:",inline"`
 	Tun           struct {
-		Name string `yaml:"name"`
-		MTU  int    `yaml:"mtu"`
-	} `yaml:"tun"`
+		Name string `yaml:"name" json:"name"`
+		MTU  int    `yaml:"mtu" json:"mtu"`
+	} `yaml:"tun" json:"tun"`
 }
 
 func load(path string) (*File, error) {
@@ -52,22 +54,56 @@ func load(path string) (*File, error) {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "install": // hy2scaled install [config.yaml]
+			cfg := ""
+			if len(os.Args) > 2 {
+				cfg = os.Args[2]
+			}
+			if err := install(cfg); err != nil {
+				log.Fatalf("install: %v", err)
+			}
+			return
+		case "uninstall":
+			if err := uninstall(); err != nil {
+				log.Fatalf("uninstall: %v", err)
+			}
+			return
+		}
+	}
+	if ok, err := serviceRun(); ok { // started by the service manager
+		if err != nil {
+			log.Fatalf("service: %v", err)
+		}
+		return
+	}
+	if err := run(); err != nil {
+		log.Printf("hy2scaled: %v", err)
+		os.Exit(1)
+	}
+	log.Printf("hy2scaled: stopped")
+}
+
+// run is the daemon; its deferred cleanups run before main exits.
+func run() error {
 	cfgPath := flag.String("config", "hy2scale.yaml", "configuration file")
 	every := flag.Duration("status", 30*time.Second, "status log interval (0 = never)")
 	statusFile := flag.String("status-file", "", "write the status as JSON to this file at each interval")
+	sock := flag.String("socket", ipc.DefaultPath(), "control socket (empty: none)")
 	flag.Parse()
 
 	f, err := load(*cfgPath)
 	if err != nil {
-		log.Fatalf("config: %v", err)
+		return fmt.Errorf("config: %w", err)
 	}
 	plat, err := newPlatform()
 	if err != nil {
-		log.Fatalf("platform: %v", err)
+		return fmt.Errorf("platform: %w", err)
 	}
 	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU})
 	if err != nil {
-		log.Fatalf("client: %v", err)
+		return fmt.Errorf("client: %w", err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -90,11 +126,16 @@ func main() {
 			}
 		}()
 	}
-	log.Printf("hy2scaled: %d gateway(s), %d capture prefix(es)", len(f.Gateways), len(c.Capture().Prefixes))
-	if err := c.Run(ctx); err != nil {
-		log.Fatalf("run: %v", err)
+	if *sock != "" {
+		srv := &ipc.Server{Path: *sock, Backend: &control{c: c, path: *cfgPath, file: f}, Logf: log.Printf}
+		if err := srv.Listen(); err != nil {
+			return fmt.Errorf("control socket: %w", err)
+		}
+		go srv.Serve()
+		defer srv.Close()
 	}
-	log.Printf("hy2scaled: stopped")
+	log.Printf("hy2scaled: %d gateway(s), %d capture prefix(es)", len(f.Gateways), len(c.Capture().Prefixes))
+	return c.Run(ctx)
 }
 
 // Status is what the daemon reports.
