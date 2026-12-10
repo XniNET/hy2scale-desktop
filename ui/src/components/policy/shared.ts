@@ -1,0 +1,177 @@
+import type { TFunction } from 'i18next';
+import type { Action, Cond, CondField, End, PolicyConfig, PolicySet, ConditionSet, Rule, SetRef } from '@/api/policy';
+
+/** Client-side id of a new rule. */
+export const newId = () => 'r' + Math.random().toString(36).slice(2, 10);
+
+/** Id of a new set, as the node makes them ("ps_" / "cs_" + 10 hex). */
+export function newSetId(kind: SetKind): string {
+  const b = new Uint8Array(5);
+  crypto.getRandomValues(b);
+  return (kind === 'policy' ? 'ps_' : 'cs_') + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export type ValueInput = 'text' | 'choice';
+
+export interface FieldInfo {
+  field: CondField;
+  input: ValueInput;
+  choices?: string[];
+  placeholder?: string;
+  /** needs a GeoIP database */
+  geo?: boolean;
+  /** a node's field (its sources); kept read-only on this device */
+  server?: boolean;
+}
+
+export const SOURCE_KINDS = ['local', 'forward', 'socks5', 'http', 'ss', 'trojan', 'hy2', 'ikev2', 'l2tp', 'openvpn', 'wireguard', 'access', 'relay'];
+export const PROTOS = ['tcp', 'udp', 'icmp'];
+
+/** Fields of a connection this device decides on, in the order the editor offers them. */
+export const FIELDS: FieldInfo[] = [
+  { field: 'src_ip', input: 'text', placeholder: '192.0.2.0/24' },
+  { field: 'src_port', input: 'text', placeholder: '1024-65535' },
+  { field: 'proto', input: 'choice', choices: PROTOS },
+  { field: 'dst_ip', input: 'text', placeholder: '198.51.100.0/24' },
+  { field: 'dst_port', input: 'text', placeholder: '443, 8000-9000' },
+  { field: 'dst_domain', input: 'text', placeholder: 'example.com, =exact.com, ~keyword' },
+  { field: 'dst_geo', input: 'text', placeholder: 'CN, JP', geo: true },
+  { field: 'dst_asn', input: 'text', placeholder: '13335', geo: true },
+];
+
+/** Fields only a node has (its inbound services); shown, not offered. */
+export const SERVER_FIELDS: FieldInfo[] = [
+  { field: 'src_kind', input: 'choice', choices: SOURCE_KINDS, server: true },
+  { field: 'user', input: 'text', server: true },
+  { field: 'src_node', input: 'text', server: true },
+  { field: 'in_iface', input: 'text', server: true },
+  { field: 'src_mac', input: 'text', server: true },
+];
+
+export const fieldInfo = (f: CondField): FieldInfo =>
+  FIELDS.find((x) => x.field === f) ?? SERVER_FIELDS.find((x) => x.field === f) ?? { field: f, input: 'text', server: true };
+
+/** Values typed as one line: split on commas, spaces and new lines. */
+export const parseValues = (s: string) => s.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean);
+
+/** One-line description of a condition, for lists and collapsed rows. */
+export function describeCond(c: Cond | undefined, t: TFunction, names: { cond: Map<string, string> }): string {
+  if (!c) return t('policy.always');
+  switch (c.type) {
+    case 'all':
+    case 'any': {
+      if (!c.items.length) return t('policy.always');
+      const parts = c.items.map((x) => describeCond(x, t, names));
+      return parts.length === 1 ? parts[0] : `(${parts.join(c.type === 'all' ? ` ${t('policy.and')} ` : ` ${t('policy.or')} `)})`;
+    }
+    case 'not': return `${t('policy.not')} ${describeCond(c.item, t, names)}`;
+    case 'ref': return `[${names.cond.get(c.ref) || c.ref}]`;
+    case 'match': {
+      const vals = c.field === 'src_kind' ? c.values.map((v) => t(`policy.kind.${v}`, { defaultValue: v })) : c.values;
+      const shown = vals.length > 3 ? `${vals.slice(0, 3).join(', ')} +${vals.length - 3}` : vals.join(', ');
+      return `${t(`policy.field.${c.field}`)}: ${shown || '—'}`;
+    }
+  }
+}
+
+/** One-line description of an end or a nested flow. */
+export function describeTerminal(x: Action, t: TFunction, policies: Map<string, string>): string {
+  switch (x.type) {
+    case 'result': return t(x.result ? 'policy.result.true' : 'policy.result.false');
+    case 'flow': return t('policy.termKind.flow');
+    case 'deny': return x.reject ? t('policy.term.reject') : t('policy.term.drop');
+    case 'exit': return `${t('policy.term.exit')}: ${x.paths.join(' | ') || '—'}`;
+    case 'iface': return `${t('policy.term.iface')}: ${x.iface}${x.src ? ` (${x.src})` : ''}`;
+    case 'call': return `${t('policy.term.call')}: ${policies.get(x.policy) || x.policy}`;
+    case 'default': return t('policy.term.default');
+  }
+}
+
+export type SetKind = 'policy' | 'condition';
+
+/** A set's end when its default is not set. */
+export const builtinDefault = (k: SetKind): End => (k === 'policy' ? { type: 'default' } : { type: 'result', result: false });
+export type AnySet = PolicySet | ConditionSet;
+
+/** An empty policy block, as the node creates one (core policy.NewConfig). */
+export const emptyPolicy = (): PolicyConfig => ({
+  max_depth: 16,
+  direct: '',
+  system: {
+    local: { enabled: false, dns: true, on_stop: 'open' },
+    forward: { enabled: false, interfaces: [], sources: [], dns: true, on_stop: 'open' },
+  },
+  conditions: [],
+  policies: [],
+});
+
+// ---- references (core policy Config.InternalRefs) ----
+
+function condRefs(c: Cond | undefined, out: Set<string>) {
+  if (!c) return;
+  switch (c.type) {
+    case 'all': case 'any': c.items.forEach((x) => condRefs(x, out)); break;
+    case 'not': condRefs(c.item, out); break;
+    case 'ref': out.add(c.ref); break;
+  }
+}
+
+/** Every rule of a set, nested flows included. */
+export function walkRules(rules: Rule[], fn: (r: Rule) => void) {
+  for (const r of rules) {
+    fn(r);
+    if (r.then.type === 'flow') walkRules(r.then.rules, fn);
+  }
+}
+
+/** The sets a set uses: conditions it references and policy sets it calls. */
+export function setUses(s: AnySet): Set<string> {
+  const out = new Set<string>();
+  const end = (e: Action | undefined) => { if (e?.type === 'call') out.add(e.policy); };
+  walkRules(s.rules, (r) => {
+    condRefs(r.when, out);
+    end(r.then);
+    if (r.then.type === 'flow') end(r.then.default);
+  });
+  end(s.default);
+  return out;
+}
+
+/** Who references set id: the direct entry, policy sets, condition sets. */
+export function setRefs(cfg: PolicyConfig | null | undefined, id: string): SetRef[] {
+  if (!cfg || !id) return [];
+  const out: SetRef[] = [];
+  if (cfg.direct === id) out.push({ kind: 'direct', id, name: '' });
+  for (const cs of cfg.conditions || []) if (cs.id !== id && setUses(cs).has(id)) out.push({ kind: 'condition', id: cs.id, name: cs.name });
+  for (const ps of cfg.policies || []) if (ps.id !== id && setUses(ps).has(id)) out.push({ kind: 'policy', id: ps.id, name: ps.name });
+  return out;
+}
+
+/** The rule at 1-based positions ([2, 1] = rule 1 of the flow in rule 2). */
+export function ruleAt(rules: Rule[], pos: number[]): Rule | undefined {
+  let list = rules;
+  let r: Rule | undefined;
+  for (const p of pos) {
+    r = list[p - 1];
+    if (!r) return undefined;
+    list = r.then.type === 'flow' ? r.then.rules : [];
+  }
+  return r;
+}
+
+/** A rule found by id anywhere in a set. */
+export function ruleById(rules: Rule[], id: string): Rule | undefined {
+  let found: Rule | undefined;
+  walkRules(rules, (r) => { if (!found && r.id === id) found = r; });
+  return found;
+}
+
+/**
+ * The label of a rule position: its name, else "Rule 2.1"; a default end
+ * "Otherwise" (a nested flow's: "Rule 2 · Otherwise").
+ */
+export function ruleLabel(t: TFunction, pos: number[], otherwise: boolean, name?: string): string {
+  const n = pos.join('.');
+  if (otherwise) return n ? `${t('policy.ruleN', { n })} · ${t('policy.otherwise')}` : t('policy.otherwise');
+  return name || t('policy.ruleN', { n: n || '?' });
+}

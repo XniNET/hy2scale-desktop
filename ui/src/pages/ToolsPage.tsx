@@ -1,12 +1,15 @@
-import { useTranslation } from 'react-i18next';
-import { Card } from '@hy2scale/ui';
+import RouteTest from '@/components/tools/RouteTest';
+import CaptureCard from '@/components/tools/CaptureCard';
+import DnsCard from '@/components/tools/DnsCard';
+import GatewaysCard from '@/components/tools/GatewaysCard';
 
-// Placeholder: replaced by the page's implementation.
 export default function ToolsPage() {
-  const { t } = useTranslation();
   return (
-    <div className="hy-page">
-      <Card title={t('nav.tools')}>{null}</Card>
+    <div className="hy-page tools-page">
+      <RouteTest />
+      <CaptureCard />
+      <DnsCard />
+      <GatewaysCard />
     </div>
   );
 }

@@ -1,0 +1,224 @@
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, FormGroup, Input, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
+import { ApiError } from '@/api';
+import type { End, PolicyConfig, Rule } from '@/api/policy';
+import { useDialogInit } from '@/hooks/useFormInit';
+import { useSaveConfig } from '@/hooks/useConfig';
+import { useExitTopology } from '@/components/exit';
+import FlowEditor from './FlowEditor';
+import { emptyPolicy, newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
+import { RefsLine, refsList } from './RefsLine';
+
+// Config mode loads on demand: CodeMirror and the YAML parser stay out of
+// the main bundle.
+const ConfigEditor = lazy(() => import('./ConfigEditor'));
+const loadConfig = () => import('./setConfig');
+
+type Tab = 'flow' | 'config';
+interface Diag { from: number; to: number; message: string }
+
+/** Every exit path the rules use (offered first when choosing one). */
+export function usedExitPaths(cfg: PolicyConfig | null | undefined): string[] {
+  const out = new Set<string>();
+  const end = (e?: { type: string; paths?: string[] }) => { if (e?.type === 'exit') e.paths?.forEach((p) => p && out.add(p)); };
+  for (const s of cfg?.policies || []) {
+    walkRules(s.rules, (r) => { end(r.then); if (r.then.type === 'flow') end(r.then.default); });
+    end(s.default);
+  }
+  return [...out];
+}
+
+/**
+ * The daemon's message for an invalid set ("config: policy:
+ * policies[2].rules[0].then.paths[0]: empty path") → the path inside the
+ * set at `index` and the message; null when it is about something else.
+ */
+function setError(msg: string, kind: SetKind, index: number): { path: string; msg: string } | null {
+  const m = /^config: policy: (conditions|policies)\[(\d+)\]\.(\S+): ([\s\S]*)$/.exec(msg);
+  if (!m || m[1] !== (kind === 'policy' ? 'policies' : 'conditions') || Number(m[2]) !== index) return null;
+  return { path: m[3], msg: m[4] };
+}
+
+/**
+ * Dialog of one condition set or policy set: its name, and its rules
+ * either as a flow (form) or in config mode (YAML). Leaving config mode
+ * and saving from it both require the text to parse. Saving writes the
+ * whole configuration; an invalid set keeps the dialog open.
+ */
+export default function SetModal({ open, onClose, animateFrom, kind, editing, policy, geo }: {
+  open: boolean; onClose: () => void; animateFrom?: { x: number; y: number };
+  kind: SetKind; editing: AnySet | null; policy?: PolicyConfig | null; geo: boolean;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const save = useSaveConfig();
+  const topo = useExitTopology();
+  const [name, setName] = useState('');
+  const [rules, setRules] = useState<Rule[]>([]);
+  const [def, setDef] = useState<End | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const [error, setErrorState] = useState<{ msg: string; path?: string } | null>(null);
+  const [tab, setTab] = useState<Tab>('flow');
+  const [text, setText] = useState('');
+  const [diags, setDiags] = useState<Diag[]>([]);
+
+  useDialogInit(open, `${kind}:${editing?.id ?? ''}`, () => {
+    setName(editing?.name ?? '');
+    setRules(editing ? editing.rules.map((r) => ({ ...r })) : []);
+    setDef(editing?.default);
+    setErrorState(null);
+    setTab('flow');
+    setDiags([]);
+  });
+
+  const isPolicy = kind === 'policy';
+  const conditions = useMemo(() => (policy?.conditions || [])
+    .filter((c) => !(kind === 'condition' && c.id === editing?.id)).map((c) => ({ id: c.id, name: c.name })), [policy, kind, editing]);
+  const callable = useMemo(() => (policy?.policies || [])
+    .filter((p) => !(isPolicy && p.id === editing?.id)).map((p) => ({ id: p.id, name: p.name })), [policy, isPolicy, editing]);
+  const names = useMemo(() => new Map([...(policy?.conditions || []), ...(policy?.policies || [])].map((s) => [s.id, s.name])), [policy]);
+  const recent = useMemo(() => usedExitPaths(policy), [policy]);
+  const refs = editing ? setRefs(policy, editing.id) : [];
+
+  /** The config text as a flow; null (with the error shown) when it does not parse. */
+  const parseText = async () => {
+    const r = (await loadConfig()).parseConfig(text);
+    if ('error' in r) {
+      setErrorState({ msg: t('policy.yamlSyntax', { line: r.error.line, msg: r.error.msg }) });
+      setDiags([{ from: r.error.from, to: r.error.to, message: r.error.msg }]);
+      return null;
+    }
+    return r.body;
+  };
+
+  const switchTab = async (k: string) => {
+    if (k === tab) return;
+    if (k === 'config') {
+      setText((await loadConfig()).toYaml({ rules, default: def }, names));
+      setDiags([]);
+      setErrorState(null);
+      setTab('config');
+      return;
+    }
+    const body = await parseText();
+    if (!body) return;
+    setRules(body.rules);
+    setDef(body.default);
+    setErrorState(null);
+    setTab('flow');
+  };
+
+  const submit = async () => {
+    const nm = name.trim();
+    if (!nm) { setErrorState({ msg: t('policy.nameRequired') }); return; }
+    const same = (isPolicy ? policy?.policies : policy?.conditions) || [];
+    if (same.some((s) => s.name.trim() === nm && s.id !== editing?.id)) { setErrorState({ msg: t('policy.nameTaken') }); return; }
+    let body: { rules: Rule[]; default?: End } = { rules, default: def };
+    if (tab === 'config') {
+      const parsed = await parseText();
+      if (!parsed) return;
+      body = parsed;
+    }
+    setSaving(true);
+    setErrorState(null);
+    let index = -1;
+    try {
+      await save((c) => {
+        const p = c.policy ?? (c.policy = emptyPolicy());
+        p.conditions ??= [];
+        p.policies ??= [];
+        const list = isPolicy ? p.policies : p.conditions;
+        const firstPolicy = isPolicy && !p.policies.length && !p.direct;
+        const set: AnySet = { id: editing?.id ?? newSetId(kind), name: nm, rules: body.rules, ...(body.default ? { default: body.default } : {}) };
+        index = editing ? list.findIndex((s) => s.id === editing.id) : -1;
+        if (index >= 0) list[index] = set;
+        else { list.push(set); index = list.length - 1; }
+        // the first policy set is where flows start
+        if (!editing && firstPolicy) p.direct = set.id;
+      });
+      toast.success(t('policy.saved'));
+      onClose();
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 409) return; // reloaded; the caller was told
+      const raw = String((e as Error)?.message || e);
+      const at = setError(raw, kind, index);
+      const msg = at?.msg ?? raw;
+      toast.error(msg);
+      // In config mode, a validation error is marked on its line.
+      const loc = tab === 'config' && at ? (await loadConfig()).locate(text, at.path) : null;
+      if (loc) {
+        setDiags([{ from: loc.from, to: loc.to, message: msg }]);
+        setErrorState({ msg: t('policy.yamlSyntax', { line: loc.line, msg }) });
+      } else {
+        setErrorState({ msg, path: at?.path });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (ev: React.MouseEvent) => {
+    if (!editing) return;
+    if (refs.length) { toast.error(t('policy.inUse', { refs: refsList(refs, t) })); return; }
+    if (!await confirm({
+      title: t('app.delete'), message: t('policy.deleteConfirm', { name: editing.name }), danger: true, confirmText: t('app.delete'),
+      animateFrom: { x: ev.clientX, y: ev.clientY },
+    })) return;
+    try {
+      await save((c) => {
+        const p = c.policy;
+        if (!p) return;
+        if (isPolicy) p.policies = (p.policies || []).filter((s) => s.id !== editing.id);
+        else p.conditions = (p.conditions || []).filter((s) => s.id !== editing.id);
+      });
+      toast.success(t('policy.deleted'));
+      onClose();
+    } catch (e: unknown) {
+      if (!(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
+    }
+  };
+
+  const title = editing
+    ? t(isPolicy ? 'policy.editPolicy' : 'policy.editCondition', { name: editing.name })
+    : t(isPolicy ? 'policy.newPolicy' : 'policy.newCondition');
+
+  return (
+    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={title}
+      footer={(
+        <>
+          {editing && <Button variant="danger" onClick={remove} data-testid="set-delete">{t('app.delete')}</Button>}
+          <span className="spacer" />
+          <Button onClick={onClose}>{t('app.cancel')}</Button>
+          <Button variant="primary" onClick={submit} loading={saving} data-testid="set-save">{t('app.save')}</Button>
+        </>
+      )}>
+      <div className="pset" data-testid="set-modal">
+        <FormGroup label={t('policy.name')} required>
+          <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="set-name" />
+        </FormGroup>
+        {refs.length > 0 && <RefsLine refs={refs} />}
+
+        <div className="pset-tabs" data-testid="set-tabs">
+          <Tabs variant="underline" activeKey={tab} onChange={switchTab}
+            items={[{ key: 'flow', label: t('policy.tabFlow') }, { key: 'config', label: t('policy.tabConfig') }]} />
+        </div>
+        {tab === 'flow' ? (
+          <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef}
+            ctx={{ kind, cond: { conditions, geo }, policies: callable, recent }} />
+        ) : (
+          <Suspense fallback={<div className="config-editor" />}>
+            <ConfigEditor value={text} onChange={(v) => { setText(v); setErrorState(null); }} extra={diags}
+              data={{ kind, conditions, policies: callable, exitPaths: Array.from(new Set([...recent, ...topo.paths])) }} />
+          </Suspense>
+        )}
+        {error && (
+          <div className="pset-error" data-testid="set-error">
+            {error.msg}{error.path && <span className="mono"> · {error.path}</span>}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

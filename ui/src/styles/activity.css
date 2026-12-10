@@ -1,0 +1,13 @@
+/* Activity pages (client): connections. Overview and logs have their own sheets. */
+.flows-page .nowrap{white-space:nowrap}
+.flows-page .hy-table th.num,.flows-page .hy-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.flows-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 20px;border-bottom:1px solid var(--border-light)}
+.flows-search{width:240px}
+.flow-dest{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.flow-dest b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.flow-mono{font-family:var(--mono);font-size:12px}
+.flow-dest b.flow-mono{font-weight:500}
+.flow-sub{font-family:var(--mono);font-size:11px;color:var(--text-muted)}
+.flow-tip{font-family:var(--mono);font-size:12px;max-width:360px;white-space:pre-wrap;word-break:break-word}
+.flows-page .exit-cell{flex-wrap:wrap}
+@media(max-width:600px){.flows-search{width:100%}}

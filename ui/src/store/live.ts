@@ -111,7 +111,7 @@ function onEvent(ev: LiveEvent) {
 
 function open() {
   es?.close();
-  es = new EventSource(`/api/v1/events${flowSubs > 0 ? '?flows=1' : ''}`, { withCredentials: true });
+  es = new EventSource(`/api/v1/events${flowStream ? '?flows=1' : ''}`, { withCredentials: true });
   es.onmessage = (m) => {
     try { onEvent(JSON.parse(m.data)); } catch { /* a malformed line */ }
   };
@@ -127,16 +127,29 @@ export function startLive() {
   if (!es) open();
 }
 
-/** While mounted, the stream also carries the flows. */
+let dropFlows: ReturnType<typeof setTimeout> | null = null;
+let flowStream = false; // the open stream carries flows
+
+/**
+ * While mounted, the stream also carries the flows. Dropping them waits a
+ * moment, so going from one page that wants flows to another does not
+ * reopen the stream twice.
+ */
 export function subscribeFlows(): () => void {
   flowSubs++;
-  if (flowSubs === 1) open();
+  if (dropFlows) { clearTimeout(dropFlows); dropFlows = null; }
+  if (!flowStream) { flowStream = true; open(); }
   return () => {
     flowSubs--;
-    if (flowSubs === 0) {
+    if (flowSubs > 0) return;
+    if (dropFlows) clearTimeout(dropFlows);
+    dropFlows = setTimeout(() => {
+      dropFlows = null;
+      if (flowSubs > 0 || !flowStream) return;
+      flowStream = false;
       useLive.setState({ flows: null });
       open();
-    }
+    }, 1500);
   };
 }
 

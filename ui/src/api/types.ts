@@ -74,6 +74,8 @@ export interface ReconcileStats {
   last_repair?: string;
   last_report?: string;
   last_error?: string;
+  /** another interface's routes inside the capture set (they take that part away) */
+  shadowed?: string[];
 }
 
 export interface Status {

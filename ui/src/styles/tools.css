@@ -1,78 +1,45 @@
-/* Tools page. */
+/* Tools page (route test, capture, DNS, gateways). Input bar and field
+   look as in hy2scale's tools. */
 .tools-page{display:flex;flex-direction:column}
-.tool-panel{display:flex;flex-direction:column}
-.tool-panel[hidden]{display:none}
-.tool-tab{display:flex;flex-direction:column;gap:16px;min-height:0}
-.tool-tab>.hy-card{margin-bottom:0}
-/* the terminal fills the viewport under the tab strip */
-.tool-tab-fill{height:calc(100vh - 56px - 48px - 56px);height:calc(100dvh - 56px - 48px - 56px);min-height:360px}
+.tools-page .muted{color:var(--text-muted)}
+.tools-page .mono{font-family:var(--mono)}
 
 /* input bar */
 .tool-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 14px}
 .tool-field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .tool-field.grow{flex:1 1 240px}
-.tool-paths{flex:1 1 100%;min-width:0}
-.tool-paths .hy-form-group{margin-bottom:0}
 .tool-field-label{font-size:12px;font-weight:500;color:var(--text-secondary)}
 .tool-num{width:90px}
-.tool-toggle{display:flex;align-items:center;height:36px}
 .tool-note{margin-top:12px;font-size:13px;color:var(--text-secondary)}
 .tool-note.warn{color:var(--c-orange)}
 .tool-note.error{color:var(--red)}
+.tool-note-flat{margin-top:0}
 
-/* figures */
-.tool-stats{display:flex;flex-wrap:wrap;gap:12px 32px}
-.tool-stat-label{font-size:12px;color:var(--text-muted)}
-.tool-stat-value{margin-top:2px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
-.tool-bars{display:block;width:100%;height:64px;margin:16px 0 8px}
-.tool-bars .ok{fill:var(--primary);opacity:.75}
-.tool-bars .lost{fill:var(--red);opacity:.35}
-.tool-lines{max-height:280px;overflow:auto;font-size:12px;line-height:1.7;border-top:1px solid var(--border-light);padding-top:8px}
-.tool-lines>div{display:flex;gap:14px}
-.tool-lines>div.bad{color:var(--red)}
-.tool-lines .mono,.tool-table .mono{font-family:var(--mono)}
-.tool-tab .muted{color:var(--text-muted)}
+/* route test result */
+.tool-result{display:flex;flex-direction:column;gap:12px;margin-top:16px;padding:14px 16px;border:1px solid var(--border-light);border-radius:var(--radius)}
+.tool-result .tool-note{margin-top:0}
+.tool-result-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.tool-result-paths{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-family:var(--mono);font-size:13px}
+.tool-result-cap{margin-left:auto}
+.tool-rule{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+.tool-pos{margin-left:6px;padding:0 6px;border-radius:4px;background:var(--bg);font-family:var(--mono);font-size:11px;color:var(--text-secondary)}
+.tool-chain{display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.tool-hop{display:flex;align-items:center;gap:8px}
+.tool-depth{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--bg);font-size:11px;color:var(--text-muted)}
+.tool-fields{display:flex;flex-direction:column;gap:6px}
 
-/* traceroute table */
-.tool-table-wrap{overflow:auto}
-.tool-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-.tool-table th,.tool-table td{padding:8px 14px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border-light)}
-.tool-table th{font-size:12px;font-weight:600;color:var(--text-secondary);background:var(--bg)}
-.tool-table .left{text-align:left;width:100%}
-.tool-table th:first-child,.tool-table td:first-child{text-align:left;width:1%;color:var(--text-muted)}
-.tool-table tr.muted td{color:var(--text-muted)}
-.tool-table td.bad{color:var(--red);font-weight:600}
-.tool-table tbody tr:last-child td{border-bottom:none}
+/* recent tests */
+.tool-history-list{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.tool-history-items{display:flex;flex-wrap:wrap;gap:6px}
+.tool-try{display:inline-flex;align-items:center;gap:8px;padding:3px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:inherit;font-size:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.tool-try:hover{border-color:var(--primary);background:var(--primary-light)}
 
-/* throughput */
-.tool-speed-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 40px;margin-bottom:14px}
-.tool-speed-value{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--text)}
-.tool-speed-value span{margin-left:6px;font-size:14px;font-weight:500;color:var(--text-muted)}
-.tool-line{display:block;width:100%;height:120px;margin-top:14px}
-.tool-line .area{fill:var(--primary);opacity:.12}
-.tool-line .stroke{fill:none;stroke:var(--primary);stroke-width:2}
-
-/* terminal */
-.tool-term-card{flex:1;min-height:0;display:flex;flex-direction:column}
-.tool-term-card>.hy-card-body{flex:1;min-height:0;display:flex;flex-direction:column}
-.tool-term-card .tool-note{margin:12px 20px 0}
-.tool-term{flex:1;min-height:240px;padding:8px 10px;background:#0f1115;border-radius:0 0 var(--radius) var(--radius);overflow:hidden}
-.tool-term .xterm{height:100%}
-.tool-term .xterm-viewport{background:transparent!important}
-
-@media(max-width:768px){
-  .tool-term{min-height:60vh}
-}
-
-/* switching tabs: the panel shown slides in from the side of the one it replaces */
-.tool-panel.in-r{--tool-dx:20px;animation:toolPanelIn .35s ease-out}
-.tool-panel.in-l{--tool-dx:-20px;animation:toolPanelIn .35s ease-out}
-@keyframes toolPanelIn{from{opacity:0;transform:translateX(var(--tool-dx))}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.tool-panel.in-r,.tool-panel.in-l{animation:none}}
-
-/* history limit (tab bar) */
-.tools-page .hy-tabs-row{flex-wrap:wrap;row-gap:10px}
-.tools-page .hy-tabs-row>.hy-tabs{flex-shrink:0;max-width:100%}
-.tool-history{display:flex;align-items:center;gap:8px;margin-left:auto}
-.tool-history .tool-field-label{white-space:nowrap}
-.tool-history .tool-num{width:76px}
+/* capture */
+.tool-sections{display:flex;flex-direction:column;gap:18px}
+.tool-sections .hy-field-label{margin-bottom:6px}
+.tool-causes{border:1px solid var(--border-light);border-radius:var(--radius-sm);overflow:hidden}
+.tool-list-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.tool-list-head .hy-field-label{margin:0;margin-right:auto}
+.tool-filter{width:180px}
+.tool-listbox{max-height:220px;overflow:auto;padding:8px 12px;border:1px solid var(--border-light);border-radius:var(--radius-sm);background:var(--bg);font-size:12px;line-height:1.7;color:var(--text)}
+.tool-lines-plain{display:block}

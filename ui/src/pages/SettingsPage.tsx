@@ -1,12 +1,24 @@
 import { useTranslation } from 'react-i18next';
-import { Card } from '@hy2scale/ui';
+import TabbedPage from '@/components/TabbedPage';
+import { useConfig } from '@/hooks/useConfig';
+import { useGeneralForm, useNetworkForm } from '@/components/settings/forms';
+import GeneralTab from '@/components/settings/GeneralTab';
+import NetworkTab from '@/components/settings/NetworkTab';
+import ServiceTab from '@/components/settings/ServiceTab';
+import AboutTab from '@/components/settings/AboutTab';
 
-// Placeholder: replaced by the page's implementation.
 export default function SettingsPage() {
   const { t } = useTranslation();
+  const q = useConfig();
+  // form state lives here so a tab switch keeps unsaved edits
+  const general = useGeneralForm(q);
+  const network = useNetworkForm(q);
   return (
-    <div className="hy-page">
-      <Card title={t('nav.settings')}>{null}</Card>
-    </div>
+    <TabbedPage tabs={[
+      { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} /> },
+      { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} /> },
+      { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },
+      { key: 'about', label: t('settings.about'), render: () => <AboutTab /> },
+    ]} />
   );
 }

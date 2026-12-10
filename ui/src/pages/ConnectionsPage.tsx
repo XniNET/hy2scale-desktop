@@ -1,12 +1,169 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card } from '@hy2scale/ui';
+import { useLocation } from 'react-router-dom';
+import {
+  Badge, Button, Card, IconPause, IconPlay, Input, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
+  type Column, type SegmentedItem,
+} from '@hy2scale/ui';
+import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
+import { fmtBytes } from '@/hooks/useFormat';
+import { subscribeFlows, useLive } from '@/store/live';
+import { fmtClock, fmtDur } from '@/utils/time';
+import ResponsiveActions from '@/components/ResponsiveActions';
+import FlowDetail from '@/components/flows/FlowDetail';
+import { DestCell, ProtoBadge, RouteCell, RuleCell } from '@/components/flows/FlowCells';
+import {
+  byNewest, durSec, flowKind, flowMatches, ruleText, startMs, type FlowKind,
+} from '@/components/flows/flowUtils';
 
-// Placeholder: replaced by the page's implementation.
+type View = 'live' | 'ended';
+type Filter = 'all' | FlowKind;
+
+/** Re-renders every second while `on`; returns the current time. */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [on]);
+  return now;
+}
+
+const EMPTY: Flows = { live: [], recent: [] };
+
 export default function ConnectionsPage() {
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const location = useLocation();
+  const streamed = useLive((s) => s.flows);
+  useEffect(() => subscribeFlows(), []);
+
+  const [view, setView] = useState<View>('live');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  // Pause freezes the list (and the clock) as it is
+  const [frozen, setFrozen] = useState<{ flows: Flows; now: number } | null>(null);
+  const paused = frozen !== null;
+  const clock = useNow(!paused);
+  const flows = frozen?.flows ?? streamed ?? EMPTY;
+  const now = frozen?.now ?? clock;
+
+  // a search handed over by another page (a destination on the Overview)
+  const pendingView = useRef(false);
+  useEffect(() => {
+    const s = (location.state as { search?: string } | null)?.search;
+    if (typeof s === 'string') { setQuery(s); setFilter('all'); setView('live'); pendingView.current = true; }
+  }, [location.key]);
+  // ...shown among the ended flows when none of the live ones matches
+  useEffect(() => {
+    if (!pendingView.current || !streamed) return;
+    pendingView.current = false;
+    const q = query.trim().toLowerCase();
+    if (q && !streamed.live.some((f) => flowMatches(f, q)) && streamed.recent.some((f) => flowMatches(f, q))) setView('ended');
+  }, [streamed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const q = query.trim().toLowerCase();
+  const pass = (f: FlowInfo) => (filter === 'all' || flowKind(f) === filter) && flowMatches(f, q);
+  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, filter, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, filter, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = view === 'live' ? live : ended;
+
+  const keys = useMemo(() => rows.map((f) => String(f.id)), [rows]);
+  const selection = useSelection(keys);
+  const selected = rows.filter((f) => selection.selected.has(String(f.id)));
+  const detail = useModalState<FlowInfo>();
+  // the detail follows its flow while it runs
+  const current = detail.data
+    ? flows.live.find((f) => f.id === detail.data!.id) ?? flows.recent.find((f) => f.id === detail.data!.id) ?? detail.data
+    : undefined;
+
+  const togglePause = () => setFrozen(paused ? null : { flows: streamed ?? EMPTY, now: Date.now() });
+
+  const failMsg = (e: unknown) => toast.error(String((e as Error)?.message || e));
+  const closeSelected = async () => {
+    const res = await Promise.allSettled(selected.map((f) => closeFlow(f.id)));
+    const ok = res.filter((r) => r.status === 'fulfilled').length;
+    const bad = res.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (ok) toast.success(t('flows.closed', { count: ok }));
+    if (bad) failMsg(bad.reason);
+    selection.clear();
+  };
+  const closeAll = async (e: React.MouseEvent) => {
+    const n = flows.live.length;
+    const yes = await confirm({
+      title: t('flows.closeAll'), message: t('flows.closeAllConfirm', { count: n }), danger: true,
+      confirmText: t('flows.closeAll'), animateFrom: { x: e.clientX, y: e.clientY },
+    });
+    if (!yes) return;
+    try {
+      const r = await closeAllFlows();
+      toast.success(t('flows.closed', { count: r.closed }));
+      selection.clear();
+    } catch (err) { failMsg(err); }
+  };
+
+  const columns: Column<FlowInfo>[] = [
+    { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
+    { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
+    { key: 'rule', title: t('flows.col.rule'), render: (f) => <RuleCell f={f} />, sortValue: (f) => (f.reason === 'default' ? 'Default' : ruleText(f)) },
+    { key: 'route', title: t('flows.col.route'), render: (f) => <RouteCell f={f} />, sortValue: (f) => (f.action === 'exit' ? f.paths?.[0] ?? '' : f.action) },
+    { key: 'up', title: '↑', menuTitle: t('flows.col.up'), className: 'num', render: (f) => <span className="nowrap stat-up">{fmtBytes(f.up || 0)}</span>, sortValue: (f) => f.up || 0 },
+    { key: 'down', title: '↓', menuTitle: t('flows.col.down'), className: 'num', render: (f) => <span className="nowrap stat-down">{fmtBytes(f.down || 0)}</span>, sortValue: (f) => f.down || 0 },
+    { key: 'dur', title: t('flows.col.duration'), className: 'num', render: (f) => <span className="nowrap flow-mono">{fmtDur(durSec(f, now))}</span>, sortValue: (f) => durSec(f, now) },
+    { key: 'start', title: t('flows.col.started'), render: (f) => <span className="nowrap flow-mono">{fmtClock(f.start)}</span>, sortValue: (f) => startMs(f) },
+  ];
+
+  const viewTabs: SegmentedItem<View>[] = [
+    { key: 'live', label: t('flows.live'), count: live.length },
+    { key: 'ended', label: t('flows.ended'), count: ended.length },
+  ];
+  const filterTabs: SegmentedItem<Filter>[] = [
+    { key: 'all', label: t('flows.all') },
+    { key: 'exit', label: t('flows.act.exit') },
+    { key: 'direct', label: t('flows.act.default') },
+    { key: 'denied', label: t('flows.act.deny'), tone: 'danger' },
+    { key: 'failed', label: t('flows.act.failed'), tone: 'warn' },
+  ];
+
+  const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all')
+    ? t('app.noResults') : view === 'live' ? t('flows.empty.live') : t('flows.empty.ended');
+
   return (
-    <div className="hy-page">
-      <Card title={t('nav.connections')}>{null}</Card>
+    <div className="hy-page flows-page">
+      <Card
+        noPadding
+        title={t('nav.connections')}
+        count={rows.length}
+        actions={
+          <ResponsiveActions selectedCount={view === 'live' ? selected.length : 0} onClearSelection={selection.clear}>
+            {selected.length > 0 && view === 'live' && (
+              <Button size="sm" variant="danger" onClick={closeSelected} data-testid="flows-close">{t('app.close')}</Button>
+            )}
+            <Button size="sm" variant="danger" onClick={closeAll} disabled={!flows.live.length} data-testid="flows-close-all">{t('flows.closeAll')}</Button>
+            <Button size="sm" variant={paused ? 'primary' : 'default'} icon={paused ? <IconPlay size={14} /> : <IconPause size={14} />}
+              onClick={togglePause} data-testid="flows-pause">{paused ? t('flows.resume') : t('flows.pause')}</Button>
+          </ResponsiveActions>
+        }
+      >
+        <div className="flows-bar">
+          <SegmentedControl items={viewTabs} value={view} onChange={setView} />
+          <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
+          <Input className="flows-search" value={query} placeholder={t('app.search')} onChange={(e) => setQuery(e.target.value)} data-testid="flows-search" />
+          {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
+        </div>
+        <Table
+          id="flows"
+          columns={columns}
+          data={rows}
+          rowKey={(f) => String(f.id)}
+          selection={view === 'live' ? selection : undefined}
+          emptyText={empty}
+          onRowClick={(f, _i, origin) => detail.show(f, origin)}
+        />
+      </Card>
+      <FlowDetail {...detail.modalProps} flow={current} now={now} />
     </div>
   );
 }

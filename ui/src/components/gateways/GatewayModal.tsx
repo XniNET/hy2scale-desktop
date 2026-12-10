@@ -1,0 +1,323 @@
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, Tabs, Collapsible,
+  FormGroup, FormGrid, Hint, SortableList, useToast,
+} from '@hy2scale/ui';
+import type { Gateway } from '@/api';
+import { useLive } from '@/store/live';
+import { useConfig, useSaveConfig } from '@/hooks/useConfig';
+import { useDialogInit } from '@/hooks/useFormInit';
+import { treePaths } from '@/components/nodes/model';
+import { OrderedList, toListItems, fromListItems, type ListItem } from './OrderedList';
+import { nameIsValid, renamePaths, rulesReference } from './rows';
+
+interface AddrItem { id: number; host: string; port: string }
+let addrNextId = 1;
+const blankAddr = (): AddrItem => ({ id: addrNextId++, host: '', port: '' });
+
+type Family = '' | 'ipv4' | 'ipv6';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  animateFrom?: { x: number; y: number };
+  /** The gateway being edited; null adds one. */
+  editing: Gateway | null;
+  /** Values for a new gateway (an imported link). */
+  prefill?: Partial<Gateway> | null;
+}
+
+// isIPv6Literal: an IPv6 address, optionally with a zone (link-local "%eth0")
+// or an embedded IPv4 tail (an IPv4-mapped address).
+function isIPv6Literal(s: string): boolean {
+  const [addr, zone] = s.split('%');
+  if (zone !== undefined && !/^[\w.-]+$/.test(zone)) return false;
+  if (!/^[0-9a-fA-F:.]+$/.test(addr) || !addr.includes(':')) return false;
+  let head = addr;
+  let groups = 8;
+  const v4 = addr.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    if (!v4[2].split('.').every((o) => +o <= 255 && String(+o) === o)) return false;
+    head = v4[1].endsWith('::') ? v4[1] : v4[1].slice(0, -1);
+    groups = 6;
+  }
+  if (head.includes('.')) return false;
+  const halves = head.split('::');
+  if (halves.length > 2) return false;
+  const parts = (h: string) => (h ? h.split(':') : []);
+  const all = [...parts(halves[0]), ...(halves.length === 2 ? parts(halves[1]) : [])];
+  if (!all.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g))) return false;
+  return halves.length === 2 ? all.length < groups : all.length === groups;
+}
+
+function parseAddr(a: string): AddrItem {
+  const m = a.match(/^(.+):(\d*)$/);
+  return m ? { id: addrNextId++, host: m[1], port: m[2] } : { id: addrNextId++, host: a, port: '' };
+}
+
+const validPort = (p: string) => /^\d+$/.test(p) && +p >= 1 && +p <= 65535;
+
+/**
+ * Add / edit a gateway (hy2scale's NodeModal, with what the client has):
+ * name, addresses (manual or punched), password, TLS.
+ */
+export default function GatewayModal({ open, onClose, animateFrom, editing, prefill }: Props) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const save = useSaveConfig();
+  const { data: cfgDoc } = useConfig();
+  const tree = useLive((s) => s.tree);
+  const gwStatus = useLive((s) => s.status?.gateways);
+
+  const [loading, setLoading] = useState(false);
+  const [name, setName] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [addrItems, setAddrItems] = useState<AddrItem[]>([blankAddr()]);
+  const [addrError, setAddrError] = useState('');
+  const [addrTab, setAddrTab] = useState<'manual' | 'punch'>('manual');
+  const [signal, setSignal] = useState<ListItem[]>(toListItems([]));
+  const [family, setFamily] = useState<Family>('');
+  const [portMap, setPortMap] = useState(true);
+  const [birthday, setBirthday] = useState(true);
+  const [password, setPassword] = useState('');
+  const [sni, setSni] = useState('');
+  const [insecure, setInsecure] = useState(true);
+  const [ca, setCa] = useState('');
+  const [advanced, setAdvanced] = useState(false);
+
+  useDialogInit(open, editing?.name ?? prefill ?? null, () => {
+    const g: Partial<Gateway> = editing ?? prefill ?? {};
+    setNameError('');
+    setAddrError('');
+    setName(g.name ?? '');
+    const addrs = g.addrs ?? [];
+    setAddrItems(addrs.length ? addrs.map(parseAddr) : g.punch ? [] : [blankAddr()]);
+    setSignal(toListItems(g.punch?.signal ?? []));
+    setFamily(g.punch?.family === 'ipv4' || g.punch?.family === 'ipv6' ? g.punch.family : '');
+    setPortMap(!g.punch?.no_port_map);
+    setBirthday(!g.punch?.no_birthday);
+    setAddrTab(!addrs.length && g.punch ? 'punch' : 'manual');
+    setPassword(g.password ?? '');
+    setSni(g.sni ?? '');
+    // a new entry skips verification (hy2scale nodes use self-signed
+    // certificates); a link says what it wants
+    setInsecure(editing || prefill ? !!g.insecure : true);
+    setCa(g.ca ?? '');
+    setAdvanced(!!(g.sni || g.ca));
+  });
+
+  // The node this gateway is: its reported name once connected.
+  const actual = editing ? gwStatus?.find((s) => s.name === editing.name)?.actual : undefined;
+  const target = name.trim() || editing?.name || '';
+  const signalOptions = useMemo(() => treePaths(tree, gwStatus ?? [])
+    .filter((p) => p.includes('/') && (!target || [target, actual].includes(p.split('/').pop()))),
+  [tree, gwStatus, target, actual]);
+
+  const manualBlank = addrItems.every((r) => !r.host.trim() && !r.port.trim());
+  const signals = fromListItems(signal);
+  const punchSet = signals.length > 0;
+
+  const validateAddrs = (): string[] | null => {
+    setAddrError('');
+    if (manualBlank) {
+      if (punchSet) return [];
+      setAddrTab('manual');
+      setAddrError(t('gateways.needAddress'));
+      return null;
+    }
+    const out: string[] = [];
+    for (const item of addrItems) {
+      const host = item.host.trim();
+      const port = item.port.trim();
+      if (!host) { setAddrTab('manual'); setAddrError(t('nodes.hostRequired')); return null; }
+      if (!validPort(port)) { setAddrTab('manual'); setAddrError(t('gateways.invalidPort')); return null; }
+      const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+      if ((bare.includes(':') || host.startsWith('[')) && !isIPv6Literal(bare)) {
+        setAddrTab('manual');
+        setAddrError(t('nodes.invalidIPv6'));
+        return null;
+      }
+      // Bare IPv6 in brackets so "<host>:<port>" parses unambiguously.
+      const a = `${bare.includes(':') ? `[${bare}]` : bare}:${port}`;
+      if (out.includes(a)) { setAddrTab('manual'); setAddrError(t('nodes.dupAddress', { addr: a })); return null; }
+      out.push(a);
+    }
+    return out;
+  };
+
+  const handleSubmit = async () => {
+    setNameError('');
+    const finalName = name.trim();
+    if (!finalName) { setNameError(t('gateways.nameRequired')); return; }
+    if (!nameIsValid(finalName)) { setNameError(t('nodes.nodeNameInvalid')); return; }
+    const others = (cfgDoc?.config.gateways ?? []).filter((g) => g.name !== editing?.name);
+    if (others.some((g) => g.name === finalName)) { setNameError(t('gateways.nameTaken')); return; }
+    const addrs = validateAddrs();
+    if (!addrs) return;
+    if (punchSet) {
+      const ends = new Set([finalName, actual].filter(Boolean));
+      const bad = signals.find((p) => !ends.has(p.split('/').pop() || ''));
+      if (bad) {
+        setAddrTab('punch');
+        setAddrError(t('nodes.punchPathEnd', { path: bad, name: actual || finalName }));
+        return;
+      }
+    }
+    if (!password.trim()) { toast.error(t('nodes.passRequired')); return; }
+
+    const entry: Gateway = {
+      ...(editing ?? {}),
+      name: finalName,
+      addrs,
+      punch: punchSet ? {
+        signal: signals,
+        family: family || undefined,
+        no_port_map: portMap ? undefined : true,
+        no_birthday: birthday ? undefined : true,
+      } : undefined,
+      password: password.trim(),
+      sni: sni.trim() || undefined,
+      insecure: insecure || undefined,
+      ca: ca.trim() || undefined,
+      disabled: editing?.disabled || undefined,
+    };
+
+    setLoading(true);
+    // Paths start with the node's name: renaming the entry renames them
+    // only while the node has not reported another name.
+    const oldRoot = editing ? (actual || editing.name) : '';
+    const renamed = !!editing && editing.name !== finalName && oldRoot === editing.name;
+    let warnRules = false;
+    try {
+      await save((c) => {
+        if (editing) {
+          const i = c.gateways.findIndex((g) => g.name === editing.name);
+          if (i < 0) throw new Error(t('gateways.gone', { name: editing.name }));
+          c.gateways[i] = entry;
+          if (renamed) {
+            renamePaths(c, editing.name, finalName);
+            warnRules = rulesReference(c, editing.name);
+          }
+        } else {
+          c.gateways = [...(c.gateways ?? []), entry];
+        }
+      });
+      toast.success(t('gateways.saved', { name: finalName }));
+      if (warnRules) toast.info(t('gateways.renameRules', { name: editing!.name }));
+      onClose();
+    } catch (e) {
+      toast.error(String((e as Error).message || e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editing ? t('nodes.editPrefix', { name: editing.name }) : t('gateways.addTitle')}
+      animateFrom={animateFrom}
+      footer={
+        <>
+          <Button onClick={onClose}>{t('app.cancel')}</Button>
+          <Button variant="primary" onClick={handleSubmit} loading={loading} data-testid="gateway-save">
+            {editing ? t('app.save') : t('nodes.connect')}
+          </Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <FormGroup label={t('gateways.name')} required>
+          <>
+            {nameError && <div className="field-error above">{nameError}</div>}
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('gateways.nameHint')}
+              error={!!nameError}
+              data-testid="gateway-name-input"
+              style={{ width: '100%' }}
+            />
+          </>
+        </FormGroup>
+
+        {/* Addresses: manual rows and/or a punched connection */}
+        <FormGroup label={t('nodes.addresses')}>
+          <>
+            <Tabs
+              variant="underline"
+              activeKey={addrTab}
+              onChange={(k) => setAddrTab(k as 'manual' | 'punch')}
+              items={[
+                { key: 'manual', label: `${t('nodes.addrManual')} (${manualBlank ? 0 : addrItems.length})` },
+                { key: 'punch', label: `${t('nodes.addrPunch')} (${signals.length})` },
+              ]}
+            />
+            {addrError && <div className="field-error">{addrError}</div>}
+            {addrTab === 'punch' ? (
+              <div data-testid="punch-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                <div className="punch-sub">{t('nodes.punchSignal')}</div>
+                <OrderedList items={signal} onChange={setSignal} options={signalOptions}
+                  placeholder={t('gateways.punchSignalHint')} addLabel={t('nodes.punchAddPath')}
+                  deleteTitle={t('app.delete')} testId="punch-signal" />
+                <div className="punch-sub">{t('nodes.punchFamily')}</div>
+                <div style={{ width: 150 }} data-testid="punch-family">
+                  <Select
+                    value={family}
+                    onChange={(e) => setFamily(e.target.value === 'ipv4' || e.target.value === 'ipv6' ? e.target.value : '')}
+                    options={[{ value: '', label: t('nodes.punchFamilyBoth') }, { value: 'ipv4', label: 'IPv4' }, { value: 'ipv6', label: 'IPv6' }]}
+                  />
+                </div>
+                <div className="punch-sub">{t('gateways.portMap')}</div>
+                <Toggle checked={portMap} onChange={(e) => setPortMap(e.target.checked)} data-testid="punch-port-map" />
+                <div className="punch-sub">{t('nodes.punchBirthday')}</div>
+                <Toggle checked={birthday} onChange={(e) => setBirthday(e.target.checked)} data-testid="punch-birthday" />
+                <Hint className="hint-gap">{t('gateways.punchHint')}</Hint>
+              </div>
+            ) : (
+              <SortableList
+                items={addrItems}
+                onReorder={setAddrItems}
+                removeLabel={t('app.delete')}
+                onRemove={(item) => setAddrItems((prev) => prev.filter((it) => it.id !== item.id))}
+                minItems={punchSet ? 0 : 1}
+                addLabel={t('nodes.addAddress')}
+                onAdd={() => setAddrItems((prev) => [...prev, blankAddr()])}
+                renderItem={(item) => (
+                  <>
+                    <Input value={item.host} placeholder={t('nodes.host')}
+                      onChange={(e) => setAddrItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, host: e.target.value } : it)))} />
+                    <Input value={item.port} placeholder={t('gateways.port')} className="addr-port" inputMode="numeric"
+                      onChange={(e) => setAddrItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, port: e.target.value } : it)))} />
+                  </>
+                )}
+              />
+            )}
+          </>
+        </FormGroup>
+
+        <FormGroup label={t('nodes.password')} required>
+          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} data-testid="gateway-password" />
+        </FormGroup>
+
+        <Collapsible title={t('nodes.advanced')} open={advanced} onToggle={setAdvanced} testId="gateway-advanced">
+          <FormGrid>
+            <FormGroup label={t('nodes.sni')}>
+              <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder="hy2scale" />
+            </FormGroup>
+            <FormGroup label={t('nodes.skipVerify')}>
+              <div style={{ paddingTop: 6 }}>
+                <Toggle checked={insecure} onChange={(e) => setInsecure(e.target.checked)} />
+              </div>
+            </FormGroup>
+          </FormGrid>
+          <FormGroup label={t('nodes.caCert')}>
+            <Textarea value={ca} onChange={(e) => setCa(e.target.value)} rows={3} monospace placeholder="-----BEGIN CERTIFICATE-----" />
+          </FormGroup>
+        </Collapsible>
+      </div>
+    </Modal>
+  );
+}
