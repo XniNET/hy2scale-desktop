@@ -48,6 +48,10 @@ type Config struct {
 	// Policy: the rules, hy2scale's policy model unchanged. Flows start at
 	// its direct entry. nil: every flow takes the default route.
 	Policy *policy.Config `yaml:"policy,omitempty" json:"policy,omitempty"`
+	// GeoIP: MaxMind-format databases (.mmdb: city, country, asn) for the
+	// dst_geo / dst_asn conditions. None: those conditions never hold, as
+	// in hy2scale without a database.
+	GeoIP []string `yaml:"geoip,omitempty" json:"geoip,omitempty"`
 	// DNSUpstreams: resolvers the exit engine uses for names resolved on
 	// this device ("" = its defaults).
 	DNSUpstreams string `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`

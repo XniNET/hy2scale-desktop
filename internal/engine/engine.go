@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/exit"
+	"github.com/FrankoonG/hy2scale/core/geoip"
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
@@ -55,6 +56,7 @@ type Engine struct {
 	pol   *policy.Engine
 	res   *resolver
 	names *Names
+	geo   atomic.Pointer[geoip.Set] // nil: no database
 
 	mu       sync.Mutex
 	gateways map[string]*gatewayState // by configured name
@@ -112,6 +114,9 @@ func New(cfg *Config, opts Options) (*Engine, error) {
 	e.exit = exit.New(e.node, (*host)(e))
 	e.pol = policy.NewEngine()
 	e.loadPolicy(cfg)
+	if err := e.loadGeoIP(cfg); err != nil {
+		return nil, err
+	}
 	e.tree = node.NewTree(e.node, e.treeConfig)
 	return e, nil
 }
@@ -170,6 +175,9 @@ func (e *Engine) Run(ctx context.Context) {
 // needed, the policy and the tree settings take effect for new flows.
 func (e *Engine) Reload(cfg *Config) error {
 	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if err := e.loadGeoIP(cfg); err != nil {
 		return err
 	}
 	old := e.cfg.Swap(cfg)
@@ -449,3 +457,33 @@ func (e *Engine) Names() *Names { return e.names }
 
 // Config returns the configuration in effect (do not modify it).
 func (e *Engine) Config() *Config { return e.cfg.Load() }
+
+// loadGeoIP opens cfg's databases (replacing the loaded set).
+func (e *Engine) loadGeoIP(cfg *Config) error {
+	if len(cfg.GeoIP) == 0 {
+		if old := e.geo.Swap(nil); old != nil {
+			old.Close()
+		}
+		return nil
+	}
+	set := geoip.NewSet()
+	for _, p := range cfg.GeoIP {
+		if _, err := set.Add(p); err != nil {
+			set.Close()
+			return fmt.Errorf("geoip %s: %w", p, err)
+		}
+	}
+	if old := e.geo.Swap(set); old != nil {
+		old.Close()
+	}
+	return nil
+}
+
+// GeoIP is the lookup rules use (nil without a database); the capture
+// analysis must use the same one.
+func (e *Engine) GeoIP() func(netip.Addr) (string, uint) {
+	if s := e.geo.Load(); s != nil && s.Available() {
+		return s.PolicyGeoIP
+	}
+	return nil
+}

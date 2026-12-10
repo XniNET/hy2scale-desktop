@@ -36,6 +36,7 @@ func (e *Engine) conn(f Flow) *policy.Conn {
 		DomainOf: func(ip netip.Addr) string {
 			return e.Names().Lookup(ip)
 		},
+		GeoIP: e.GeoIP(),
 	}
 }
 

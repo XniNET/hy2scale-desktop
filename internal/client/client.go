@@ -153,7 +153,15 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	if p == nil {
 		p = policy.NewConfig()
 	}
-	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: always()})
+	geo := c.eng.GeoIP()
+	if geo == nil && len(cfg.GeoIP) > 0 {
+		// a reload adding databases is analysed before the engine opens
+		// them: with a lookup present the analysis treats geo conditions
+		// as unknown (captures more), never as false
+		geo = func(netip.Addr) (string, uint) { return "", 0 }
+	}
+	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: always(),
+		GeoIP: geo})
 	if err != nil {
 		return nil, nil, err
 	}
