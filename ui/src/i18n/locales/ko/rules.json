@@ -11,7 +11,7 @@
   "exit.issue.notDirect": "{{node}} 직접 연결 아님",
   "exit.issue.offline": "{{node}} 연결 불가",
   "exit.modeAggregateShort": "A",
-  "exit.modeNone": "직접 연결",
+  "exit.modeNone": "단일",
   "exit.modeQualityShort": "Q",
   "exit.modeSpeed": "대역 집계",
   "exit.modeStability": "품질 우선",

@@ -7,7 +7,7 @@ import { pathLatencyClass } from '@/utils/latency';
 import { fmtSince } from '@/utils/time';
 import { buildGraph, type GraphEdge } from '@/components/topo/graphModel';
 import { egressLines, latencyCell, VersionBadge } from './cells';
-import { findEntry, reachableAt, SELF_KEY, type NodeEntry } from './model';
+import { findEntry, rateUnknown, reachableAt, SELF_KEY, type NodeEntry } from './model';
 
 interface Props {
   open: boolean;
@@ -61,13 +61,13 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
     if (g?.punched) items.push([t('punch.route'), t('punch.state.connected')]);
     else if (n.punched?.length) items.push([t('punch.route'), n.punched.join(', ')]);
     if (!isSelf) {
-      const eg = egressLines(t, n, (body, fam) => <span key={fam} className="inline-flex">{body}</span>);
+      const eg = egressLines(t, n.egress, n.egress_probed, (body, fam) => <span key={fam} className="inline-flex">{body}</span>);
       items.push([t('nodes.egressIp'), eg == null
         ? <span className="iface-muted">{t('nodes.egressUnknown')}</span>
         : eg.length ? <span className="detail-lines">{eg}</span> : '—']);
     }
     if (n.conns) items.push([t('nodes.detail.conns'), `${n.conns_up ?? 0}/${n.conns}`]);
-    items.push([t('nodes.traffic'), (
+    if (!rateUnknown(n)) items.push([t('nodes.traffic'), (
       <span>
         <span className="stat-up">↑{fmtRate(n.tx_rate || 0)}</span>
         {' / '}

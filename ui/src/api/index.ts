@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  Capture, Config, ConfigDoc, Decision, Explain, Flows, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -23,6 +23,8 @@ export const getCapture = () => daemon.get<Capture>('/capture');
 export const explain = (x: Explain) => daemon.post<Decision>('/explain', x);
 export const retryGateway = (name: string) => daemon.post<void>(`/gateways/${encodeURIComponent(name)}/retry`);
 export const flushDNS = () => daemon.post<void>('/dns/flush');
+/** GeoIP of up to 512 addresses (available: a database is loaded). */
+export const geoLookup = (ips: string[], lang: string) => daemon.post<GeoAnswer>('/geoip', { ips, lang });
 
 export const getShellInfo = () => shell.info<ShellInfo>();
 export const shellAction = shell.act;

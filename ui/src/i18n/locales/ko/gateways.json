@@ -2,6 +2,7 @@
   "gateways.add": "+ 게이트웨이 추가",
   "gateways.addTitle": "게이트웨이 추가",
   "gateways.addrInUse": "사용 중인 주소",
+  "gateways.connecting": "연결 중",
   "gateways.conns": "링크",
   "gateways.disabled": "비활성화됨",
   "gateways.empty": "게이트웨이가 없습니다. <b>+ 게이트웨이 추가</b>를 클릭하세요.",
@@ -17,6 +18,7 @@
   "gateways.nameTaken": "이미 사용 중인 이름입니다",
   "gateways.needAddress": "주소 또는 홀 펀칭 설정을 추가하세요",
   "gateways.next": "다음",
+  "gateways.nextRetry": "다음 재시도",
   "gateways.nodeName": "노드 이름",
   "gateways.port": "포트",
   "gateways.portMap": "라우터 포트 매핑",
@@ -24,8 +26,9 @@
   "gateways.punchSignalHint": "이 게이트웨이로 끝나는 경로",
   "gateways.renameRules": "규칙이 아직 {{name}}을(를) 사용합니다",
   "gateways.retry": "지금 재시도",
+  "gateways.retryIn": "{{n}}초 후 재시도",
   "gateways.saved": "게이트웨이 {{name}} 저장됨",
-  "gateways.since": "연결 시간",
+  "gateways.since": "가동 시간",
   "gateways.state": "상태",
   "gateways.title": "게이트웨이"
 }

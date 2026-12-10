@@ -13,12 +13,13 @@ import { useDeselectOnBlankClick } from '@/hooks/useDeselectOnBlankClick';
 import { boldMarkup } from '@/utils/richText';
 import { fmtSince } from '@/utils/time';
 import ResponsiveActions from '@/components/ResponsiveActions';
+import { EgressCell } from '@/components/nodes/cells';
 import { BulkButtons, EditSelectedButton, pickSelected } from '@/components/SelectionActions';
 import GatewayModal from '@/components/gateways/GatewayModal';
 import GatewayImportModal from '@/components/gateways/GatewayImportModal';
 import GatewayDetailModal from '@/components/gateways/GatewayDetailModal';
 import {
-  addressInUse, dropPaths, gatewayRows, gatewayStatusCell, isConnected, lastError, otherAddresses, pathRoot,
+  addressInUse, addressLines, dropPaths, gatewayRows, gatewayStatusCell, isConnected, lastError, pathRoot,
   type GatewayRow,
 } from '@/components/gateways/rows';
 
@@ -109,7 +110,11 @@ export default function GatewaysPage() {
             {up && r.st?.mode === 'full' && <> <span title={t('nodes.invisibleTitle')}><Badge variant="muted">{t('nodes.full')}</Badge></span></>}
             {up && r.st?.punched && <> <Badge variant="blue">{t('punch.state.connected')}</Badge></>}
             {r.cfg.disabled && <> <Badge variant="muted">{t('gateways.disabled')}</Badge></>}
-            {e && <span className="peer-addr-sub gw-error" title={e}>{e}</span>}
+            {e && (
+              <span className="gw-error-line">
+                <Tooltip content={<div className="gw-error-tip">{e}</div>}><span className="gw-error">{e}</span></Tooltip>
+              </span>
+            )}
           </span>
         );
       },
@@ -118,15 +123,16 @@ export default function GatewaysPage() {
       key: 'addr', title: t('nodes.address'), className: 'gw-addr-col',
       sortValue: (r) => addressInUse(r) || null,
       render: (r) => {
-        // the address in use (else the first configured), the others behind +N
-        const all = [...otherAddresses(r), ...(r.cfg.punch?.signal ?? []).map((s) => `${t('punch.route')} · ${s}`)];
-        const shown = addressInUse(r) || all.shift() || '—';
+        // the address in use (else the first configured); every address,
+        // with its round trip, behind +N
+        const lines = addressLines(t, r, 'tip');
+        const shown = addressInUse(r) || (r.cfg.punch?.signal?.length ? `${t('punch.route')} · ${r.cfg.punch.signal[0]}` : '—');
         return (
           <span className="gw-addr">
-            <span className={isConnected(r) ? undefined : 'text-muted'}>{shown}</span>
-            {all.length > 0 && (
-              <> <Tooltip content={<div className="gw-addr-tip">{all.map((a) => <div key={a}>{a}</div>)}</div>}>
-                <Badge variant="muted">+{all.length}</Badge>
+            <span className={isConnected(r) ? 'gw-addr-main' : 'gw-addr-main text-muted'} title={shown}>{shown}</span>
+            {lines.length > 1 && (
+              <> <Tooltip content={<div className="gw-addr-tip">{lines.map((l, i) => <div key={i} className="cell-small">{l}</div>)}</div>}>
+                <Badge variant="muted">+{lines.length - 1}</Badge>
               </Tooltip></>
             )}
           </span>
@@ -134,7 +140,15 @@ export default function GatewaysPage() {
       },
     },
     {
-      key: 'conns', title: t('gateways.conns'), width: '90px',
+      key: 'egress', title: t('nodes.egressIp'), className: 'col-egress-ip',
+      sortValue: (r) => {
+        const e = isConnected(r) ? r.st?.egress : undefined;
+        return (e?.ipv4?.ok && e.ipv4.ip ? String(e.ipv4.ip) : '') || (e?.ipv6?.ok && e.ipv6.ip ? String(e.ipv6.ip) : '') || null;
+      },
+      render: (r) => (isConnected(r) ? <EgressCell t={t} egress={r.st?.egress} /> : <span className="text-muted">—</span>),
+    },
+    {
+      key: 'conns', title: t('gateways.conns'), className: 'gw-narrow',
       sortValue: (r) => (isConnected(r) ? r.st?.conns_up ?? 0 : null),
       render: (r) => (isConnected(r) && r.st?.conns
         ? <span className="gw-mono"><span className={r.st.conns_up === r.st.conns ? undefined : 'text-bad'}>{r.st.conns_up ?? 0}</span>/{r.st.conns}</span>
@@ -152,7 +166,7 @@ export default function GatewaysPage() {
       ) : <span className="text-muted">—</span>),
     },
     {
-      key: 'since', title: t('gateways.since'), width: '100px',
+      key: 'since', title: t('gateways.since'), className: 'gw-narrow',
       sortValue: (r) => (isConnected(r) && r.st?.since ? -Date.parse(r.st.since) : null),
       render: (r) => (isConnected(r) && r.st?.since ? <span className="gw-mono">{fmtSince(r.st.since)}</span> : <span className="text-muted">—</span>),
     },
@@ -182,7 +196,7 @@ export default function GatewaysPage() {
   return (
     <div className="hy-page">
       <Card fill={1} title={t('gateways.title')} count={rows.length} actions={actions} noPadding>
-        <div ref={scopeRef} className="list-scope">
+        <div ref={scopeRef} className="list-scope gw-table">
           <Table
             id="gateways"
             columns={columns}

@@ -4,7 +4,8 @@ import { Modal, Button, Badge, DetailGrid } from '@hy2scale/ui';
 import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
 import { fmtSince } from '@/utils/time';
-import { addressInUse, gatewayStatusCell, lastError, type GatewayRow } from './rows';
+import { egressLines } from '@/components/nodes/cells';
+import { addressInUse, addressLines, gatewayStatusCell, lastError, retryIn, type GatewayRow } from './rows';
 
 interface Props {
   open: boolean;
@@ -24,11 +25,16 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
     const up = !cfg.disabled && !!st?.connected;
     const err = lastError(row);
     items.push([t('gateways.state'), gatewayStatusCell(t, row)]);
+    const wait = retryIn(row);
+    if (wait !== undefined && wait > 0) items.push([t('gateways.nextRetry'), <span className="latency-sync">{t('gateways.retryIn', { n: wait })}</span>]);
     items.push([t('gateways.nodeName'), st?.actual || (up ? cfg.name : '—')]);
     items.push([t('gateways.addrInUse'), up ? addressInUse(row) || '—' : '—']);
-    const all = [...cfg.addrs ?? []];
-    if (cfg.punch?.signal?.length) all.push(...cfg.punch.signal.map((s) => `${t('punch.route')} · ${s}`));
-    items.push([t('nodes.addresses'), all.length ? <span className="detail-lines">{all.map((a) => <span key={a}>{a}</span>)}</span> : '—']);
+    const addrs = addressLines(t, row, 'detail');
+    items.push([t('nodes.addresses'), addrs.length ? <span className="detail-lines">{addrs}</span> : '—']);
+    const eg = up ? egressLines(t, st?.egress, false, (body, fam) => <span key={fam} className="inline-flex">{body}</span>) : null;
+    items.push([t('nodes.egressIp'), !up ? '—' : eg == null
+      ? <span className="iface-muted">{t('nodes.egressUnknown')}</span>
+      : eg.length ? <span className="detail-lines">{eg}</span> : '—']);
     items.push([t('nodes.detail.access'), !up ? '—' : st?.mode === 'restricted'
       ? <span title={t('nodes.restrictedTitle')}><Badge variant="muted" className="badge-restricted">{t('nodes.restricted')}</Badge></span>
       : <span title={t('nodes.invisibleTitle')}><Badge variant="muted">{t('nodes.full')}</Badge></span>]);

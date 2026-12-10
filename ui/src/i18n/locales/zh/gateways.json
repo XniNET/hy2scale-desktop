@@ -2,6 +2,7 @@
   "gateways.add": "+ 添加网关",
   "gateways.addTitle": "添加网关",
   "gateways.addrInUse": "当前地址",
+  "gateways.connecting": "连接中",
   "gateways.conns": "链路",
   "gateways.disabled": "已禁用",
   "gateways.empty": "暂无网关。点击 <b>+ 添加网关</b> 来添加。",
@@ -17,6 +18,7 @@
   "gateways.nameTaken": "名称已被使用",
   "gateways.needAddress": "请添加地址或打洞设置",
   "gateways.next": "下一步",
+  "gateways.nextRetry": "下次重试",
   "gateways.nodeName": "节点名称",
   "gateways.port": "端口",
   "gateways.portMap": "路由器端口映射",
@@ -24,8 +26,9 @@
   "gateways.punchSignalHint": "以此网关结尾的路径",
   "gateways.renameRules": "规则仍在使用 {{name}}",
   "gateways.retry": "立即重试",
+  "gateways.retryIn": "{{n}} 秒后重试",
   "gateways.saved": "网关 {{name}} 已保存",
-  "gateways.since": "已连接",
+  "gateways.since": "在线时长",
   "gateways.state": "状态",
   "gateways.title": "网关"
 }

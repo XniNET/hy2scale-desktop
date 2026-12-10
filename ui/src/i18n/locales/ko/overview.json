@@ -9,6 +9,7 @@
   "overview.col.route": "경로",
   "overview.connection": "연결",
   "overview.denied": "차단됨",
+  "overview.disabled": "비활성",
   "overview.download": "다운로드",
   "overview.healthy": "정상",
   "overview.hostRoutes": "호스트 경로",

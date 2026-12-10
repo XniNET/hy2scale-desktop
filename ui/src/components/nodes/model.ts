@@ -36,7 +36,7 @@ export interface NodeEntry {
   max_rate: number;
   version?: string;
   via?: string;
-  /** undefined = not reported (gateways, this device). */
+  /** null / undefined = not reported. */
   egress?: { ipv4?: EgressIP | null; ipv6?: EgressIP | null } | null;
   egress_probed?: boolean;
   conns?: number;
@@ -149,6 +149,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       tx_rate: g.tx_rate || 0,
       rx_rate: g.rx_rate || 0,
       max_rate: 0,
+      egress: g.egress ?? null,
       conns: g.conns,
       conns_up: g.conns_up,
       punched: g.punched && selfName ? [selfName] : undefined,
@@ -168,6 +169,9 @@ function markRestricted(list?: NodeEntry[]) {
     markRestricted(n.children);
   }
 }
+
+/** Below the gateways core reports no rates (0): unknown rather than idle. */
+export const rateUnknown = (n: NodeEntry) => n.depth > 0 && !n.tx_rate && !n.rx_rate;
 
 /** The entry a row key points at. */
 export function findEntry(self: NodeEntry, roots: NodeEntry[], key: string): NodeEntry | undefined {

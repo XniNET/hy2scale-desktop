@@ -14,8 +14,8 @@ import { useDeselectOnBlankClick } from '@/hooks/useDeselectOnBlankClick';
 import { boldMarkup } from '@/utils/richText';
 import { copyToClipboard } from '@/utils/clipboard';
 import ResponsiveActions from '@/components/ResponsiveActions';
-import { buildNodeTree, findEntry, reachableAt, type NodeEntry } from '@/components/nodes/model';
-import { egressLines, latencyCell, VersionBadge } from '@/components/nodes/cells';
+import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } from '@/components/nodes/model';
+import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
 
@@ -187,27 +187,19 @@ export default function NodesPage() {
         const e = n.egress;
         return (e?.ipv4?.ok && e.ipv4.ip ? String(e.ipv4.ip) : '') || (e?.ipv6?.ok && e.ipv6.ip ? String(e.ipv6.ip) : '') || null;
       },
-      render: (n) => {
-        if (n.is_self) return <span className="iface-muted">—</span>;
-        const lines = egressLines(t, n, (body, fam) => <div className="iface-line" data-fam={fam} key={fam}>{body}</div>);
-        if (lines == null) return <span className="iface-muted" data-testid="egress-unknown">{t('nodes.egressUnknown')}</span>;
-        return (
-          <div className="iface-lines" data-testid="egress-ip">
-            {lines.length ? lines : <div className="iface-line"><span className="iface-muted">—</span></div>}
-          </div>
-        );
-      },
+      render: (n) => (n.is_self ? <span className="iface-muted">—</span> : <EgressCell t={t} egress={n.egress} probed={n.egress_probed} />),
     },
     {
       key: 'traffic', title: t('nodes.traffic'), width: '160px', className: 'col-traffic',
       sortValue: (n) => (n.tx_rate || 0) + (n.rx_rate || 0),
-      render: (n) => (
+      // below the gateways the rate is not reported: no 0 B/s
+      render: (n) => (rateUnknown(n) ? <span className="text-muted">—</span> : (
         <>
           <span className="stat-up">{fmtRate(n.tx_rate || 0)}</span>
           {' '}<span className="text-muted">/</span>{' '}
           <span className="stat-down">{fmtRate(n.rx_rate || 0)}</span>
         </>
-      ),
+      )),
     },
   ];
 

@@ -71,6 +71,7 @@
   "nodes.sni": "SNI (서버 이름)",
   "nodes.status": "상태",
   "nodes.syncing": "동기화 중",
+  "nodes.timeout": "시간 초과",
   "nodes.title": "네트워크 토폴로지",
   "nodes.traffic": "트래픽",
   "nodes.via": "{{name}} 경유",

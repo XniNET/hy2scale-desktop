@@ -46,7 +46,7 @@ export default function GatewaysCard() {
           </div>
           {rows.slice(0, LIMIT).map((g) => (
             <div key={g.name} className="ov-gw" {...linkProps(() => go([g.name]))}>
-              <i className={clsx('ov-dot', g.connected ? 'ok' : 'bad')} />
+              <i className={clsx('ov-dot', g.connected ? 'ok' : g.phase === 'disabled' ? 'off' : (g.phase === 'connecting' || !g.last_error) ? 'warn' : 'bad')} />
               <span className="ov-peer-name">
                 <span className="ov-ellipsis">{g.name}</span>
                 {g.connected && g.mode === 'full' && <span className="ov-tag">{t('overview.tag.full')}</span>}
@@ -54,8 +54,10 @@ export default function GatewaysCard() {
                 {g.connected && g.punched && <span className="ov-tag">{t('overview.tag.punched')}</span>}
               </span>
               <span className="ov-r">
-                {!g.connected
-                  ? <span className="latency-off">{t('overview.offline')}</span>
+                {!g.connected && (g.phase === 'connecting' || (g.phase === 'retrying' && !g.last_error))
+                  ? <span className="latency-sync">{t('gateways.connecting')}</span>
+                  : !g.connected
+                  ? <span className="latency-off">{t(g.phase === 'disabled' ? 'overview.disabled' : 'overview.offline')}</span>
                   : g.latency_ms && g.latency_ms > 0
                     ? <span className={clsx('latency', latencyClass(g.latency_ms))}>{g.latency_ms} ms</span>
                     : <span className="ov-muted">—</span>}

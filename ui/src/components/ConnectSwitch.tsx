@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { Toggle, Tooltip, toast } from '@hy2scale/ui';
+import { Toggle, toast } from '@hy2scale/ui';
 import { connect, disconnect } from '@/api';
 import { useLive } from '@/store/live';
 import { fmtSince } from '@/utils/time';
@@ -40,8 +40,7 @@ export default function ConnectSwitch() {
     .filter(Boolean).join('\n');
 
   return (
-    <Tooltip content={tip}>
-      <div className={clsx('cs', cls)} data-testid="connect-switch">
+    <div className={clsx('cs', cls)} title={tip} data-testid="connect-switch">
         <span className="cs-dot" onClick={toggle} />
         <div className="cs-text">
           <span className="cs-state">{label}</span>
@@ -49,7 +48,6 @@ export default function ConnectSwitch() {
         </div>
         <Toggle checked={on || state === 'connecting'} disabled={pending || !st} onChange={toggle}
           aria-label={t('conn.switch')} data-testid="connect-toggle" />
-      </div>
-    </Tooltip>
+    </div>
   );
 }

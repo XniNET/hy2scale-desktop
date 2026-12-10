@@ -8,13 +8,28 @@
 .iface-tag{display:inline-flex;align-items:center;font-size:10px;font-weight:600;line-height:14px;padding:0 5px;border:1px solid var(--tag-border);border-radius:4px;color:var(--text-secondary);font-family:var(--font);white-space:nowrap;user-select:none;-webkit-user-select:none}
 .iface-tag.faint{color:var(--text-muted);border-color:var(--tag-border-faint);font-weight:500}
 
-/* Gateways list */
-.gw-name{max-width:100%}
+/* Gateways list: fits a 1180 px window; long values end in an ellipsis
+   (the full text in a tooltip or the detail dialog). */
+/* budget at 1180 px (≈910 px of table): check 46, status 95, traffic 180,
+   links and uptime to their content, address ≤ 170, egress ≤ 150, the name
+   takes the rest (≥ 110) */
+.gw-table .hy-table .col-name{min-width:110px}
+.gw-table .hy-table .col-egress-ip{width:auto}
+.gw-table .hy-table .gw-narrow{width:1%;white-space:nowrap}
+.gw-name{display:block;overflow-wrap:anywhere}
 .gw-actual{margin-left:6px;font-family:var(--mono);font-size:11px;color:var(--text-muted)}
 .gw-actual::before{content:"→ ";opacity:.7}
-.peer-addr-sub.gw-error{color:var(--red);font-family:var(--font);font-size:12px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gw-addr{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:12px;white-space:nowrap}
+/* the error line takes the cell's width, never widens it */
+.gw-error-line{display:block;width:0;min-width:100%;margin-top:1px}
+.gw-error-line>.hy-tooltip-wrap{display:flex;max-width:100%}
+.gw-error{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--red);font-size:12px}
+.gw-error-tip{max-width:420px;white-space:normal;word-break:break-word}
+.gw-addr{display:inline-flex;align-items:center;gap:4px;max-width:150px;font-family:var(--mono);font-size:12px;white-space:nowrap}
+.gw-addr-main{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gw-addr .hy-tooltip-wrap{flex-shrink:0}
 .gw-addr-tip{font-family:var(--mono);font-size:12px;display:flex;flex-direction:column;gap:2px}
+.gw-table .col-egress-ip .iface-line{max-width:130px}
+.gw-table .col-egress-ip .iface-line>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .gw-mono{font-family:var(--mono);font-size:12px;white-space:nowrap}
 .hy-sortable-row .hy-input.addr-port{flex:0 0 110px}
 

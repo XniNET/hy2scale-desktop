@@ -24,7 +24,7 @@
 .cs-state{font-size:13px;font-weight:600;color:var(--text)}
 .cs.on .cs-state{color:var(--c-green)}
 .cs.error .cs-state{color:var(--c-red-strong)}
-.cs-sub{font-size:11px;color:var(--text-muted);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-sub{font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hy-layout.sb-collapsed .cs{margin:10px 8px 4px;padding:8px;justify-content:center}
 .hy-layout.sb-collapsed .cs .cs-text{display:none}
 .hy-layout.sb-collapsed .cs .hy-toggle{display:none}

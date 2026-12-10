@@ -439,7 +439,8 @@ export default function NodesGraphView({
       const culled = sz.w > 0 && sz.h > 0;
       const rx0 = (-pad - v.x) / v.k, rx1 = (sz.w + pad - v.x) / v.k, ry0 = (-pad - v.y) / v.k, ry1 = (sz.h + pad - v.y) / v.k;
       edgesRef.current.forEach((e) => {
-        if (!e.directionKnown) return;
+        // no chevrons where the rate is unknown or idle
+        if (!e.directionKnown || Math.max(e.txRate, e.rxRate) <= 0) return;
         const peak = Math.max(e.txRate, e.rxRate);
         const target = peak > 0 ? BASE_SPEED + Math.min(1, peak / denom) * (MAX_SPEED - BASE_SPEED) : IDLE_SPEED;
         const st = flowStateRef.current.get(e.key) || { phase: 0, speed: IDLE_SPEED };
@@ -515,6 +516,7 @@ export default function NodesGraphView({
     const flip = onPath && curPath ? curPath.keys[idx!] === e.to : false;
     const mid = pointAt(g, g.len / 2);
     const peer = fromN?.isSelf ? toN : toN?.isSelf ? fromN : undefined;
+    const moving = Math.max(e.txRate, e.rxRate) > 0;
     edgeEls.push(
       <g key={e.key} className={clsx('hy-topo-edge', offline && 'offline', onPath && !offline && 'on-path', touchesNative && 'to-native', restrictedEntry && 'restricted-entry', invisibleEntry && 'invisible-entry', restrictedIn && 'restricted', altEdges.has(e.key) && 'alt')}>
         <path d={g.d} className="hy-topo-edge-base" strokeWidth={edgeWidth(e)} strokeDasharray={offline ? '4 3' : undefined} />
@@ -532,7 +534,7 @@ export default function NodesGraphView({
             }}
           />
         )}
-        {e.directionKnown && !offline && <path className="hy-topo-edge-flow" ref={getFlowRefCb(e.key)} />}
+        {e.directionKnown && !offline && moving && <path className="hy-topo-edge-flow" ref={getFlowRefCb(e.key)} />}
         {!offline && peer?.punched && (
           <g transform={`translate(${mid.x},${mid.y})`} className="hy-topo-edge-punch" data-punched={peer.name}>
             <title>{t('punch.ringTitle', { names: peer.punched.join(', ') })}</title>
@@ -550,7 +552,8 @@ export default function NodesGraphView({
     const spot = labelSpots.get(e.key);
     const screenLen = g.len * k;
     const showLatency = !offline && e.segmentLatencyMs > 0 && screenLen > 60;
-    const showRate = !offline && screenLen > 110;
+    // a rate only where one is known (core reports none below the gateways)
+    const showRate = !offline && moving && screenLen > 110;
     if (spot && (showLatency || showRate)) {
       const latCls = ({ good: 'lat-ok', med: 'lat-mid', bad: 'lat-bad' } as const)[latencyTier(e.segmentLatencyMs)];
       const tx = e.txRate || 0, rx = e.rxRate || 0, value = Math.max(tx, rx);

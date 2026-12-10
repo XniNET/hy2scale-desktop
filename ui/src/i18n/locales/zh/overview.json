@@ -9,6 +9,7 @@
   "overview.col.route": "路由",
   "overview.connection": "连接",
   "overview.denied": "已拒绝",
+  "overview.disabled": "已停用",
   "overview.download": "下载",
   "overview.healthy": "正常",
   "overview.hostRoutes": "主机路由",

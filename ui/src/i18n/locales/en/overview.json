@@ -9,6 +9,7 @@
   "overview.col.route": "Route",
   "overview.connection": "Connection",
   "overview.denied": "Denied",
+  "overview.disabled": "Disabled",
   "overview.download": "Download",
   "overview.healthy": "Healthy",
   "overview.hostRoutes": "Host routes",

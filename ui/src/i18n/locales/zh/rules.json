@@ -11,7 +11,7 @@
   "exit.issue.notDirect": "{{node}} 不是直连节点",
   "exit.issue.offline": "{{node}} 不可达",
   "exit.modeAggregateShort": "聚",
-  "exit.modeNone": "直连",
+  "exit.modeNone": "单路",
   "exit.modeQualityShort": "质",
   "exit.modeSpeed": "聚合",
   "exit.modeStability": "质量优先",

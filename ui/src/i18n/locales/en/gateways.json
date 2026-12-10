@@ -2,6 +2,7 @@
   "gateways.add": "+ Add gateway",
   "gateways.addTitle": "Add gateway",
   "gateways.addrInUse": "Address in use",
+  "gateways.connecting": "Connecting",
   "gateways.conns": "Links",
   "gateways.disabled": "Disabled",
   "gateways.empty": "No gateways. Click <b>+ Add gateway</b> to add one.",
@@ -17,6 +18,7 @@
   "gateways.nameTaken": "Name already in use",
   "gateways.needAddress": "Add an address or punch settings",
   "gateways.next": "Next",
+  "gateways.nextRetry": "Next retry",
   "gateways.nodeName": "Node name",
   "gateways.port": "Port",
   "gateways.portMap": "Router port mapping",
@@ -24,8 +26,9 @@
   "gateways.punchSignalHint": "Path ending at this gateway",
   "gateways.renameRules": "Rules still use {{name}}",
   "gateways.retry": "Retry now",
+  "gateways.retryIn": "Retry in {{n}}s",
   "gateways.saved": "Gateway {{name}} saved",
-  "gateways.since": "Connected for",
+  "gateways.since": "Uptime",
   "gateways.state": "State",
   "gateways.title": "Gateways"
 }

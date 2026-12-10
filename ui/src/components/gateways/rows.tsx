@@ -26,25 +26,63 @@ export function lastError(r: GatewayRow): string | undefined {
   return e && e !== 'disabled' ? e : undefined;
 }
 
-/** Status cell: Disabled, offline (red), else the latency (hy2scale's rules). */
+/** Seconds until the next attempt of a retrying gateway (undefined: none due). */
+export function retryIn(r: GatewayRow, now = Date.now()): number | undefined {
+  if (r.cfg.disabled || r.st?.phase !== 'retrying' || !r.st.retry_at) return undefined;
+  const at = Date.parse(r.st.retry_at);
+  if (!Number.isFinite(at)) return undefined;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/**
+ * Status cell: Disabled; Connecting (orange) while a dial or punch runs;
+ * offline (red) when the last attempt failed; "Retry in Ns" while waiting
+ * without an error; else the latency (hy2scale's rules).
+ */
 export function gatewayStatusCell(t: TFunction, r: GatewayRow): ReactNode {
-  if (r.cfg.disabled) return <span className="latency latency-na">{t('gateways.disabled')}</span>;
-  if (!r.st?.connected) return <span className="latency latency-off">{t('nodes.offline')}</span>;
+  if (r.cfg.disabled || r.st?.phase === 'disabled') return <span className="latency latency-na">{t('gateways.disabled')}</span>;
+  if (!r.st?.connected) {
+    const wait = retryIn(r);
+    if (r.st?.phase === 'connecting' || wait === 0) return <span className="latency latency-sync">{t('gateways.connecting')}</span>;
+    if (wait !== undefined && !lastError(r)) return <span className="latency latency-sync">{t('gateways.retryIn', { n: wait })}</span>;
+    return <span className="latency latency-off">{t('nodes.offline')}</span>;
+  }
   const ms = r.st.latency_ms ?? 0;
   if (ms === -1) return <span className="latency latency-off">{t('nodes.offline')}</span>;
   if (ms === 0) return <span className="latency latency-na">—</span>;
   return <span className={`latency ${latencyClass(ms)}`}>{ms}ms</span>;
 }
 
+/** Round trip to a configured address (connected gateways), undefined when not measured. */
+export function addrLatency(r: GatewayRow, addr: string): number | undefined {
+  if (!isConnected(r)) return undefined;
+  const ms = r.st?.addr_latency?.[addr];
+  return typeof ms === 'number' && ms !== 0 ? ms : undefined;
+}
+
+/**
+ * Every configured address with its round trip, as hy2scale lists them:
+ * `tone` "tip" for the +N tooltip (addr-lat), "detail" for the dialog
+ * (latency tiers); a down address reads "timeout".
+ */
+export function addressLines(t: TFunction, r: GatewayRow, tone: 'tip' | 'detail'): ReactNode[] {
+  // configured addresses first, then any other address the gateway was measured at
+  const measured = isConnected(r) ? Object.keys(r.st?.addr_latency ?? {}) : [];
+  const addrs = [...(r.cfg.addrs ?? []), ...measured.filter((a) => !(r.cfg.addrs ?? []).includes(a))];
+  const lines: ReactNode[] = addrs.map((a) => {
+    const ms = addrLatency(r, a);
+    const lat = ms === undefined ? null : tone === 'tip'
+      ? <span className={`addr-lat ${ms > 0 ? 'good' : 'bad'}`}>{ms > 0 ? `${ms}ms` : t('nodes.timeout')}</span>
+      : <span className={ms > 0 ? latencyClass(ms) : 'latency-off'}>{ms > 0 ? `${ms}ms` : t('nodes.timeout')}</span>;
+    return <span key={a}>{a}{lat && <>{tone === 'tip' ? ' — ' : ' '}{lat}</>}</span>;
+  });
+  for (const s of r.cfg.punch?.signal ?? []) lines.push(<span key={`p:${s}`}>{t('punch.route')} · {s}</span>);
+  return lines;
+}
+
 /** The address shown first: the one in use, else the first configured. */
 export function addressInUse(r: GatewayRow): string {
   return (r.st?.connected && r.st.addr) || r.cfg.addrs?.[0] || '';
-}
-
-/** Configured addresses other than the one in use. */
-export function otherAddresses(r: GatewayRow): string[] {
-  const inUse = addressInUse(r);
-  return (r.cfg.addrs ?? []).filter((a) => a !== inUse);
 }
 
 // Characters that would corrupt qualified paths (`/`), look wrong in the

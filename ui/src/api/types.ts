@@ -60,7 +60,14 @@ export interface GatewayStatus {
   since?: string;
   mode?: 'restricted' | 'full';
   last_error?: string;
+  /** connecting (dial or punch in progress), connected, retrying (until retry_at), disabled */
+  phase: 'connecting' | 'connected' | 'retrying' | 'disabled';
+  retry_at?: string;
   punched?: boolean;
+  /** round trip per configured address (ms; -1 = down) */
+  addr_latency?: Record<string, number>;
+  /** the gateway's public addresses per family, as it reports them */
+  egress?: { ipv4?: EgressIP | null; ipv6?: EgressIP | null } | null;
   latency_ms?: number;
   tx_rate?: number;
   rx_rate?: number;
@@ -128,6 +135,8 @@ export interface TreePeer {
   egress_probed?: boolean;
   connected?: boolean;
   incompatible?: boolean;
+  /** reached by node access by user (restricted mode) */
+  restricted?: boolean;
   [k: string]: unknown;
 }
 
@@ -244,6 +253,28 @@ export interface Decision {
   fields?: Record<string, string>;
   captured: boolean;
   error?: string;
+}
+
+/** core/geoip Result for one address. */
+export interface GeoResult {
+  private?: boolean;
+  country?: string;
+  continent?: string;
+  region?: string;
+  city?: string;
+  postal?: string;
+  lat?: number;
+  lon?: number;
+  tz?: string;
+  asn?: number;
+  org?: string;
+  names_lang?: string;
+  error?: string;
+}
+
+export interface GeoAnswer {
+  available: boolean;
+  results: Record<string, GeoResult>;
 }
 
 /** The app shell (not the daemon). */

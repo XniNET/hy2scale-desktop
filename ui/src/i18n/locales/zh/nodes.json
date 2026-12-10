@@ -71,6 +71,7 @@
   "nodes.sni": "SNI（服务器名称）",
   "nodes.status": "状态",
   "nodes.syncing": "同步中",
+  "nodes.timeout": "超时",
   "nodes.title": "网络拓扑",
   "nodes.traffic": "流量",
   "nodes.via": "经由 {{name}}",

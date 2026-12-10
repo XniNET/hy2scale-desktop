@@ -11,7 +11,7 @@
   "exit.issue.notDirect": "{{node}} is not a direct peer",
   "exit.issue.offline": "{{node}} unreachable",
   "exit.modeAggregateShort": "A",
-  "exit.modeNone": "Direct",
+  "exit.modeNone": "Single",
   "exit.modeQualityShort": "Q",
   "exit.modeSpeed": "Aggregate",
   "exit.modeStability": "Quality",
