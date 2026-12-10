@@ -18,6 +18,7 @@
 //	POST   /v1/explain             Explain → Decision
 //	POST   /v1/gateways/{name}/retry
 //	POST   /v1/dns/flush
+//	POST   /v1/geoip               GeoQuery → GeoAnswer
 //	GET    /v1/events?flows=1      newline-delimited Event
 //
 // Errors are {"error": "..."} with a 4xx or 5xx status.
@@ -184,6 +185,19 @@ type Decision struct {
 	// a name: true when the name's answers would get host routes).
 	Captured bool   `json:"captured"`
 	Error    string `json:"error,omitempty"`
+}
+
+// GeoQuery asks the GeoIP databases about addresses (at most 512).
+type GeoQuery struct {
+	IPs  []string `json:"ips"`
+	Lang string   `json:"lang"`
+}
+
+// GeoAnswer: per address, core/geoip's Result; Available is false when
+// no database is loaded.
+type GeoAnswer struct {
+	Available bool           `json:"available"`
+	Results   map[string]any `json:"results"`
 }
 
 // Event is one line of the event stream.

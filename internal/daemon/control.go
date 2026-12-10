@@ -433,6 +433,30 @@ func (k *Control) Handler() http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /v1/geoip", func(w http.ResponseWriter, r *http.Request) {
+		var q api.GeoQuery
+		if !readJSON(w, r, &q) {
+			return
+		}
+		if len(q.IPs) > 512 {
+			writeErr(w, http.StatusBadRequest, errors.New("at most 512 addresses"))
+			return
+		}
+		out := api.GeoAnswer{Results: map[string]any{}}
+		for _, s := range q.IPs {
+			a, err := netip.ParseAddr(strings.Trim(strings.TrimSpace(s), "[]"))
+			if err != nil {
+				continue
+			}
+			res, ok := k.c.Engine().GeoLookup(a, q.Lang)
+			if !ok {
+				break
+			}
+			out.Available = true
+			out.Results[s] = res
+		}
+		writeJSON(w, out)
+	})
 	mux.HandleFunc("GET /v1/events", k.events)
 	return mux
 }

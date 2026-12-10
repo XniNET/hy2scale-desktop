@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -26,6 +27,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/geoip"
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
+	"github.com/FrankoonG/hy2scale/core/proto"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
 )
 
@@ -74,8 +76,17 @@ type GatewayStatus struct {
 	// Mode: "restricted" or "full" (node access mode the gateway granted).
 	Mode    string `json:"mode,omitempty"`
 	LastErr string `json:"last_error,omitempty"`
+	// Phase: connecting (a dial or punch in progress), connected,
+	// retrying (waiting until RetryAt), disabled.
+	Phase   string    `json:"phase"`
+	RetryAt time.Time `json:"retry_at,omitzero"`
 	// Punched: the gateway is reached over a punched path.
 	Punched bool `json:"punched,omitempty"`
+	// AddrLatency: round trip per configured address (ms; -1 = down).
+	AddrLatency map[string]int `json:"addr_latency,omitempty"`
+	// Egress: the gateway's public addresses per family, as it reports
+	// them (hy2scale's egress attribute); absent = unknown.
+	Egress json.RawMessage `json:"egress,omitempty"`
 	// While connected: round trip, rates (bytes/s), connections up of
 	// those held (several addresses).
 	LatencyMs int    `json:"latency_ms,omitempty"`
@@ -174,6 +185,7 @@ func (e *Engine) Run(ctx context.Context) {
 	go e.tree.Run(ctx)
 	go e.node.StartLatencyProber(ctx)
 	go e.node.StartRateTicker(ctx)
+	go e.node.RunAttrs(ctx) // the gateways' attributes (egress)
 	e.syncGateways()
 	go e.watchPunch(ctx)
 	<-ctx.Done()
@@ -280,6 +292,10 @@ func (e *Engine) Gateways() []GatewayStatus {
 				st.Mode = "full"
 			}
 			if st.Connected {
+				st.AddrLatency = e.node.GetAddrLatencies(peer)
+				if eg := e.node.PeerAttrs(peer)[proto.AttrEgress]; len(eg) > 0 {
+					st.Egress = eg
+				}
 				st.LatencyMs = e.node.GetLatency(peer)
 				if r, ok := rates[peer]; ok {
 					st.TxRate, st.RxRate = r.TxRate, r.RxRate
@@ -287,8 +303,14 @@ func (e *Engine) Gateways() []GatewayStatus {
 				st.Conns, st.ConnsUp = e.node.PeerConns(peer)
 			}
 		}
-		if g.Disabled {
+		switch {
+		case g.Disabled:
 			st.LastErr = "disabled"
+			st.Phase = "disabled"
+		case st.Connected:
+			st.Phase = "connected"
+		case st.Phase == "" || st.Phase == "connected":
+			st.Phase = "connecting"
 		}
 		out = append(out, st)
 	}
@@ -312,6 +334,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
+		e.setStatus(gs, func(s *GatewayStatus) { s.Phase, s.RetryAt = "connecting", time.Time{} })
 		addr, err := e.join(ctx, gs)
 		e.setStatus(gs, func(s *GatewayStatus) {
 			s.Connected = false
@@ -329,6 +352,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 			backoff = 2 * time.Second
 		}
 		e.logf("gateway %s: %v (retry in %v)", g.Name, err, backoff)
+		e.setStatus(gs, func(s *GatewayStatus) { s.Phase, s.RetryAt = "retrying", time.Now().Add(backoff) })
 		select {
 		case <-ctx.Done():
 			return
@@ -542,4 +566,14 @@ func (e *Engine) GeoIP() func(netip.Addr) (string, uint) {
 		return s.PolicyGeoIP
 	}
 	return nil
+}
+
+// GeoLookup describes ip with the loaded GeoIP databases (lang: en, zh,
+// ko, …); ok is false without a database.
+func (e *Engine) GeoLookup(ip netip.Addr, lang string) (geoip.Result, bool) {
+	s := e.geo.Load()
+	if s == nil || !s.Available() {
+		return geoip.Result{}, false
+	}
+	return s.Lookup(ip, lang), true
 }
