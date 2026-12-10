@@ -3,6 +3,8 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
@@ -69,6 +71,20 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: no address", g.Name)
 		}
 		seen[g.Name] = true
+	}
+	for _, u := range strings.Split(c.DNSUpstreams, ",") {
+		if u = strings.TrimSpace(u); u == "" {
+			continue
+		}
+		host := u
+		if h, _, err := net.SplitHostPort(u); err == nil {
+			host = h
+		}
+		// an upstream named by a host name would be resolved through the
+		// client's own DNS, which forwards to the upstream: a loop
+		if _, err := netip.ParseAddr(host); err != nil {
+			return fmt.Errorf("config: dns upstream %q: must be an IP address", u)
+		}
 	}
 	if c.Policy != nil {
 		if err := c.Policy.Validate(); err != nil {

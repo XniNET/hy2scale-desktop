@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -206,8 +207,9 @@ func (e *Engine) syncGateways() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(e.runCtx)
-		e.gateways[name] = &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
-		go e.joinLoop(ctx, g)
+		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
+		e.gateways[name] = gs
+		go e.joinLoop(ctx, gs)
 	}
 }
 
@@ -249,21 +251,25 @@ func (e *Engine) Gateways() []GatewayStatus {
 	return out
 }
 
-func (e *Engine) setStatus(name string, f func(*GatewayStatus)) {
+// setStatus updates gs's status while gs is still the gateway's current
+// join loop: a loop cancelled by a reload must not overwrite its
+// successor's status.
+func (e *Engine) setStatus(gs *gatewayState, f func(*GatewayStatus)) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if gs, ok := e.gateways[name]; ok {
+	if cur, ok := e.gateways[gs.cfg.Name]; ok && cur == gs {
 		f(&gs.st)
 	}
 }
 
 // joinLoop keeps one gateway joined until ctx ends.
-func (e *Engine) joinLoop(ctx context.Context, g Gateway) {
+func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
+	g := gs.cfg
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
-		addr, err := e.join(ctx, g)
-		e.setStatus(g.Name, func(s *GatewayStatus) {
+		addr, err := e.join(ctx, gs)
+		e.setStatus(gs, func(s *GatewayStatus) {
 			s.Connected = false
 			if err != nil && ctx.Err() == nil {
 				s.LastErr = err.Error()
@@ -294,14 +300,15 @@ var ErrNotAccess = errors.New("the gateway does not grant node access to this us
 
 // join dials the gateway's addresses in order and attaches the first that
 // answers. It returns when the attachment ends.
-func (e *Engine) join(ctx context.Context, g Gateway) (string, error) {
+func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
+	g := gs.cfg
 	tlsCfg, err := tlsConfig(g)
 	if err != nil {
 		return "", err
 	}
 	var lastErr error
 	for _, addr := range g.Addrs {
-		ra, err := net.ResolveUDPAddr("udp", addr)
+		ra, err := e.resolveUDP(ctx, addr)
 		if err != nil {
 			lastErr = err
 			continue
@@ -321,7 +328,7 @@ func (e *Engine) join(ctx context.Context, g Gateway) (string, error) {
 			continue
 		}
 		err = e.node.AttachAccess(ctx, g.Name, c, func(actual string) bool {
-			e.setStatus(g.Name, func(s *GatewayStatus) {
+			e.setStatus(gs, func(s *GatewayStatus) {
 				s.Connected, s.Since, s.Addr, s.LastErr = true, time.Now(), addr, ""
 				s.Actual = ""
 				if actual != g.Name {
@@ -375,10 +382,57 @@ func (f connFactory) New(addr net.Addr) (net.PacketConn, error) {
 	return lc.ListenPacket(context.Background(), network, "")
 }
 
-// dialBypass dials from this device with the uplink binding.
+// dialBypass dials from this device with the uplink binding. A host name
+// is resolved by the engine's resolver (over the uplink), never by the
+// system resolver: once the client's DNS is installed that is the client.
 func (e *Engine) dialBypass(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := net.Dialer{Control: e.opts.Bypass, Timeout: 15 * time.Second}
-	return d.DialContext(ctx, network, addr)
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return d.DialContext(ctx, network, addr)
+	}
+	ips, err := e.res.lookup(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	var lastErr error
+	for _, ip := range ips {
+		c, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("%s: no address", host)
+	}
+	return nil, lastErr
+}
+
+// resolveUDP resolves a gateway address with the engine's resolver.
+func (e *Engine) resolveUDP(ctx context.Context, addr string) (*net.UDPAddr, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	p, err := net.LookupPort("udp", port)
+	if err != nil {
+		return nil, err
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip.Unmap(), uint16(p))), nil
+	}
+	ips, err := e.res.lookup(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", host, err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("resolve %s: no address", host)
+	}
+	return &net.UDPAddr{IP: ips[0], Port: p}, nil
 }
 
 // Node exposes the core node (status views).

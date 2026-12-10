@@ -131,3 +131,9 @@ func (n *Names) Expire() {
 		}
 	}
 }
+
+// DialDNS opens a connection to a DNS upstream over the uplink (the
+// client's DNS server forwards through it).
+func (e *Engine) DialDNS(ctx context.Context, network string) (net.Conn, error) {
+	return e.res.dial(ctx, network, "")
+}
