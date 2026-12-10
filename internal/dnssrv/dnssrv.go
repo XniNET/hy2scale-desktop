@@ -40,11 +40,26 @@ func (s *Server) timeout() time.Duration {
 	return 5 * time.Second
 }
 
-// Exchange answers one query message.
+// Exchange answers one query message, with no size limit (TCP).
 func (s *Server) Exchange(ctx context.Context, query []byte) ([]byte, error) {
+	return s.exchange(ctx, query, 0)
+}
+
+// ExchangeUDP answers one query for a UDP client: an answer larger than
+// the client's limit (its EDNS payload size, else 512 bytes) is replaced
+// by a truncated one, so the client asks again over TCP.
+func (s *Server) ExchangeUDP(ctx context.Context, query []byte) ([]byte, error) {
+	return s.exchange(ctx, query, -1)
+}
+
+// exchange: limit 0 = none, -1 = the query's UDP limit.
+func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte, error) {
 	var q dnsmessage.Message
 	if err := q.Unpack(query); err != nil {
 		return nil, err
+	}
+	if limit < 0 {
+		limit = udpLimit(q)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout())
 	defer cancel()
@@ -56,52 +71,102 @@ func (s *Server) Exchange(ctx context.Context, query []byte) ([]byte, error) {
 		return failure(q, dnsmessage.RCodeServerFailure), nil
 	}
 	var m dnsmessage.Message
-	if err := m.Unpack(resp); err != nil || m.ID != q.ID {
+	if err := m.Unpack(resp); err != nil || !answers(q, m) {
 		return failure(q, dnsmessage.RCodeServerFailure), nil
 	}
-	if s.OnAnswer != nil && len(q.Questions) == 1 {
+	if s.OnAnswer != nil && m.RCode == dnsmessage.RCodeSuccess {
 		name := normalize(q.Questions[0].Name.String())
-		addrs, ttl := addresses(m)
+		addrs, ttl := addresses(m, q.Questions[0].Name)
 		if len(addrs) > 0 {
 			if err := s.OnAnswer(name, addrs, ttl); err != nil {
 				return failure(q, dnsmessage.RCodeServerFailure), nil
 			}
 		}
 	}
+	if limit > 0 && len(resp) > limit {
+		return truncatedReply(q, m), nil
+	}
 	return resp, nil
+}
+
+// answers reports whether m is the answer to q: a response with q's ID,
+// opcode and its one question.
+func answers(q, m dnsmessage.Message) bool {
+	if !m.Response || m.ID != q.ID || m.OpCode != q.OpCode || len(q.Questions) != 1 || len(m.Questions) != 1 {
+		return false
+	}
+	a, b := q.Questions[0], m.Questions[0]
+	return a.Type == b.Type && a.Class == b.Class && normalize(a.Name.String()) == normalize(b.Name.String())
+}
+
+// udpLimit is the UDP payload size the query's sender accepts.
+func udpLimit(q dnsmessage.Message) int {
+	for _, r := range q.Additionals {
+		if r.Header.Type == dnsmessage.TypeOPT {
+			if n := int(r.Header.Class); n > 512 {
+				return n
+			}
+		}
+	}
+	return 512
+}
+
+// truncatedReply is m reduced to its header and question, with TC set.
+func truncatedReply(q, m dnsmessage.Message) []byte {
+	r := dnsmessage.Message{Header: m.Header, Questions: q.Questions}
+	r.Truncated = true
+	b, _ := r.Pack()
+	return b
 }
 
 func normalize(n string) string { return strings.TrimSuffix(strings.ToLower(n), ".") }
 
 func truncated(resp []byte) bool {
-	var h dnsmessage.Header
 	var p dnsmessage.Parser
-	if hh, err := p.Start(resp); err == nil {
-		h = hh
-	}
-	return h.Truncated
+	h, err := p.Start(resp)
+	return err == nil && h.Truncated
 }
 
-// addresses collects the A / AAAA records of an answer and its smallest
-// TTL (CNAME chains included: the addresses belong to the asked name).
-func addresses(m dnsmessage.Message) ([]netip.Addr, time.Duration) {
-	var out []netip.Addr
+// addresses collects the A / AAAA records reachable from qname along the
+// answer's CNAME chain, with the smallest TTL of the records used.
+func addresses(m dnsmessage.Message, qname dnsmessage.Name) ([]netip.Addr, time.Duration) {
+	names := map[string]bool{normalize(qname.String()): true}
 	var ttl uint32
 	first := true
+	use := func(t uint32) {
+		if first || t < ttl {
+			ttl, first = t, false
+		}
+	}
+	for grown := true; grown; {
+		grown = false
+		for _, a := range m.Answers {
+			if c, ok := a.Body.(*dnsmessage.CNAMEResource); ok && names[normalize(a.Header.Name.String())] {
+				if t := normalize(c.CNAME.String()); !names[t] {
+					names[t] = true
+					use(a.Header.TTL)
+					grown = true
+				}
+			}
+		}
+	}
+	var out []netip.Addr
 	for _, a := range m.Answers {
-		var ip netip.Addr
+		if !names[normalize(a.Header.Name.String())] {
+			continue
+		}
 		switch r := a.Body.(type) {
 		case *dnsmessage.AResource:
-			ip = netip.AddrFrom4(r.A)
+			out = append(out, netip.AddrFrom4(r.A))
 		case *dnsmessage.AAAAResource:
-			ip = netip.AddrFrom16(r.AAAA)
+			out = append(out, netip.AddrFrom16(r.AAAA))
 		default:
 			continue
 		}
-		out = append(out, ip)
-		if first || a.Header.TTL < ttl {
-			ttl, first = a.Header.TTL, false
-		}
+		use(a.Header.TTL)
+	}
+	if len(out) == 0 {
+		return nil, 0
 	}
 	return out, time.Duration(ttl) * time.Second
 }
@@ -166,7 +231,7 @@ func (s *Server) ServeUDP(ctx context.Context, c net.Conn) {
 		}
 		q := append([]byte(nil), buf[:n]...)
 		go func() {
-			if resp, err := s.Exchange(ctx, q); err == nil {
+			if resp, err := s.ExchangeUDP(ctx, q); err == nil {
 				c.Write(resp)
 			}
 		}()
