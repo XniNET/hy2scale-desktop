@@ -1,0 +1,386 @@
+// Package client assembles a running client: the TUN and the system state
+// that sends traffic into it (platform), the network stack that turns the
+// TUN's packets into flows (netstack), the engine that decides and dials
+// them, the DNS server, and the capture set derived from the policy.
+//
+// The kernel only decides whether a flow reaches the client; the client
+// asks the platform for exactly the capture set (plus host routes for DNS
+// answers that need them) and keeps the system in that state: after every
+// system change it is told about, and periodically, it applies the wanted
+// state again, and the platform repairs whatever differs.
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/netip"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/FrankoonG/hy2scale/core/policy"
+	"github.com/FrankoonG/hy2scale/core/sockmark"
+	"github.com/xninets/hy2scale-desktop/internal/capture"
+	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
+	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/netstack"
+	"github.com/xninets/hy2scale-desktop/internal/platform"
+)
+
+// The client's own addresses, inside the TUN: the benchmark range
+// (RFC 2544) for IPv4 and a fixed ULA for IPv6 (built from bytes).
+var (
+	TunAddr4 = netip.AddrFrom4([4]byte{198, 18, 0, 1})
+	DNSAddr4 = netip.AddrFrom4([4]byte{198, 18, 0, 2})
+	TunAddr6 = netip.AddrFrom16([16]byte{0xfd, 0x68, 0x79, 0x32, 0x73, 0x63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1})
+	DNSAddr6 = netip.AddrFrom16([16]byte{0xfd, 0x68, 0x79, 0x32, 0x73, 0x63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2})
+)
+
+// Options of a client.
+type Options struct {
+	Platform platform.Platform
+	// TunName: the device name hint; MTU: its MTU (0 = 1400).
+	TunName string
+	MTU     int
+	// MaxPrefixes caps the capture routes per family (0 = 4096).
+	MaxPrefixes int
+	// Reconcile: the periodic re-apply (0 = 10 s).
+	Reconcile time.Duration
+	Logf      func(format string, args ...any)
+}
+
+// Client is one running client.
+type Client struct {
+	opts Options
+	plat platform.Platform
+	eng  *engine.Engine
+	dns  *dnssrv.Server
+
+	an    atomic.Pointer[capture.Analyzer]
+	set   atomic.Pointer[capture.Set]
+	hosts *hostRoutes
+
+	// mu serialises the system state: publishing and releasing the TUN,
+	// every Apply, and reloads.
+	mu    sync.Mutex
+	tun   platform.Tun // nil while not running
+	ns    *netstack.Stack
+	extra []netip.Prefix // kept during a reload: the old capture set
+	stats Stats
+
+	uplinkDNS atomic.Pointer[[]string]
+}
+
+// Stats counts what the client did to keep the system state.
+type Stats struct {
+	Applies    int       `json:"applies"`
+	Repairs    int       `json:"repairs"` // applies that had to change something after the first
+	LastRepair time.Time `json:"last_repair,omitempty"`
+	LastReport string    `json:"last_report,omitempty"`
+	LastError  string    `json:"last_error,omitempty"`
+}
+
+// New builds a client for cfg; Run starts it.
+func New(cfg *engine.Config, opts Options) (*Client, error) {
+	if opts.Platform == nil {
+		return nil, errors.New("client: no platform")
+	}
+	if opts.MTU == 0 {
+		opts.MTU = 1400
+	}
+	if opts.MaxPrefixes == 0 {
+		opts.MaxPrefixes = 4096
+	}
+	if opts.Reconcile == 0 {
+		opts.Reconcile = 10 * time.Second
+	}
+	if opts.Logf == nil {
+		opts.Logf = log.Printf
+	}
+	// Every socket core opens itself (DNS proxy upstreams, hole punching,
+	// probes) gets the uplink binding too. Not sockmark.Install: that
+	// would also bind net.DefaultResolver, whose servers are the client's
+	// own DNS inside the TUN once it is installed.
+	sockmark.SetControl(sockmark.ControlFunc(opts.Platform.BypassControl()))
+	c := &Client{opts: opts, plat: opts.Platform, hosts: newHostRoutes()}
+	empty := []string{}
+	c.uplinkDNS.Store(&empty)
+	eng, err := engine.New(cfg, engine.Options{
+		Bypass:    opts.Platform.BypassControl(),
+		Upstreams: func() []string { return *c.uplinkDNS.Load() },
+		Logf:      opts.Logf,
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.eng = eng
+	c.dns = &dnssrv.Server{Dial: eng.DialDNS, OnAnswer: c.onAnswer}
+	an, set, err := c.analyze(cfg)
+	if err != nil {
+		return nil, err
+	}
+	c.an.Store(an)
+	c.set.Store(set)
+	return c, nil
+}
+
+func (c *Client) logf(format string, args ...any) { c.opts.Logf("[client] "+format, args...) }
+
+// Engine exposes the engine (status views).
+func (c *Client) Engine() *engine.Engine { return c.eng }
+
+// Capture returns the current capture set.
+func (c *Client) Capture() *capture.Set { return c.set.Load() }
+
+// Stats returns the reconcile counters.
+func (c *Client) Stats() Stats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stats
+}
+
+// always: the client's own addresses, captured whatever the policy says.
+func always() []netip.Prefix {
+	return []netip.Prefix{netip.PrefixFrom(DNSAddr4, 32), netip.PrefixFrom(DNSAddr6, 128)}
+}
+
+// analyze computes the capture analysis of cfg's policy.
+func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, error) {
+	p := cfg.Policy
+	if p == nil {
+		p = policy.NewConfig()
+	}
+	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: always()})
+	if err != nil {
+		return nil, nil, err
+	}
+	set, err := an.Set()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, k := range set.Causes {
+		if k.Full {
+			c.logf("rule %s/%s (%s) captures all traffic of a family", k.Policy, k.Rule, k.Path)
+		}
+	}
+	return an, set, nil
+}
+
+// wantLocked is the system state the client wants now (c.mu held).
+func (c *Client) wantLocked() platform.Config {
+	routes := slices.Clone(c.set.Load().Prefixes)
+	routes = append(routes, c.extra...)
+	routes = append(routes, c.hosts.wanted()...)
+	return platform.Config{
+		MTU:    c.opts.MTU,
+		Addrs:  []netip.Prefix{netip.PrefixFrom(TunAddr4, 32), netip.PrefixFrom(TunAddr6, 128)},
+		Routes: routes,
+		DNS:    []netip.Addr{DNSAddr4, DNSAddr6},
+		// Windows sends a query to every interface's resolver: only ours
+		// may answer, where the platform can enforce it.
+		BlockOtherDNS: c.plat.Capabilities().BlockOtherDNS,
+	}
+}
+
+// errNotRunning: the client has no TUN (not started, or stopped).
+var errNotRunning = errors.New("client: not running")
+
+// apply makes the system match the wanted state and counts repairs.
+// repair says whether a change found here means something was disturbed
+// (an event or the periodic check) rather than asked for.
+func (c *Client) apply(why string, repair bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.applyLocked(why, repair)
+}
+
+func (c *Client) applyLocked(why string, repair bool) error {
+	if c.tun == nil {
+		return errNotRunning
+	}
+	rep, err := c.plat.Apply(c.tun, c.wantLocked())
+	c.stats.Applies++
+	if repair && !rep.Empty() {
+		c.stats.Repairs++
+		c.stats.LastRepair = time.Now()
+		c.stats.LastReport = fmt.Sprintf("%s: %+v", why, rep)
+		c.logf("repaired system state after %s: %+v", why, rep)
+	}
+	if err != nil {
+		c.stats.LastError = err.Error()
+		c.logf("apply (%s): %v", why, err)
+	}
+	return err
+}
+
+// onAnswer records a DNS answer and, when the policy may need them,
+// installs host routes before the answer leaves. A route is only treated
+// as installed after an Apply that included it succeeded; a query for an
+// address still pending waits for (and repeats) that Apply.
+func (c *Client) onAnswer(name string, addrs []netip.Addr, ttl time.Duration) error {
+	c.eng.Names().Record(name, addrs, ttl)
+	if !c.an.Load().Domain(name, addrs) {
+		return nil
+	}
+	if !c.hosts.add(addrs, ttl) {
+		return nil // every address already installed
+	}
+	if err := c.apply("dns", false); err != nil {
+		return fmt.Errorf("host routes for %s: %w", name, err)
+	}
+	c.hosts.confirm(addrs)
+	return nil
+}
+
+// Run checks the prerequisites, opens the TUN, applies the system state
+// and serves until ctx ends; then it removes what it installed.
+func (c *Client) Run(ctx context.Context) error {
+	// Without a usable upstream the client's DNS could only fail: refuse
+	// before touching the system.
+	if c.eng.Config().DNSUpstreams == "" {
+		ups, err := c.plat.UplinkDNS()
+		if err != nil || len(ups) == 0 {
+			return fmt.Errorf("no DNS upstream: the uplink reports none (%v) and the configuration names none", err)
+		}
+		ss := make([]string, 0, len(ups))
+		for _, a := range ups {
+			ss = append(ss, a.String())
+		}
+		c.uplinkDNS.Store(&ss)
+	}
+	tun, err := c.plat.OpenTun(c.opts.TunName, c.opts.MTU)
+	if err != nil {
+		return fmt.Errorf("tun: %w", err)
+	}
+	ns, err := netstack.New(tun, (*handler)(c))
+	if err != nil {
+		tun.Close()
+		return err
+	}
+	c.mu.Lock()
+	c.tun, c.ns = tun, ns
+	err = c.applyLocked("start", false)
+	c.mu.Unlock()
+	if err != nil {
+		c.stop()
+		ns.Close()
+		return fmt.Errorf("apply: %w", err)
+	}
+	c.plat.FlushDNSCache()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() { defer wg.Done(); c.eng.Run(ctx) }()
+	go func() { defer wg.Done(); c.reconcile(ctx) }()
+	errc := make(chan error, 1)
+	go func() { defer wg.Done(); errc <- ns.Run(ctx) }()
+	select {
+	case <-ctx.Done():
+		err = nil
+	case err = <-errc:
+	}
+	cancel()
+	// Release and close under the lock: a late Apply then finds no TUN.
+	// Closing the TUN unblocks the stack's reader.
+	c.stop()
+	ns.Close()
+	wg.Wait()
+	return err
+}
+
+// stop releases the system state and forgets the TUN. Safe to call after
+// the TUN was closed (closing also releases).
+func (c *Client) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tun == nil {
+		return
+	}
+	if err := c.plat.Release(c.tun); err != nil {
+		c.logf("release: %v", err)
+	}
+	c.tun.Close()
+	c.tun, c.ns = nil, nil
+}
+
+// reconcile re-applies on system changes and periodically, and expires
+// host routes.
+func (c *Client) reconcile(ctx context.Context) {
+	ev, err := c.plat.Watch(ctx)
+	if err != nil {
+		c.logf("watch: %v (periodic reconcile only)", err)
+	}
+	t := time.NewTicker(c.opts.Reconcile)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e, ok := <-ev:
+			if !ok {
+				ev = nil
+				continue
+			}
+			c.apply(fmt.Sprintf("event %d %s", e.Kind, e.Detail), true)
+		case <-t.C:
+			if c.hosts.expire() {
+				c.apply("expiry", false)
+			} else {
+				c.apply("periodic", true)
+			}
+			c.eng.Names().Expire()
+		}
+	}
+}
+
+// Reload applies a new configuration. The new capture set is installed
+// together with the old one before the engine switches to the new
+// policy, and the old one is removed only after: no flow the new policy
+// sends to an exit, or denies, can leave directly in between. When the
+// union cannot be installed the old configuration stays.
+func (c *Client) Reload(cfg *engine.Config) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	an, set, err := c.analyze(cfg)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tun == nil { // not running: nothing to keep consistent
+		if err := c.eng.Reload(cfg); err != nil {
+			return err
+		}
+		c.an.Store(an)
+		c.set.Store(set)
+		return nil
+	}
+	old := c.set.Load()
+	c.extra = old.Prefixes
+	c.set.Store(set)
+	if err := c.applyLocked("reload", false); err != nil {
+		c.set.Store(old)
+		c.extra = nil
+		c.applyLocked("reload rollback", false)
+		return fmt.Errorf("reload: capture routes: %w", err)
+	}
+	if err := c.eng.Reload(cfg); err != nil {
+		c.set.Store(old)
+		c.extra = nil
+		c.applyLocked("reload rollback", false)
+		return err
+	}
+	c.an.Store(an)
+	c.extra = nil
+	err = c.applyLocked("reload", false)
+	// names already resolved were analysed under the old policy: make
+	// applications ask again
+	c.plat.FlushDNSCache()
+	return err
+}
