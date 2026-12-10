@@ -98,6 +98,16 @@ func addrU(a netip.Addr) (int, u128) {
 	return famV6, u128{binary.BigEndian.Uint64(b[:8]), binary.BigEndian.Uint64(b[8:])}
 }
 
+// rawU is addrU without unmapping: the address's own family.
+func rawU(a netip.Addr) (int, u128) {
+	if a.Is4() {
+		b := a.As4()
+		return famV4, u128{0, uint64(binary.BigEndian.Uint32(b[:]))}
+	}
+	b := a.As16()
+	return famV6, u128{binary.BigEndian.Uint64(b[:8]), binary.BigEndian.Uint64(b[8:])}
+}
+
 func uAddr(fam int, v u128) netip.Addr {
 	if fam == famV4 {
 		var b [4]byte
@@ -125,8 +135,13 @@ func ipRange(v string) (rng, bool) {
 	if err != nil {
 		return rng{}, false
 	}
-	f1, l := addrU(lo)
-	f2, h := addrU(hi)
+	// The policy compares a range in the family ParseIPValue returns it
+	// in: an IPv6 CIDR may end inside the IPv4-mapped block (::/80) and
+	// still match native IPv6 destinations, so the endpoints must not be
+	// unmapped here (only flow addresses are). The partition cuts the
+	// mapped block out of IPv6 space.
+	f1, l := rawU(lo)
+	f2, h := rawU(hi)
 	if f1 != f2 || l.cmp(h) > 0 {
 		return rng{}, false
 	}
