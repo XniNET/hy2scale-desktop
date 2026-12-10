@@ -67,23 +67,29 @@ type Capabilities struct {
 	BlockOtherDNS bool
 }
 
-// Report says what Apply found different from the wanted state and fixed.
-// Empty means the system already matched.
+// Report describes changes Apply made and route shadows it did not change.
 type Report struct {
 	AddedRoutes, RemovedRoutes []netip.Prefix
-	AddedAddrs, RemovedAddrs   []netip.Prefix
-	DNSChanged                 bool
-	FirewallChanged            bool
+	// Shadowed lists distinct foreign route prefixes strictly inside a
+	// configured capture prefix, excluding system and local-link routes.
+	Shadowed                 []netip.Prefix
+	AddedAddrs, RemovedAddrs []netip.Prefix
+	DNSChanged               bool
+	FirewallChanged          bool
 	// InterfaceChanged: the Tun itself had drifted (down, MTU, metric,
 	// interface options) and was restored.
 	InterfaceChanged bool
+	// InterfaceRecovered reports that the Wintun session was replaced since
+	// the last Apply.
+	InterfaceRecovered bool
 }
 
-// Empty reports whether nothing had to be changed.
+// Empty reports whether Apply made no changes and detected no route shadows.
 func (r Report) Empty() bool {
 	return len(r.AddedRoutes) == 0 && len(r.RemovedRoutes) == 0 &&
+		len(r.Shadowed) == 0 &&
 		len(r.AddedAddrs) == 0 && len(r.RemovedAddrs) == 0 &&
-		!r.DNSChanged && !r.FirewallChanged && !r.InterfaceChanged
+		!r.DNSChanged && !r.FirewallChanged && !r.InterfaceChanged && !r.InterfaceRecovered
 }
 
 // EventKind is the kind of system change an Event reports.

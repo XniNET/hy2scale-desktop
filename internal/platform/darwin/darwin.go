@@ -159,8 +159,8 @@ func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Repo
 	}
 
 	// Routes.
-	added, removed, err := syncRoutes(index, name, c.Routes)
-	rep.AddedRoutes, rep.RemovedRoutes = added, removed
+	added, removed, shadowed, err := syncRoutes(index, name, c.Routes)
+	rep.AddedRoutes, rep.RemovedRoutes, rep.Shadowed = added, removed, shadowed
 	if err != nil {
 		errs = append(errs, err)
 	}

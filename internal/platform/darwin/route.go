@@ -153,15 +153,16 @@ func (s *rtSocket) request(typ int, p netip.Prefix, index int, name string) erro
 // syncRoutes makes the interface routes on (index, name) equal to want.
 // Routes on the interface that the kernel made itself (not RTF_STATIC),
 // cloned, scoped, link-local and multicast routes are left alone.
-func syncRoutes(index int, name string, want []netip.Prefix) (added, removed []netip.Prefix, err error) {
+func syncRoutes(index int, name string, want []netip.Prefix) (added, removed, shadowed []netip.Prefix, err error) {
 	all, err := dumpRoutes(0)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	wantSet := make(map[netip.Prefix]bool, len(want))
 	for _, p := range want {
 		wantSet[p.Masked()] = true
 	}
+	shadowed = shadowedRoutes(index, all, wantSet)
 	present := map[netip.Prefix]bool{}
 	other := map[netip.Prefix]int{} // unscoped routes on other interfaces
 	var stale []netip.Prefix
@@ -185,11 +186,11 @@ func syncRoutes(index int, name string, want []netip.Prefix) (added, removed []n
 		}
 	}
 	if len(missing) == 0 && len(stale) == 0 {
-		return nil, nil, nil
+		return nil, nil, shadowed, nil
 	}
 	s, err := openRtSocket()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, shadowed, err
 	}
 	defer s.Close()
 	var errs []error
@@ -211,5 +212,5 @@ func syncRoutes(index int, name string, want []netip.Prefix) (added, removed []n
 		}
 		added = append(added, p)
 	}
-	return added, removed, errors.Join(errs...)
+	return added, removed, shadowed, errors.Join(errs...)
 }

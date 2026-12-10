@@ -156,6 +156,7 @@ func syncRoutes(t *tun, want []netip.Prefix, r *platform.Report) error {
 			wantSet[p] = true
 		}
 	}
+	r.Shadowed = shadowedRoutes(t.luid, rows, wantSet)
 	var errs []error
 	for _, p := range sortedPrefixes(have) {
 		if wantSet[p] {
@@ -272,6 +273,8 @@ func (p *plat) apply(t *tun, st *tunState, c platform.Config) (platform.Report, 
 		errs = append(errs, err)
 	}
 	r.FirewallChanged = fwChanged
+	r.InterfaceRecovered = t.recovered.Swap(false)
+	r.InterfaceChanged = r.InterfaceChanged || r.InterfaceRecovered
 	return r, errors.Join(errs...)
 }
 

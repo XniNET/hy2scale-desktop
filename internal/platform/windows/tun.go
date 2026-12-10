@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wintun"
@@ -40,7 +41,7 @@ func adapterGUID(name string) windows.GUID {
 	return g
 }
 
-// tun is a wintun adapter with one session.
+// tun is a wintun adapter with a replaceable session.
 type tun struct {
 	p     *plat
 	name  string
@@ -52,15 +53,26 @@ type tun struct {
 	openMTU int
 	mtu     atomic.Int32
 	adapter *wintun.Adapter
-	session wintun.Session
-	readEv  windows.Handle // wintun's "packets available" event
-	closeEv windows.Handle // manual-reset, set once by Close
+	session *tunSession
+	closeEv windows.Handle
+	done    chan struct{}
 
-	// mu: Read and Write hold it shared while they use the session; Close
-	// takes it exclusively before ending the session.
-	mu     sync.RWMutex
-	closed atomic.Bool
-	once   sync.Once
+	mu        sync.RWMutex // pins the session and its read event while in use
+	readMu    sync.Mutex   // exactly one waiter on the auto-reset read event
+	closed    atomic.Bool
+	recovered atomic.Bool
+	once      sync.Once
+}
+
+type tunSession struct {
+	device wintun.Session
+	readEv windows.Handle
+	lost   atomic.Bool
+	ready  chan struct{} // closed when a replacement is published
+}
+
+func newTunSession(session wintun.Session) *tunSession {
+	return &tunSession{device: session, readEv: session.ReadWaitEvent(), ready: make(chan struct{})}
 }
 
 func (t *tun) Name() string { return t.name }
@@ -69,52 +81,123 @@ func (t *tun) MTU() int     { return int(t.mtu.Load()) }
 
 // Read returns one packet. It blocks until a packet arrives or Close.
 func (t *tun) Read(b []byte) (int, error) {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
+	t.readMu.Lock()
+	defer t.readMu.Unlock()
 	for {
+		t.mu.RLock()
 		if t.closed.Load() {
+			t.mu.RUnlock()
 			return 0, os.ErrClosed
 		}
-		pkt, err := t.session.ReceivePacket()
+		session := t.session
+		if session.lost.Load() {
+			t.mu.RUnlock()
+			select {
+			case <-session.ready:
+			case <-t.done:
+				return 0, os.ErrClosed
+			}
+			continue
+		}
+		pkt, err := session.device.ReceivePacket()
 		switch {
 		case err == nil:
 			n := copy(b, pkt)
 			full := len(pkt)
-			t.session.ReleaseReceivePacket(pkt)
+			session.device.ReleaseReceivePacket(pkt)
+			t.mu.RUnlock()
 			if n < full {
 				return n, io.ErrShortBuffer
 			}
 			return n, nil
 		case errors.Is(err, windows.ERROR_NO_MORE_ITEMS):
-			windows.WaitForMultipleObjects([]windows.Handle{t.readEv, t.closeEv}, false, windows.INFINITE)
+			_, err := windows.WaitForMultipleObjects([]windows.Handle{t.closeEv, session.readEv}, false, windows.INFINITE)
+			t.mu.RUnlock()
+			if err != nil {
+				return 0, fmt.Errorf("wintun read wait: %w", err)
+			}
 		case errors.Is(err, windows.ERROR_HANDLE_EOF):
-			return 0, os.ErrClosed
+			t.loseSession(session)
+			t.mu.RUnlock()
 		default:
+			t.mu.RUnlock()
 			return 0, fmt.Errorf("wintun read: %w", err)
 		}
 	}
 }
 
-// Write sends one packet to the system. A full ring drops the packet, as
-// a congested NIC would.
+// Write sends one packet to the system. A full ring or a recovering session
+// drops the packet, without blocking protocol processing on a disabled NIC.
 func (t *tun) Write(b []byte) error {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	if t.closed.Load() {
 		return os.ErrClosed
 	}
-	pkt, err := t.session.AllocateSendPacket(len(b))
+	session := t.session
+	if session.lost.Load() {
+		return nil
+	}
+	pkt, err := session.device.AllocateSendPacket(len(b))
 	switch {
 	case err == nil:
 		copy(pkt, b)
-		t.session.SendPacket(pkt)
+		session.device.SendPacket(pkt)
 		return nil
 	case errors.Is(err, windows.ERROR_BUFFER_OVERFLOW):
 		return nil
 	case errors.Is(err, windows.ERROR_HANDLE_EOF):
-		return os.ErrClosed
+		t.loseSession(session)
+		return nil
 	default:
 		return fmt.Errorf("wintun write: %w", err)
+	}
+}
+
+// loseSession runs under the shared lock. Wake a waiting reader even if
+// Write discovered the loss first, then let one worker retire the ring.
+func (t *tun) loseSession(session *tunSession) {
+	if session.lost.CompareAndSwap(false, true) {
+		windows.SetEvent(session.readEv)
+		go t.recoverSession(session)
+	}
+}
+
+func (t *tun) recoverSession(lost *tunSession) {
+	t.mu.Lock()
+	if t.closed.Load() {
+		t.mu.Unlock()
+		return
+	}
+	lost.device.End()
+	lost.device = wintun.Session{}
+	t.mu.Unlock()
+
+	// A disabled adapter can stay down indefinitely. Keep the same Tun and
+	// cap the backoff at one second rather than dropping its blocked reader.
+	for delay := 50 * time.Millisecond; ; delay = min(2*delay, time.Second) {
+		timer := time.NewTimer(delay)
+		select {
+		case <-t.done:
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		t.mu.Lock()
+		if t.closed.Load() {
+			t.mu.Unlock()
+			return
+		}
+		if row, err := t.luid.Interface(); err == nil && row.AdminStatus == winipcfg.NetIfAdminStatusUp {
+			if session, err := t.adapter.StartSession(ringCapacity); err == nil {
+				t.session = newTunSession(session)
+				t.recovered.Store(true)
+				close(lost.ready)
+				t.mu.Unlock()
+				return
+			}
+		}
+		t.mu.Unlock()
 	}
 }
 
@@ -128,9 +211,12 @@ func (t *tun) Close() error {
 			t.p.release(t)
 		}
 		t.closed.Store(true)
+		close(t.done)
 		windows.SetEvent(t.closeEv)
 		t.mu.Lock()
-		t.session.End()
+		if t.session.device != (wintun.Session{}) {
+			t.session.device.End()
+		}
 		err = t.adapter.Close()
 		t.mu.Unlock()
 		windows.CloseHandle(t.closeEv)
@@ -173,9 +259,9 @@ func openTun(p *plat, name string, mtu int) (*tun, error) {
 		luid:    winipcfg.LUID(a.LUID()),
 		openMTU: mtu,
 		adapter: a,
-		session: s,
-		readEv:  s.ReadWaitEvent(),
+		session: newTunSession(s),
 		closeEv: closeEv,
+		done:    make(chan struct{}),
 	}
 	t.mtu.Store(int32(mtu))
 	if row, err := t.luid.Interface(); err == nil {
