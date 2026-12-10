@@ -1,0 +1,397 @@
+// Package engine is the client's core: it joins gateways by node access,
+// keeps the node tree, decides every flow with hy2scale's policy and dials
+// it through the exit engine or directly from this device.
+//
+// The engine knows nothing about TUN devices or the operating system: the
+// daemon feeds it flows (from the network stack) and gives it a Control
+// that binds the client's own sockets to the physical uplink.
+package engine
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/FrankoonG/hy2scale/core/exit"
+	"github.com/FrankoonG/hy2scale/core/node"
+	"github.com/FrankoonG/hy2scale/core/policy"
+	hyclient "github.com/apernet/hysteria/core/v2/client"
+)
+
+// Control is a socket control function (net.Dialer.Control).
+type Control = func(network, address string, c syscall.RawConn) error
+
+// Options are the engine's ties to its host.
+type Options struct {
+	// Bypass binds a socket of the client's own (gateway connections,
+	// direct dials, DNS upstream queries) to the physical uplink so that
+	// it never enters the TUN. nil: no binding (no TUN).
+	Bypass Control
+	// Upstreams reports the uplink's own DNS resolvers ("ip" or
+	// "ip:port"), used when the configuration names none. nil: none known.
+	Upstreams func() []string
+	// Logf logs (nil = log.Printf).
+	Logf func(format string, args ...any)
+}
+
+// Engine is one running client.
+type Engine struct {
+	opts Options
+	cfg  atomic.Pointer[Config]
+
+	node  *node.Node
+	tree  *node.Tree
+	exit  *exit.Engine
+	pol   *policy.Engine
+	res   *resolver
+	names *Names
+
+	mu       sync.Mutex
+	gateways map[string]*gatewayState // by configured name
+	runCtx   context.Context
+}
+
+// GatewayStatus is what the client shows for one configured gateway.
+type GatewayStatus struct {
+	Name string `json:"name"`
+	// Actual: the name the gateway reported, when it differs from Name.
+	Actual    string    `json:"actual,omitempty"`
+	Addr      string    `json:"addr,omitempty"` // the address in use
+	Connected bool      `json:"connected"`
+	Since     time.Time `json:"since,omitempty"`
+	// Mode: "restricted" or "full" (node access mode the gateway granted).
+	Mode    string `json:"mode,omitempty"`
+	LastErr string `json:"last_error,omitempty"`
+}
+
+type gatewayState struct {
+	cancel context.CancelFunc
+	cfg    Gateway
+	st     GatewayStatus
+}
+
+// CoreVersion is the hy2scale version of the core this client embeds; it
+// is what the client tells nodes in its hello (they refuse peers older
+// than their minimum compatible version). Update it with the core
+// dependency.
+const CoreVersion = "1.4.7"
+
+// New builds an engine; Run starts it.
+func New(cfg *Config, opts Options) (*Engine, error) {
+	if node.NodeVersion == "1.0.0" { // core's unset default
+		node.NodeVersion = CoreVersion
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if opts.Logf == nil {
+		opts.Logf = log.Printf
+	}
+	e := &Engine{opts: opts, gateways: map[string]*gatewayState{}}
+	e.cfg.Store(cfg)
+	name := cfg.Name
+	if name == "" {
+		name = "hy2scale-desktop"
+	}
+	// A terminal client: no node id (the gateway leaves it out of what it
+	// reports); the instance id comes from core per process.
+	e.node = node.NewNode(name, false)
+	e.node.SetPlainDial(e.dialBypass)
+	e.res = newResolver(e)
+	e.names = newNames()
+	e.exit = exit.New(e.node, (*host)(e))
+	e.pol = policy.NewEngine()
+	e.loadPolicy(cfg)
+	e.tree = node.NewTree(e.node, e.treeConfig)
+	return e, nil
+}
+
+func (e *Engine) logf(format string, args ...any) { e.opts.Logf("[engine] "+format, args...) }
+
+func (e *Engine) loadPolicy(cfg *Config) {
+	p := cfg.Policy
+	if p == nil {
+		p = policy.NewConfig()
+	}
+	e.pol.Load(p)
+}
+
+// treeConfig is the node tree's view of the configuration.
+func (e *Engine) treeConfig() node.TreeConfig {
+	cfg := e.cfg.Load()
+	tc := node.TreeConfig{SelfID: cfg.Instance, Paths: map[string]node.PathConfig{}}
+	for _, p := range cfg.Nested {
+		pc := tc.Paths[p]
+		pc.Nested = true
+		tc.Paths[p] = pc
+	}
+	for _, p := range cfg.DisabledPaths {
+		pc := tc.Paths[p]
+		pc.Disabled = true
+		tc.Paths[p] = pc
+	}
+	for _, g := range cfg.Gateways {
+		if !g.Disabled {
+			tc.Peers = append(tc.Peers, node.ConfiguredPeer{Name: g.Name})
+		}
+	}
+	return tc
+}
+
+// Run starts the engine and blocks until ctx ends.
+func (e *Engine) Run(ctx context.Context) {
+	e.mu.Lock()
+	e.runCtx = ctx
+	e.mu.Unlock()
+	e.exit.Start(ctx)
+	go e.tree.Run(ctx)
+	go e.node.StartLatencyProber(ctx)
+	go e.node.StartRateTicker(ctx)
+	e.syncGateways()
+	<-ctx.Done()
+	e.mu.Lock()
+	for _, g := range e.gateways {
+		g.cancel()
+	}
+	e.mu.Unlock()
+}
+
+// Reload applies a new configuration: gateways are joined or left as
+// needed, the policy and the tree settings take effect for new flows.
+func (e *Engine) Reload(cfg *Config) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	old := e.cfg.Swap(cfg)
+	e.loadPolicy(cfg)
+	e.tree.Kick()
+	if old != nil {
+		e.syncGateways()
+	}
+	e.exit.Reroute()
+	return nil
+}
+
+// syncGateways starts a join loop for every enabled gateway and stops the
+// loops of gateways no longer configured (or whose settings changed).
+func (e *Engine) syncGateways() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.runCtx == nil {
+		return
+	}
+	want := map[string]Gateway{}
+	for _, g := range e.cfg.Load().Gateways {
+		if !g.Disabled {
+			want[g.Name] = g
+		}
+	}
+	for name, g := range e.gateways {
+		if w, ok := want[name]; !ok || !sameGateway(w, g.cfg) {
+			g.cancel()
+			delete(e.gateways, name)
+		}
+	}
+	for name, g := range want {
+		if _, ok := e.gateways[name]; ok {
+			continue
+		}
+		ctx, cancel := context.WithCancel(e.runCtx)
+		e.gateways[name] = &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
+		go e.joinLoop(ctx, g)
+	}
+}
+
+func sameGateway(a, b Gateway) bool {
+	return a.Name == b.Name && slices.Equal(a.Addrs, b.Addrs) && a.Password == b.Password &&
+		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA
+}
+
+// Gateways reports every configured gateway.
+func (e *Engine) Gateways() []GatewayStatus {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []GatewayStatus
+	for _, g := range e.cfg.Load().Gateways {
+		st := GatewayStatus{Name: g.Name}
+		if gs, ok := e.gateways[g.Name]; ok {
+			st = gs.st
+		}
+		if st.Connected {
+			// the peer is registered after the hello: ask core now
+			peer := g.Name
+			if st.Actual != "" {
+				peer = st.Actual
+			}
+			switch {
+			case !e.node.HasPeer(peer):
+				st.Connected = false // hello answered, not registered yet
+			case e.node.IsRestricted(peer):
+				st.Mode = "restricted"
+			default:
+				st.Mode = "full"
+			}
+		}
+		if g.Disabled {
+			st.LastErr = "disabled"
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+func (e *Engine) setStatus(name string, f func(*GatewayStatus)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if gs, ok := e.gateways[name]; ok {
+		f(&gs.st)
+	}
+}
+
+// joinLoop keeps one gateway joined until ctx ends.
+func (e *Engine) joinLoop(ctx context.Context, g Gateway) {
+	backoff := 2 * time.Second
+	for ctx.Err() == nil {
+		start := time.Now()
+		addr, err := e.join(ctx, g)
+		e.setStatus(g.Name, func(s *GatewayStatus) {
+			s.Connected = false
+			if err != nil && ctx.Err() == nil {
+				s.LastErr = err.Error()
+			}
+			if addr != "" {
+				s.Addr = addr
+			}
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(start) > time.Minute {
+			backoff = 2 * time.Second
+		}
+		e.logf("gateway %s: %v (retry in %v)", g.Name, err, backoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, 30*time.Second)
+	}
+}
+
+// ErrNotAccess: the gateway does not grant node access to these
+// credentials. The client never falls back to registering or plain hy2.
+var ErrNotAccess = errors.New("the gateway does not grant node access to this user")
+
+// join dials the gateway's addresses in order and attaches the first that
+// answers. It returns when the attachment ends.
+func (e *Engine) join(ctx context.Context, g Gateway) (string, error) {
+	tlsCfg, err := tlsConfig(g)
+	if err != nil {
+		return "", err
+	}
+	var lastErr error
+	for _, addr := range g.Addrs {
+		ra, err := net.ResolveUDPAddr("udp", addr)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c, _, err := hyclient.NewClient(&hyclient.Config{
+			ConnFactory: connFactory{e.opts.Bypass},
+			ServerAddr:  ra,
+			Auth:        g.Password,
+			TLSConfig:   tlsCfg,
+			QUICConfig: hyclient.QUICConfig{
+				InitialStreamReceiveWindow: 8 << 20, MaxStreamReceiveWindow: 8 << 20,
+				InitialConnectionReceiveWindow: 16 << 20, MaxConnectionReceiveWindow: 16 << 20,
+			},
+		})
+		if err != nil {
+			lastErr = fmt.Errorf("%s: %w", addr, err)
+			continue
+		}
+		err = e.node.AttachAccess(ctx, g.Name, c, func(actual string) bool {
+			e.setStatus(g.Name, func(s *GatewayStatus) {
+				s.Connected, s.Since, s.Addr, s.LastErr = true, time.Now(), addr, ""
+				s.Actual = ""
+				if actual != g.Name {
+					s.Actual = actual
+				}
+			})
+			if actual != g.Name {
+				e.logf("gateway %s reports the name %q: paths must use that name", g.Name, actual)
+			}
+			e.tree.Kick()
+			return true
+		})
+		c.Close()
+		if errors.Is(err, node.ErrAccessRefused) {
+			return addr, ErrNotAccess
+		}
+		return addr, err
+	}
+	return "", lastErr
+}
+
+func tlsConfig(g Gateway) (hyclient.TLSConfig, error) {
+	t := hyclient.TLSConfig{ServerName: g.SNI, InsecureSkipVerify: g.Insecure}
+	if t.ServerName == "" {
+		t.ServerName = "hy2scale"
+	}
+	if g.CA != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(g.CA)) {
+			return t, fmt.Errorf("gateway %s: ca: no certificate", g.Name)
+		}
+		t.RootCAs = pool
+	}
+	_ = tls.VersionTLS13
+	return t, nil
+}
+
+// connFactory opens the hy2 client's UDP socket bound to the uplink.
+type connFactory struct{ ctl Control }
+
+func (f connFactory) New(addr net.Addr) (net.PacketConn, error) {
+	lc := net.ListenConfig{Control: f.ctl}
+	network := "udp"
+	if ua, ok := addr.(*net.UDPAddr); ok {
+		if ua.IP.To4() != nil {
+			network = "udp4"
+		} else {
+			network = "udp6"
+		}
+	}
+	return lc.ListenPacket(context.Background(), network, "")
+}
+
+// dialBypass dials from this device with the uplink binding.
+func (e *Engine) dialBypass(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := net.Dialer{Control: e.opts.Bypass, Timeout: 15 * time.Second}
+	return d.DialContext(ctx, network, addr)
+}
+
+// Node exposes the core node (status views).
+func (e *Engine) Node() *node.Node { return e.node }
+
+// Tree exposes the node tree (status views).
+func (e *Engine) Tree() *node.Tree { return e.tree }
+
+// Exit exposes the exit engine (status views).
+func (e *Engine) Exit() *exit.Engine { return e.exit }
+
+// Names is the table of names the client's DNS answered, by address.
+func (e *Engine) Names() *Names { return e.names }
+
+// Config returns the configuration in effect (do not modify it).
+func (e *Engine) Config() *Config { return e.cfg.Load() }

@@ -1,0 +1,79 @@
+package engine
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/FrankoonG/hy2scale/core/policy"
+)
+
+// Gateway is one node the client joins by node access (invisible access):
+// it logs in with a user's credentials of that node and never registers.
+type Gateway struct {
+	// Name: the node's name, the first element of every path through it.
+	Name string `yaml:"name" json:"name"`
+	// Addrs: hy2 addresses ("host:port"). The first is dialled first; the
+	// others are tried in order when it fails.
+	Addrs []string `yaml:"addrs" json:"addrs"`
+	// Password: the user's password on that node.
+	Password string `yaml:"password" json:"password"`
+	// TLS: SNI (default "hy2scale"), Insecure (accept any certificate),
+	// CA (PEM, pins the node's certificate authority).
+	SNI      string `yaml:"sni,omitempty" json:"sni,omitempty"`
+	Insecure bool   `yaml:"insecure,omitempty" json:"insecure,omitempty"`
+	CA       string `yaml:"ca,omitempty" json:"ca,omitempty"`
+	// Disabled: configured but not joined.
+	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+}
+
+// Config is the engine's configuration.
+type Config struct {
+	// Name: this device's name, shown to the gateways' operators.
+	Name string `yaml:"name" json:"name"`
+	// Instance: a stable random id of this installation, this device's
+	// identity in the node tree (the self of the nested rules). It never
+	// appears in paths. (The device id a gateway counts is core's own
+	// per-process instance, sent in the hello.)
+	Instance string    `yaml:"instance" json:"instance"`
+	Gateways []Gateway `yaml:"gateways" json:"gateways"`
+	// Nested: peer paths whose children are discovered ("a", "a/b"); the
+	// nested rules of hy2scale apply (a path's children are shown and
+	// routed only when every hop down to it is nested-enabled).
+	Nested []string `yaml:"nested,omitempty" json:"nested,omitempty"`
+	// DisabledPaths: peer paths never used.
+	DisabledPaths []string `yaml:"disabled_paths,omitempty" json:"disabled_paths,omitempty"`
+	// Policy: the rules, hy2scale's policy model unchanged. Flows start at
+	// its direct entry. nil: every flow takes the default route.
+	Policy *policy.Config `yaml:"policy,omitempty" json:"policy,omitempty"`
+	// DNSUpstreams: resolvers the exit engine uses for names resolved on
+	// this device ("" = its defaults).
+	DNSUpstreams string `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`
+}
+
+// Validate checks what the engine relies on.
+func (c *Config) Validate() error {
+	if c.Instance == "" {
+		return errors.New("config: instance is empty")
+	}
+	seen := map[string]bool{}
+	for i, g := range c.Gateways {
+		switch {
+		case g.Name == "":
+			return fmt.Errorf("config: gateway %d: name is empty", i)
+		case strings.Contains(g.Name, "/"):
+			return fmt.Errorf("config: gateway %q: name contains /", g.Name)
+		case seen[g.Name]:
+			return fmt.Errorf("config: gateway %q: duplicate name", g.Name)
+		case len(g.Addrs) == 0:
+			return fmt.Errorf("config: gateway %q: no address", g.Name)
+		}
+		seen[g.Name] = true
+	}
+	if c.Policy != nil {
+		if err := c.Policy.Validate(); err != nil {
+			return fmt.Errorf("config: policy: %w", err)
+		}
+	}
+	return nil
+}
