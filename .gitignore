@@ -1,0 +1,30 @@
+# Private material never enters this repository: agent instructions,
+# planning documents, tests and reports, local tooling state.
+/AGENTS.md
+/CLAUDE.md
+/docs/
+/test/
+/.claude/
+/.agents/
+/.worktrees/
+/.playwright-mcp/
+/.idea/
+/.vscode/
+
+# Local build outputs and scratch space.
+/bin/
+/build/
+/dist/
+/tmp/
+*.exe
+*.test
+go.work
+go.work.sum
+
+# Keys and certificates.
+*.pem
+*.key
+*.crt
+
+# Front-end dependencies and builds.
+node_modules/
