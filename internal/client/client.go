@@ -113,6 +113,10 @@ type Stats struct {
 	LastRepair time.Time `json:"last_repair,omitempty"`
 	LastReport string    `json:"last_report,omitempty"`
 	LastError  string    `json:"last_error,omitempty"`
+	// Shadowed: routes of another interface, more specific than a capture
+	// route, that take part of the capture set away (found at the last
+	// Apply; the client does not remove them).
+	Shadowed []string `json:"shadowed,omitempty"`
 }
 
 // New builds a client for cfg; Run starts it.
@@ -244,7 +248,14 @@ func (c *Client) applyLocked(why string, repair bool) error {
 	}
 	rep, err := c.plat.Apply(c.tun, c.wantLocked())
 	c.stats.Applies++
-	if repair && !rep.Empty() {
+	var shadowed []string // a new slice: Stats hands the old one out
+	for _, p := range rep.Shadowed {
+		shadowed = append(shadowed, p.String())
+	}
+	c.stats.Shadowed = shadowed
+	changed := rep
+	changed.Shadowed = nil // reported, not repaired
+	if repair && !changed.Empty() {
 		c.stats.Repairs++
 		c.stats.LastRepair = time.Now()
 		c.stats.LastReport = fmt.Sprintf("%s: %+v", why, rep)
