@@ -41,6 +41,8 @@ type Tun interface {
 
 // Config is the system state the engine wants for one Tun.
 type Config struct {
+	// MTU of the Tun (0 = keep what OpenTun set).
+	MTU int
 	// Addrs: the Tun's own addresses with their prefix lengths.
 	Addrs []netip.Prefix
 	// Routes: destinations sent into the Tun (the capture set). Order does
@@ -54,7 +56,14 @@ type Config struct {
 	DNSDomains []string
 	// BlockOtherDNS: drop DNS queries (port 53, TCP and UDP) to any
 	// resolver other than DNS, so that no interface's resolver bypasses
-	// ours (Windows sends a query to every interface's resolver).
+	// ours (Windows sends a query to every interface's resolver). Only
+	// meaningful with DNS set and DNSDomains empty; ignored where
+	// Capabilities().BlockOtherDNS is false.
+	BlockOtherDNS bool
+}
+
+// Capabilities says which optional parts of Config a platform supports.
+type Capabilities struct {
 	BlockOtherDNS bool
 }
 
@@ -65,13 +74,16 @@ type Report struct {
 	AddedAddrs, RemovedAddrs   []netip.Prefix
 	DNSChanged                 bool
 	FirewallChanged            bool
+	// InterfaceChanged: the Tun itself had drifted (down, MTU, metric,
+	// interface options) and was restored.
+	InterfaceChanged bool
 }
 
 // Empty reports whether nothing had to be changed.
 func (r Report) Empty() bool {
 	return len(r.AddedRoutes) == 0 && len(r.RemovedRoutes) == 0 &&
 		len(r.AddedAddrs) == 0 && len(r.RemovedAddrs) == 0 &&
-		!r.DNSChanged && !r.FirewallChanged
+		!r.DNSChanged && !r.FirewallChanged && !r.InterfaceChanged
 }
 
 // EventKind is the kind of system change an Event reports.
@@ -107,11 +119,21 @@ type Platform interface {
 	// Apply makes the system match c for t and reports what it changed.
 	// It reads the actual state first and only changes the difference;
 	// calling it again with the same c is cheap and changes nothing when
-	// nothing was disturbed.
+	// nothing was disturbed. It applies as much as it can: every failure
+	// is returned, joined (errors.Join); the Report lists what did change.
+	// A route wanted for t that exists on another interface is an error
+	// for that route, not a takeover.
 	Apply(t Tun, c Config) (Report, error)
 	// Release removes every system change Apply made for t except what
-	// closing t removes by itself (DNS, firewall).
+	// closing t removes by itself (DNS, firewall). Closing t also
+	// releases.
 	Release(t Tun) error
+	// Capabilities reports the optional parts of Config supported here.
+	Capabilities() Capabilities
+	// UplinkDNS reports the resolvers the system used before this client
+	// installed its own (the uplink's own resolvers), as addresses.
+	// Never the client's own DNS addresses.
+	UplinkDNS() ([]netip.Addr, error)
 	// Uplink reports the current physical default interface.
 	Uplink() (Uplink, error)
 	// BypassControl returns a socket Control function that binds a socket
