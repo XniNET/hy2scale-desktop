@@ -74,6 +74,15 @@ type GatewayStatus struct {
 	// Mode: "restricted" or "full" (node access mode the gateway granted).
 	Mode    string `json:"mode,omitempty"`
 	LastErr string `json:"last_error,omitempty"`
+	// Punched: the gateway is reached over a punched path.
+	Punched bool `json:"punched,omitempty"`
+	// While connected: round trip, rates (bytes/s), connections up of
+	// those held (several addresses).
+	LatencyMs int    `json:"latency_ms,omitempty"`
+	TxRate    uint64 `json:"tx_rate,omitempty"`
+	RxRate    uint64 `json:"rx_rate,omitempty"`
+	Conns     int    `json:"conns,omitempty"`
+	ConnsUp   int    `json:"conns_up,omitempty"`
 }
 
 type gatewayState struct {
@@ -230,8 +239,24 @@ func sameGateway(a, b Gateway) bool {
 		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA && samePunch(a.Punch, b.Punch)
 }
 
+// Retry cuts a disconnected gateway's retry wait short.
+func (e *Engine) Retry(name string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	gs := e.gateways[name]
+	if gs == nil {
+		return false
+	}
+	select {
+	case gs.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
 // Gateways reports every configured gateway.
 func (e *Engine) Gateways() []GatewayStatus {
+	rates := e.node.PeerRates()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var out []GatewayStatus
@@ -253,6 +278,13 @@ func (e *Engine) Gateways() []GatewayStatus {
 				st.Mode = "restricted"
 			default:
 				st.Mode = "full"
+			}
+			if st.Connected {
+				st.LatencyMs = e.node.GetLatency(peer)
+				if r, ok := rates[peer]; ok {
+					st.TxRate, st.RxRate = r.TxRate, r.RxRate
+				}
+				st.Conns, st.ConnsUp = e.node.PeerConns(peer)
 			}
 		}
 		if g.Disabled {

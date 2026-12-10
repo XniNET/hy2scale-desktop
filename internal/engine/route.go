@@ -156,3 +156,26 @@ func (e *Engine) DialEcho(ctx context.Context, src, dst netip.Addr) (net.Conn, p
 func echoTarget(dst netip.Addr) string {
 	return proto.WithEcho(net.JoinHostPort(dst.String(), strconv.Itoa(0)), true)
 }
+
+// Explain decides a hypothetical flow without dialling: to host (a name,
+// resolved by the engine's resolver when a condition needs the address)
+// or to ip, on port. network: tcp, udp or icmp.
+func (e *Engine) Explain(ctx context.Context, network, host string, ip netip.Addr, port uint16) policy.Decision {
+	c := e.conn(Flow{Network: network, Dst: netip.AddrPortFrom(ip, port)})
+	if host != "" {
+		c.DstHost = host
+		c.Resolve = func(ctx context.Context, h string) (netip.Addr, error) {
+			ips, err := e.res.lookup(ctx, h)
+			if err != nil {
+				return netip.Addr{}, err
+			}
+			for _, ip := range ips {
+				if a, ok := netip.AddrFromSlice(ip); ok {
+					return a.Unmap(), nil
+				}
+			}
+			return netip.Addr{}, errors.New(h + ": no address")
+		}
+	}
+	return e.Decide(ctx, c)
+}

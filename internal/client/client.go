@@ -49,7 +49,9 @@ type Options struct {
 	MaxPrefixes int
 	// Reconcile: the periodic re-apply (0 = 10 s).
 	Reconcile time.Duration
-	Logf      func(format string, args ...any)
+	// Connect: capture traffic as soon as Run starts.
+	Connect bool
+	Logf    func(format string, args ...any)
 }
 
 // Client is one running client.
@@ -72,6 +74,36 @@ type Client struct {
 	stats Stats
 
 	uplinkDNS atomic.Pointer[[]string]
+	flows     *flows
+
+	// connMu serialises Connect and Disconnect; sess is the capture
+	// session (nil = off).
+	connMu sync.Mutex
+	runCtx context.Context // set by Run
+	sess   *session
+	state  atomic.Pointer[State]
+}
+
+// session is one period of capture: the TUN, its stack and the reconcile
+// loop.
+type session struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// Capture states.
+const (
+	StateOff        = "off"
+	StateConnecting = "connecting"
+	StateOn         = "on"
+	StateError      = "error" // the last connect failed or the session died
+)
+
+// State is whether the client captures traffic.
+type State struct {
+	State string    `json:"state"`
+	Since time.Time `json:"since"`
+	Error string    `json:"error,omitempty"`
 }
 
 // Stats counts what the client did to keep the system state.
@@ -105,7 +137,8 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 	// would also bind net.DefaultResolver, whose servers are the client's
 	// own DNS inside the TUN once it is installed.
 	sockmark.SetControl(sockmark.ControlFunc(opts.Platform.BypassControl()))
-	c := &Client{opts: opts, plat: opts.Platform, hosts: newHostRoutes()}
+	c := &Client{opts: opts, plat: opts.Platform, hosts: newHostRoutes(), flows: newFlows()}
+	c.setState(StateOff, nil)
 	empty := []string{}
 	c.uplinkDNS.Store(&empty)
 	eng, err := engine.New(cfg, engine.Options{
@@ -243,9 +276,66 @@ func (c *Client) onAnswer(name string, addrs []netip.Addr, ttl time.Duration) er
 	return nil
 }
 
-// Run checks the prerequisites, opens the TUN, applies the system state
-// and serves until ctx ends; then it removes what it installed.
+func (c *Client) setState(st string, err error) {
+	s := &State{State: st, Since: time.Now()}
+	if err != nil {
+		s.Error = err.Error()
+	}
+	c.state.Store(s)
+}
+
+// State reports whether the client captures traffic.
+func (c *Client) State() State { return *c.state.Load() }
+
+// Run runs the engine (gateways, node tree) until ctx ends; capture is
+// switched with Connect and Disconnect (Options.Connect: at once). On
+// return everything the client installed is removed.
 func (c *Client) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c.connMu.Lock()
+	c.runCtx = ctx
+	c.connMu.Unlock()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); c.eng.Run(ctx) }()
+	if c.opts.Connect {
+		if err := c.Connect(); err != nil {
+			c.logf("connect: %v", err)
+		}
+	}
+	<-ctx.Done()
+	c.Disconnect()
+	wg.Wait()
+	return nil
+}
+
+// ErrNoRun: Connect before Run, or after it ended.
+var ErrNoRun = errors.New("client: not running")
+
+// Connect starts capturing: it checks the prerequisites, opens the TUN and
+// applies the system state. It returns once traffic is captured, or with
+// the reason it is not (the state is then StateError).
+func (c *Client) Connect() error {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	if c.sess != nil {
+		return nil
+	}
+	if c.runCtx == nil || c.runCtx.Err() != nil {
+		return ErrNoRun
+	}
+	c.setState(StateConnecting, nil)
+	err := c.connectLocked()
+	if err != nil {
+		c.setState(StateError, err)
+		return err
+	}
+	c.setState(StateOn, nil)
+	return nil
+}
+
+func (c *Client) connectLocked() error {
 	// Without a usable upstream the client's DNS could only fail: refuse
 	// before touching the system.
 	if c.eng.Config().DNSUpstreams == "" {
@@ -279,26 +369,102 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 	c.plat.FlushDNSCache()
 
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var wg sync.WaitGroup
-	wg.Add(3)
-	go func() { defer wg.Done(); c.eng.Run(ctx) }()
-	go func() { defer wg.Done(); c.reconcile(ctx) }()
-	errc := make(chan error, 1)
-	go func() { defer wg.Done(); errc <- ns.Run(ctx) }()
-	select {
-	case <-ctx.Done():
-		err = nil
-	case err = <-errc:
+	ctx, cancel := context.WithCancel(c.runCtx)
+	sess := &session{cancel: cancel, done: make(chan struct{})}
+	c.sess = sess
+	go func() {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); c.reconcile(ctx) }()
+		errc := make(chan error, 1)
+		go func() { defer wg.Done(); errc <- ns.Run(ctx) }()
+		var err error
+		select {
+		case <-ctx.Done():
+		case err = <-errc:
+		}
+		cancel()
+		// Release and close under the lock: a late Apply then finds no
+		// TUN. Closing the TUN unblocks the stack's reader.
+		c.stop()
+		ns.Close()
+		wg.Wait()
+		c.flows.CloseAll()
+		// done first: Disconnect waits for it holding connMu
+		close(sess.done)
+		if err != nil {
+			c.logf("capture ended: %v", err)
+			c.connMu.Lock()
+			if c.sess == sess {
+				c.sess = nil
+				c.setState(StateError, err)
+			}
+			c.connMu.Unlock()
+		}
+	}()
+	return nil
+}
+
+// Disconnect stops capturing and removes what Connect installed.
+func (c *Client) Disconnect() {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	sess := c.sess
+	if sess == nil {
+		if c.State().State != StateOff {
+			c.setState(StateOff, nil)
+		}
+		return
 	}
-	cancel()
-	// Release and close under the lock: a late Apply then finds no TUN.
-	// Closing the TUN unblocks the stack's reader.
-	c.stop()
-	ns.Close()
-	wg.Wait()
-	return err
+	c.sess = nil
+	sess.cancel()
+	<-sess.done
+	c.setState(StateOff, nil)
+}
+
+// Flows lists the live flows and the recently ended ones.
+func (c *Client) Flows() (live, recent []FlowInfo) { return c.flows.Live(), c.flows.Recent() }
+
+// CloseFlow ends a live flow (0: every live flow); it reports how many
+// were closed.
+func (c *Client) CloseFlow(id uint64) int {
+	if id == 0 {
+		return c.flows.CloseAll()
+	}
+	if c.flows.Close(id) {
+		return 1
+	}
+	return 0
+}
+
+// Traffic reports the traffic totals.
+func (c *Client) Traffic() Traffic { return c.flows.traffic() }
+
+// TunName is the capture interface's system name ("" while off).
+func (c *Client) TunName() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tun == nil {
+		return ""
+	}
+	return c.tun.Name()
+}
+
+// Platform exposes the platform (status views).
+func (c *Client) Platform() platform.Platform { return c.plat }
+
+// UplinkDNS reports the resolvers the client forwards to when the
+// configuration names none (learned at connect).
+func (c *Client) UplinkDNS() []string { return *c.uplinkDNS.Load() }
+
+// Analyzer exposes the capture analysis of the policy in effect.
+func (c *Client) Analyzer() *capture.Analyzer { return c.an.Load() }
+
+// HostRoutes lists the host routes installed for DNS answers.
+func (c *Client) HostRoutes() []netip.Prefix {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.hosts.wanted()
 }
 
 // stop releases the system state and forgets the TUN. Safe to call after

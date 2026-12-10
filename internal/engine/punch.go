@@ -106,6 +106,8 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		return addr, fmt.Errorf("punch login: %w", err)
 	}
 	defer result.Release()
+	e.setStatus(gs, func(s *GatewayStatus) { s.Punched = true })
+	defer e.setStatus(gs, func(s *GatewayStatus) { s.Punched = false })
 	_, err = e.attachGateway(ctx, gs, client, addr)
 	return addr, err
 }

@@ -137,3 +137,18 @@ func (n *Names) Expire() {
 func (e *Engine) DialDNS(ctx context.Context, network string) (net.Conn, error) {
 	return e.res.dial(ctx, network, "")
 }
+
+// LookupHost resolves host with the engine's resolver (over the uplink).
+func (e *Engine) LookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
+	ips, err := e.res.lookup(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]netip.Addr, 0, len(ips))
+	for _, ip := range ips {
+		if a, ok := netip.AddrFromSlice(ip); ok {
+			out = append(out, a.Unmap())
+		}
+	}
+	return out, nil
+}

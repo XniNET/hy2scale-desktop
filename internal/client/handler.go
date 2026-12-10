@@ -31,8 +31,12 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		h.c().dns.ServeTCP(ctx, conn)
 		return
 	}
-	up, peeked, _, err := h.c().eng.DialTCP(ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	t := h.c().flows
+	host := h.c().eng.Names().Lookup(dst.Addr())
+	up, peeked, d, err := h.c().eng.DialTCP(ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	fi := describe("tcp", src, dst, host, d)
 	if err != nil {
+		t.ended(fi, err)
 		if deny, reject := engine.IsDeny(err); deny && !reject {
 			blackhole(conn)
 			return
@@ -40,14 +44,19 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		conn.Reset() // a reject, or the destination is unreachable
 		return
 	}
+	f := t.add(fi, func() { conn.Close(); up.Close() })
 	if len(peeked) > 0 {
-		if _, err := up.Write(peeked); err != nil {
+		n, err := up.Write(peeked)
+		t.count(f, true, n)
+		if err != nil {
 			up.Close()
 			conn.Reset()
+			t.done(f, err)
 			return
 		}
 	}
-	relayTCP(conn, up)
+	relayTCP(conn, up, t, f)
+	t.done(f, nil)
 }
 
 // blackholeFor bounds how long a dropped TCP connection is held.
@@ -77,13 +86,14 @@ const halfCloseGrace = 30 * time.Second
 // stream: hysteria's Close also cancels reading) is left open instead,
 // and in both cases the surviving direction is bounded by
 // halfCloseGrace. A copy error tears both down.
-func relayTCP(a, b net.Conn) {
+// a is the device's side, b the upstream; bytes a→b count as up.
+func relayTCP(a, b net.Conn, t *flows, f *flow) {
 	var wg sync.WaitGroup
 	var once sync.Once
 	abort := func() { once.Do(func() { a.Close(); b.Close() }) }
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
-		if _, err := io.Copy(dst, src); err != nil {
+		if _, err := io.Copy(countWriter{w: dst, t: t, f: f, up: dst == b}, src); err != nil {
 			abort()
 			return
 		}
@@ -121,8 +131,12 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		return
 	}
 	defer conn.Close()
-	up, _, err := h.c().eng.DialUDP(ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	t := h.c().flows
+	host := h.c().eng.Names().Lookup(dst.Addr())
+	up, d, err := h.c().eng.DialUDP(ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	fi := describe("udp", src, dst, host, d)
 	if err != nil {
+		t.ended(fi, err)
 		if deny, reject := engine.IsDeny(err); deny && reject {
 			if ns := h.c().stack(); ns != nil {
 				ns.Unreachable(src, dst, 17)
@@ -131,6 +145,8 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		return // dropped, or unreachable
 	}
 	defer up.Close()
+	f := t.add(fi, func() { conn.Close(); up.Close() })
+	defer t.done(f, nil)
 	var last atomicTime
 	last.touch()
 	done := make(chan struct{}, 2)
@@ -151,6 +167,7 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 				done <- struct{}{}
 				return
 			}
+			t.count(f, dst == up, n)
 		}
 	}
 	go cp(up, conn)
