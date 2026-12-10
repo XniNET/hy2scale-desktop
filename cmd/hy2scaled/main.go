@@ -1,19 +1,19 @@
-// hy2scaled is the client's privileged daemon: it runs the TUN, the
-// network stack and the engine. For now it runs in the foreground with a
-// YAML configuration file; installation as a service (launchd on macOS,
-// a Windows service) and the control channel for the user interface come
-// later.
+// hy2scaled is the client's privileged daemon: it runs the engine, and
+// the TUN and network stack while capture is on. The user interface and
+// h2dctl control it over the control socket (package api). It runs as a
+// launchd daemon (macOS) or a Windows service, or in the foreground:
 //
 //	hy2scaled -config hy2scale.yaml
+//	hy2scaled install [hy2scale.yaml]   (as root / administrator)
+//	hy2scaled uninstall
 package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -21,37 +21,9 @@ import (
 	"time"
 
 	"github.com/xninets/hy2scale-desktop/internal/client"
-	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/daemon"
 	"github.com/xninets/hy2scale-desktop/internal/ipc"
-	"go.yaml.in/yaml/v3"
 )
-
-// File is the configuration file.
-type File struct {
-	engine.Config `yaml:",inline"`
-	Tun           struct {
-		Name string `yaml:"name" json:"name"`
-		MTU  int    `yaml:"mtu" json:"mtu"`
-	} `yaml:"tun" json:"tun"`
-}
-
-func load(path string) (*File, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var f File
-	if err := yaml.Unmarshal(b, &f); err != nil {
-		return nil, err
-	}
-	if f.Instance == "" {
-		var id [8]byte
-		rand.Read(id[:])
-		f.Instance = hex.EncodeToString(id[:])
-		log.Printf("config has no instance: using %s for this run (set it to keep it stable)", f.Instance)
-	}
-	return &f, nil
-}
 
 func main() {
 	if len(os.Args) > 1 {
@@ -85,15 +57,22 @@ func main() {
 	log.Printf("hy2scaled: stopped")
 }
 
-// run is the daemon; its deferred cleanups run before main exits.
-func run() error {
+// run is the daemon in the foreground.
+func run() error { return runContext(context.Background(), nil) }
+
+// runContext is the daemon until ctx ends (the Windows service's stop) or
+// a signal; ready (optional) is called once it serves. Its deferred
+// cleanups run before it returns.
+func runContext(parent context.Context, ready func()) error {
 	cfgPath := flag.String("config", "hy2scale.yaml", "configuration file")
-	every := flag.Duration("status", 30*time.Second, "status log interval (0 = never)")
+	every := flag.Duration("status", 30*time.Second, "status file interval")
 	statusFile := flag.String("status-file", "", "write the status as JSON to this file at each interval")
 	sock := flag.String("socket", ipc.DefaultPath(), "control socket (empty: none)")
 	flag.Parse()
 
-	f, err := load(*cfgPath)
+	logs := daemon.NewLogBuf()
+	log.SetOutput(io.MultiWriter(os.Stderr, logs))
+	f, err := daemon.Load(*cfgPath)
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
@@ -101,13 +80,18 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("platform: %w", err)
 	}
-	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU})
+	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, Connect: f.Connect})
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if *every > 0 {
+	k := daemon.New(c, *cfgPath, f, logs)
+	go k.Sample(ctx)
+	if *every > 0 || *statusFile != "" {
+		if *every <= 0 {
+			*every = 30 * time.Second
+		}
 		go func() {
 			t := time.NewTicker(*every)
 			defer t.Stop()
@@ -116,10 +100,8 @@ func run() error {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					st := status(c)
-					b, _ := json.Marshal(st)
-					log.Printf("status %s", b)
 					if *statusFile != "" {
+						b, _ := json.Marshal(k.Status())
 						os.WriteFile(*statusFile, b, 0o644)
 					}
 				}
@@ -127,33 +109,16 @@ func run() error {
 		}()
 	}
 	if *sock != "" {
-		srv := &ipc.Server{Path: *sock, Backend: &control{c: c, path: *cfgPath, file: f}, Logf: log.Printf}
+		srv := &ipc.Server{Path: *sock, Handler: k.Handler(), Logf: log.Printf}
 		if err := srv.Listen(); err != nil {
 			return fmt.Errorf("control socket: %w", err)
 		}
 		go srv.Serve()
 		defer srv.Close()
 	}
-	log.Printf("hy2scaled: %d gateway(s), %d capture prefix(es)", len(f.Gateways), len(c.Capture().Prefixes))
+	if ready != nil {
+		ready()
+	}
+	log.Printf("hy2scaled %s: %d gateway(s), %d capture prefix(es), capture on: %v", daemon.Version, len(f.Gateways), len(c.Capture().Prefixes), f.Connect)
 	return c.Run(ctx)
-}
-
-// Status is what the daemon reports.
-type Status struct {
-	Gateways []engine.GatewayStatus `json:"gateways"`
-	Capture  struct {
-		Prefixes int  `json:"prefixes"`
-		Full4    bool `json:"full4,omitempty"`
-		Full6    bool `json:"full6,omitempty"`
-	} `json:"capture"`
-	Reconcile client.Stats `json:"reconcile"`
-}
-
-func status(c *client.Client) Status {
-	var s Status
-	s.Gateways = c.Engine().Gateways()
-	set := c.Capture()
-	s.Capture.Prefixes, s.Capture.Full4, s.Capture.Full6 = len(set.Prefixes), set.Full4, set.Full6
-	s.Reconcile = c.Stats()
-	return s
 }

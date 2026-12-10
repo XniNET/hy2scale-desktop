@@ -2,15 +2,13 @@
 // unix socket (macOS, and Windows 10 1803 or later), for the user
 // interface and the command-line tool. Who may connect is decided by the
 // socket's permissions and, where the system reports it, the peer's
-// credentials (Authorize).
-//
-//	GET /v1/status   gateways, capture set, reconcile counters
-//	GET /v1/tree     the node tree as the client sees it
-//	GET /v1/config   the configuration in effect
-//	PUT /v1/config   apply a new configuration (hot reload)
+// credentials (Authorize). The routes are the daemon's (package api);
+// this package carries them.
 package ipc
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,19 +21,10 @@ import (
 	"time"
 )
 
-// Backend is what the daemon exposes.
-type Backend interface {
-	Status() any
-	Tree() any
-	Config() any
-	// Reload validates and applies a configuration given as JSON.
-	Reload(body []byte) error
-}
-
-// Server serves the control API on a unix socket.
+// Server serves a handler on a unix socket.
 type Server struct {
 	Path    string
-	Backend Backend
+	Handler http.Handler
 	Logf    func(format string, args ...any)
 
 	srv *http.Server
@@ -73,23 +62,7 @@ func (s *Server) logf(format string, args ...any) {
 
 // Serve answers requests until Close.
 func (s *Server) Serve() error {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Backend.Status()) })
-	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Backend.Tree()) })
-	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Backend.Config()) })
-	mux.HandleFunc("PUT /v1/config", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := s.Backend.Reload(body); err != nil {
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	s.srv = &http.Server{Handler: s.Handler, ReadHeaderTimeout: 10 * time.Second}
 	err := s.srv.Serve(s.ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -107,13 +80,6 @@ func (s *Server) Close() error {
 	}
 	os.Remove(s.Path)
 	return err
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	enc.Encode(v)
 }
 
 // authListener drops connections whose peer Authorize refuses.
@@ -138,44 +104,131 @@ func (l *authListener) Accept() (net.Conn, error) {
 }
 
 // Client talks to a daemon's socket.
-type Client struct{ HTTP *http.Client }
+type Client struct {
+	HTTP *http.Client
+	// stream: the same transport without a timeout, for event streams.
+	stream *http.Client
+}
 
 // NewClient returns a client for the socket at path.
 func NewClient(path string) *Client {
-	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", path)
 		},
-	}}}
+	}
+	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second, Transport: tr}, stream: &http.Client{Transport: tr}}
 }
 
-// Get fetches path (e.g. "/v1/status") into v.
-func (c *Client) Get(path string, v any) error {
-	resp, err := c.HTTP.Get("http://hy2scaled" + path)
+// Error is a refusal from the daemon: the HTTP status and its message.
+type Error struct {
+	Status  int
+	Message string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("%d %s: %s", e.Status, http.StatusText(e.Status), e.Message) }
+
+// Do sends a request; in (when not nil) is sent as JSON, a JSON answer
+// is decoded into out (when not nil). A status of 400 or above is an
+// *Error carrying the daemon's message.
+func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://hy2scaled"+path, body)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("%s: %s", resp.Status, b)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
-}
-
-// PutConfig sends a configuration (JSON) for hot reload.
-func (c *Client) PutConfig(body []byte) error {
-	req, _ := http.NewRequest(http.MethodPut, "http://hy2scaled/v1/config", bytesReader(body))
-	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("%s: %s", resp.Status, b)
+	if resp.StatusCode >= 400 {
+		return readError(resp)
 	}
-	return nil
+	if out == nil {
+		io.Copy(io.Discard, resp.Body)
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// Raw sends a request with a raw body and returns the raw answer (the
+// user interface's bridge passes JSON through unchanged).
+func (c *Client) Raw(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://hy2scaled"+path, rd)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, readError(resp)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+}
+
+func readError(resp *http.Response) error {
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	var e struct {
+		Error string `json:"error"`
+	}
+	msg := string(bytes.TrimSpace(b))
+	if json.Unmarshal(b, &e) == nil && e.Error != "" {
+		msg = e.Error
+	}
+	return &Error{Status: resp.StatusCode, Message: msg}
+}
+
+// Get fetches path (e.g. "/v1/status") into v.
+func (c *Client) Get(path string, v any) error {
+	return c.Do(context.Background(), http.MethodGet, path, nil, v)
+}
+
+// Events reads an event stream (newline-delimited JSON) until ctx ends
+// or the daemon closes it, calling fn with each line.
+func (c *Client) Events(ctx context.Context, path string, fn func(line []byte)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://hy2scaled"+path, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.stream.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return readError(resp)
+	}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		if len(sc.Bytes()) > 0 {
+			fn(sc.Bytes())
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	return io.EOF
 }

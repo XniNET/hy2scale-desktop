@@ -1,0 +1,530 @@
+// Package daemon is hy2scaled's control: the configuration file, the
+// log buffer and the control API's handlers (package api has the shapes).
+package daemon
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/netip"
+	"os"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/FrankoonG/hy2scale/core/policy"
+	"github.com/xninets/hy2scale-desktop/internal/api"
+	"github.com/xninets/hy2scale-desktop/internal/client"
+	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"go.yaml.in/yaml/v3"
+)
+
+// Version of this client; set at build time
+// (-ldflags -X github.com/xninets/hy2scale-desktop/internal/daemon.Version=).
+var Version = "0.1.0-dev"
+
+// File is the configuration file.
+type File struct {
+	engine.Config `yaml:",inline"`
+	Tun           struct {
+		Name string `yaml:"name" json:"name"`
+		MTU  int    `yaml:"mtu" json:"mtu"`
+	} `yaml:"tun" json:"tun"`
+	// Connect: capture is on; kept so that the daemon starts as it was
+	// left (the switch in the user interface sets it).
+	Connect bool `yaml:"connect" json:"connect"`
+}
+
+// Load reads a configuration file. A missing instance id is generated
+// and written back.
+func Load(path string) (*File, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var f File
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, err
+	}
+	if f.Instance == "" {
+		var id [8]byte
+		rand.Read(id[:])
+		f.Instance = hex.EncodeToString(id[:])
+		k := &Control{path: path, file: &f}
+		if err := k.saveLocked(); err != nil {
+			return nil, fmt.Errorf("save the new instance id: %w", err)
+		}
+	}
+	return &f, nil
+}
+
+// Control is the daemon's backend for the control channel.
+type Control struct {
+	c       *client.Client
+	path    string // configuration file, rewritten after a change
+	logs    *LogBuf
+	started time.Time
+
+	mu   sync.Mutex // the file
+	file *File
+
+	tmu     sync.Mutex
+	now     api.TrafficNow
+	history []api.TrafficSample // oldest first, at most historyMax
+}
+
+const historyMax = 300
+
+// New returns the control of client c, whose configuration f was read
+// from path; logs receives the daemon's log (NewLogBuf).
+func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
+	return &Control{c: c, path: path, file: f, logs: logs, started: time.Now()}
+}
+
+// Sample computes the traffic rates once a second until ctx ends.
+func (k *Control) Sample(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	prev := k.c.Traffic()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			cur := k.c.Traffic()
+			s := api.TrafficSample{T: now.Unix(),
+				ExitUp: cur.ExitUp - prev.ExitUp, ExitDown: cur.ExitDown - prev.ExitDown,
+				DirectUp: cur.DirectUp - prev.DirectUp, DirectDown: cur.DirectDown - prev.DirectDown}
+			prev = cur
+			k.tmu.Lock()
+			k.now = api.TrafficNow{Traffic: cur,
+				UpRate: s.ExitUp + s.DirectUp, DownRate: s.ExitDown + s.DirectDown,
+				ExitUpRate: s.ExitUp, ExitDownRate: s.ExitDown}
+			if len(k.history) >= historyMax {
+				k.history = append(k.history[:0], k.history[len(k.history)-historyMax+1:]...)
+			}
+			k.history = append(k.history, s)
+			k.tmu.Unlock()
+		}
+	}
+}
+
+// Status is the daemon's state.
+func (k *Control) Status() api.Status {
+	s := api.Status{Version: Version, CoreVersion: engine.CoreVersion, Started: k.started,
+		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
+	s.Name = k.c.Engine().Config().Name
+	set := k.c.Capture()
+	s.Capture = api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6,
+		Prefixes: len(set.Prefixes), HostRoutes: len(k.c.HostRoutes())}
+	if set.Full4 || set.Full6 {
+		s.Capture.Mode = api.ModeFull
+	}
+	for _, c := range set.Causes {
+		if c.Full {
+			s.Capture.FullBy = append(s.Capture.FullBy, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
+		}
+	}
+	k.tmu.Lock()
+	s.Traffic = k.now
+	k.tmu.Unlock()
+	s.Traffic.Traffic = k.c.Traffic()
+	return s
+}
+
+// tree lists, for every path whose children the client knows, those
+// children (only nested-enabled paths have any, by hy2scale's rules).
+func (k *Control) tree() api.Tree {
+	out := api.Tree{}
+	var walk func(path string, depth int)
+	walk = func(path string, depth int) {
+		if depth > 8 {
+			return
+		}
+		kids := k.c.Engine().Tree().Cached(path)
+		if len(kids) == 0 {
+			return
+		}
+		out[path] = kids
+		for _, p := range kids {
+			walk(path+"/"+p.Name, depth+1)
+		}
+	}
+	for _, g := range k.c.Engine().Gateways() {
+		if !g.Connected {
+			continue
+		}
+		name := g.Name
+		if g.Actual != "" {
+			name = g.Actual
+		}
+		walk(name, 1)
+	}
+	return out
+}
+
+func (k *Control) system() api.System {
+	host, _ := os.Hostname()
+	s := api.System{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: Version, CoreVersion: engine.CoreVersion,
+		Hostname: host, Instance: k.c.Engine().Config().Instance, Tun: k.c.TunName(), ConfigPath: k.path,
+		BlockOtherDNS: k.c.Platform().Capabilities().BlockOtherDNS}
+	if u, err := k.c.Platform().Uplink(); err == nil {
+		s.Uplink, s.UplinkV4, s.UplinkV6 = u.Name, u.V4, u.V6
+	}
+	s.UplinkDNS = k.c.UplinkDNS()
+	if len(s.UplinkDNS) == 0 {
+		if ups, err := k.c.Platform().UplinkDNS(); err == nil {
+			for _, a := range ups {
+				s.UplinkDNS = append(s.UplinkDNS, a.String())
+			}
+		}
+	}
+	return s
+}
+
+func revision(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:6])
+}
+
+func (k *Control) configDoc() (api.ConfigDoc, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	b, err := json.Marshal(k.file)
+	if err != nil {
+		return api.ConfigDoc{}, err
+	}
+	return api.ConfigDoc{Revision: revision(b), Path: k.path, Config: b}, nil
+}
+
+// errStale: the configuration changed since the revision the caller had.
+var errStale = errors.New("the configuration changed meanwhile")
+
+// putConfig applies a configuration given as JSON (the File shape) and,
+// when it took effect, writes it to the configuration file.
+func (k *Control) putConfig(p api.ConfigPut) error {
+	var f File
+	dec := json.NewDecoder(bytes.NewReader(p.Config))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if p.Revision != "" {
+		cur, _ := json.Marshal(k.file)
+		if revision(cur) != p.Revision {
+			return errStale
+		}
+	}
+	if f.Instance == "" {
+		f.Instance = k.file.Instance
+	}
+	f.Connect = k.file.Connect // the switch sets it, not the editor
+	if f.Tun != k.file.Tun {
+		log.Printf("[config] TUN settings take effect at the next connect")
+	}
+	if err := k.c.Reload(&f.Config); err != nil {
+		return err
+	}
+	k.file = &f
+	return k.saveLocked()
+}
+
+func (k *Control) saveLocked() error {
+	b, err := yaml.Marshal(k.file)
+	if err != nil {
+		return err
+	}
+	tmp := k.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, k.path)
+}
+
+// setConnect remembers the switch, so that the daemon starts the same way.
+func (k *Control) setConnect(on bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.file.Connect == on {
+		return
+	}
+	k.file.Connect = on
+	if err := k.saveLocked(); err != nil {
+		log.Printf("[config] save: %v", err)
+	}
+}
+
+func (k *Control) capture() api.Capture {
+	set := k.c.Capture()
+	out := api.Capture{CaptureSummary: k.Status().Capture, List: []string{}, HostList: []string{}, Causes: []api.Cause{}}
+	for i, p := range set.Prefixes {
+		if i == 4096 {
+			out.Truncated = true
+			break
+		}
+		out.List = append(out.List, p.String())
+	}
+	for _, p := range k.c.HostRoutes() {
+		out.HostList = append(out.HostList, p.String())
+	}
+	for _, c := range set.Causes {
+		out.Causes = append(out.Causes, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: c.Full})
+	}
+	for _, a := range []netip.Addr{client.DNSAddr4, client.DNSAddr6} {
+		out.Always = append(out.Always, netip.PrefixFrom(a, a.BitLen()).String())
+		out.DNSServers = append(out.DNSServers, a.String())
+	}
+	return out
+}
+
+func (k *Control) explain(ctx context.Context, x api.Explain) api.Decision {
+	if x.Net == "" {
+		x.Net = "tcp"
+	}
+	host := strings.TrimSuffix(strings.TrimSpace(x.Host), ".")
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	eng := k.c.Engine()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var d policy.Decision
+	var out api.Decision
+	if err == nil {
+		ip = ip.Unmap()
+		d = eng.Explain(ctx, x.Net, "", ip, x.Port)
+		out.Captured = k.c.Capture().Contains(ip)
+	} else {
+		d = eng.Explain(ctx, x.Net, host, netip.Addr{}, x.Port)
+		addrs, lerr := eng.LookupHost(ctx, host)
+		if lerr != nil {
+			out.Error = lerr.Error()
+		}
+		out.Captured = k.c.Analyzer().Domain(host, addrs)
+		for _, a := range addrs {
+			if k.c.Capture().Contains(a) {
+				out.Captured = true
+			}
+		}
+	}
+	out.Action, out.Reason, out.Fields = client.ActionDefault, d.Reason, d.Fields
+	switch d.Terminal.Type {
+	case policy.TermExit:
+		out.Action, out.Paths, out.Mode = client.ActionExit, d.Terminal.Paths, d.Terminal.Mode
+	case policy.TermDeny:
+		out.Action = client.ActionDeny
+		if d.Terminal.Reject {
+			out.Action = client.ActionReject
+		}
+	}
+	if n := len(d.Chain); n > 0 {
+		h := d.Chain[n-1]
+		out.Policy, out.PolicyName, out.Rule, out.RuleName, out.RulePath = h.Policy, h.PolicyName, h.Rule, h.RuleName, h.Path
+	}
+	for _, h := range d.Chain {
+		b, _ := json.Marshal(h)
+		out.Chain = append(out.Chain, b)
+	}
+	return out
+}
+
+// ---- HTTP ----
+
+// Handler serves the control API.
+func (k *Control) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.Status()) })
+	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
+	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
+	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
+		doc, err := k.configDoc()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, doc)
+	})
+	mux.HandleFunc("PUT /v1/config", func(w http.ResponseWriter, r *http.Request) {
+		var p api.ConfigPut
+		if !readJSON(w, r, &p) {
+			return
+		}
+		if err := k.putConfig(p); err != nil {
+			code := http.StatusUnprocessableEntity
+			if errors.Is(err, errStale) {
+				code = http.StatusConflict
+			}
+			writeErr(w, code, err)
+			return
+		}
+		doc, _ := k.configDoc()
+		writeJSON(w, doc)
+	})
+	mux.HandleFunc("POST /v1/connect", func(w http.ResponseWriter, r *http.Request) {
+		if err := k.c.Connect(); err == nil {
+			k.setConnect(true)
+		}
+		writeJSON(w, k.c.State())
+	})
+	mux.HandleFunc("POST /v1/disconnect", func(w http.ResponseWriter, r *http.Request) {
+		k.c.Disconnect()
+		k.setConnect(false)
+		writeJSON(w, k.c.State())
+	})
+	mux.HandleFunc("GET /v1/flows", func(w http.ResponseWriter, r *http.Request) {
+		live, recent := k.c.Flows()
+		writeJSON(w, api.Flows{Live: nonNil(live), Recent: nonNil(recent)})
+	})
+	mux.HandleFunc("DELETE /v1/flows", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, api.Closed{Closed: k.c.CloseFlow(0)})
+	})
+	mux.HandleFunc("DELETE /v1/flows/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+		if err != nil || id == 0 {
+			writeErr(w, http.StatusBadRequest, errors.New("bad flow id"))
+			return
+		}
+		writeJSON(w, api.Closed{Closed: k.c.CloseFlow(id)})
+	})
+	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) {
+		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		writeJSON(w, k.logs.After(after))
+	})
+	mux.HandleFunc("GET /v1/traffic", func(w http.ResponseWriter, r *http.Request) {
+		k.tmu.Lock()
+		h := slices.Clone(k.history)
+		k.tmu.Unlock()
+		writeJSON(w, nonNil(h))
+	})
+	mux.HandleFunc("GET /v1/capture", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.capture()) })
+	mux.HandleFunc("POST /v1/explain", func(w http.ResponseWriter, r *http.Request) {
+		var x api.Explain
+		if !readJSON(w, r, &x) {
+			return
+		}
+		if strings.TrimSpace(x.Host) == "" {
+			writeErr(w, http.StatusBadRequest, errors.New("no host"))
+			return
+		}
+		writeJSON(w, k.explain(r.Context(), x))
+	})
+	mux.HandleFunc("POST /v1/gateways/{name}/retry", func(w http.ResponseWriter, r *http.Request) {
+		if !k.c.Engine().Retry(r.PathValue("name")) {
+			writeErr(w, http.StatusNotFound, errors.New("no such gateway, or it is disabled"))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /v1/dns/flush", func(w http.ResponseWriter, r *http.Request) {
+		if err := k.c.Platform().FlushDNSCache(); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /v1/events", k.events)
+	return mux
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// events streams newline-delimited JSON: the status every second, new log
+// lines as they come, the tree when it changes (checked every 3 s) and,
+// with ?flows=1, the flows every second.
+func (k *Control) events(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, errors.New("no streaming"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	enc := json.NewEncoder(w)
+	send := func(typ string, data any) bool {
+		if err := enc.Encode(api.Event{Type: typ, Data: data}); err != nil {
+			return false
+		}
+		fl.Flush()
+		return true
+	}
+	logs, cancel := k.logs.Subscribe()
+	defer cancel()
+	withFlows := r.URL.Query().Get("flows") == "1"
+	var lastTree []byte
+	sendTree := func() bool {
+		b, _ := json.Marshal(k.tree())
+		if bytes.Equal(b, lastTree) {
+			return true
+		}
+		lastTree = b
+		return send("tree", json.RawMessage(b))
+	}
+	if !send("status", k.Status()) || !sendTree() {
+		return
+	}
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for n := 1; ; {
+		select {
+		case <-r.Context().Done():
+			return
+		case e := <-logs:
+			if !send("log", e) {
+				return
+			}
+		case <-tick.C:
+			n++
+			if !send("status", k.Status()) {
+				return
+			}
+			if n%3 == 0 && !sendTree() {
+				return
+			}
+			if withFlows {
+				live, recent := k.c.Flows()
+				if !send("flows", api.Flows{Live: nonNil(live), Recent: nonNil(recent)}) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	b, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
