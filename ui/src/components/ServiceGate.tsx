@@ -46,7 +46,10 @@ export default function ServiceGate() {
         {err && state === 'notRunning' && <div className="svc-err">{err}</div>}
         <div className="svc-actions">
           {state === 'denied' && <Button variant="primary" icon={<IconShield size={14} />} loading={busy} onClick={() => act('allow-account')}>{t('service.allow')}</Button>}
-          {state === 'notRunning' && <Button variant="primary" icon={<IconRotateCw size={14} />} loading={busy} onClick={() => act('restart-service')}>{t('service.start')}</Button>}
+          {state === 'notRunning' && <>
+            <Button variant="primary" icon={<IconRotateCw size={14} />} loading={busy} onClick={() => act('start-service')}>{t('service.start')}</Button>
+            <Button disabled={busy} onClick={() => act('update-service')} data-testid="service-repair">{t('service.repair')}</Button>
+          </>}
           {state === 'notInstalled' && <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>}
         </div>
       </div>

@@ -31,6 +31,9 @@ export default function ServiceTab() {
   const restart = async () => {
     if (await confirm({ title: t('settings.restart'), message: t('settings.restartConfirm') })) act('restart-service', 'settings.restarted');
   };
+  const repair = async () => {
+    if (await confirm({ title: t('service.repair'), message: t('settings.repairConfirm') })) act('update-service', 'service.repaired');
+  };
   const uninstall = async () => {
     if (await confirm({ title: t('settings.uninstall'), message: t('settings.uninstallConfirm'), danger: true })) act('uninstall-service', 'settings.uninstalled');
   };
@@ -51,12 +54,14 @@ export default function ServiceTab() {
         actions={svc?.installed ? (
           <>
             <Button size="sm" icon={<IconRotateCw size={14} />} loading={busy === 'restart-service'} onClick={restart} data-testid="svc-restart">{t('settings.restart')}</Button>
+            <Button size="sm" loading={busy === 'update-service'} onClick={repair} data-testid="svc-repair">{svc.outdated ? t('service.update') : t('service.repair')}</Button>
             <Button size="sm" variant="danger" icon={<IconTrash size={14} />} loading={busy === 'uninstall-service'} onClick={uninstall} data-testid="svc-uninstall">{t('settings.uninstall')}</Button>
           </>
         ) : undefined}>
         <DetailGrid variant="plain" items={[
           [t('settings.svcState'), state ?? dash],
           [t('settings.daemonVersion'), status?.version || sys?.version || dash],
+          [t('settings.appVersion'), info?.version || dash],
           [t('about.core'), status?.core_version || sys?.core_version || dash],
           [t('settings.started'), status?.started ? <span title={fmtClock(status.started, true)}>{fmtSince(status.started)}</span> : dash],
           [t('settings.servicePath'), svc?.path || dash],
@@ -71,7 +76,8 @@ export default function ServiceTab() {
         <DetailGrid variant="plain" items={[
           [t('settings.applies'), rc ? rc.applies : dash],
           [t('settings.repairs'), rc ? rc.repairs : dash],
-          [t('settings.lastRepair'), rc?.last_repair ? fmtClock(rc.last_repair, true) : dash],
+          // a zero time (never repaired) is no time
+          [t('settings.lastRepair'), rc?.last_repair && !rc.last_repair.startsWith('0001-') ? fmtClock(rc.last_repair, true) : dash],
           [t('settings.lastReport'), rc?.last_report || dash],
           [t('settings.lastError'), rc?.last_error ? <span className="sys-err">{rc.last_error}</span> : dash],
         ]} />

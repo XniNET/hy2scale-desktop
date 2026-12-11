@@ -295,7 +295,7 @@ export interface ShellInfo {
   /** the app starts at login */
   autostart: boolean;
   /** the daemon: installed as a service, reachable, or refusing this account */
-  service: { installed: boolean; running: boolean; denied?: boolean; path?: string };
+  service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean };
   /** dev harness: native actions are simulated */
   dev?: boolean;
 }

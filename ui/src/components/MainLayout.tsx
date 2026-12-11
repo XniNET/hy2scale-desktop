@@ -9,6 +9,7 @@ import {
 import { usePageViewStore, isTopoPage } from '@/store/pageView';
 import { useLive } from '@/store/live';
 import BrandLogo from '@/components/BrandLogo';
+import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import ConnectSwitch from '@/components/ConnectSwitch';
 import PrefsMenu from '@/components/PrefsMenu';
 
@@ -98,6 +99,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         </Topbar>
       }
     >
+      <ServiceUpdateBar />
       <div className="page-enter" key={activePage}>
         {children}
       </div>

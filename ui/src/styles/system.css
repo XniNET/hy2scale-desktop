@@ -6,3 +6,7 @@
 .sys-copy{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .sys-copy .mono{font-family:var(--mono);font-size:12px;word-break:break-all}
 .hy-sortable-row .hy-input.mono{font-family:var(--mono)}
+
+/* the running service is not the app's version */
+.svc-update-bar{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:8px 14px;border-radius:8px;background:var(--orange-bg);color:var(--orange);font-size:13px}
+.svc-update-bar span{flex:1}
