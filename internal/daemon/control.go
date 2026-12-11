@@ -26,6 +26,7 @@ import (
 
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/xninets/hy2scale-desktop/internal/api"
+	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
 	"go.yaml.in/yaml/v3"
@@ -130,18 +131,9 @@ func (k *Control) Status() api.Status {
 	s := api.Status{Version: Version, CoreVersion: engine.CoreVersion, Started: k.started,
 		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
 	s.Name = k.c.Engine().Config().Name
-	set := k.c.Capture()
-	s.Capture = api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6,
-		Prefixes: len(set.Prefixes), HostRoutes: len(k.c.HostRoutes())}
+	s.Capture = summarize(k.c.Capture(), k.c.Engine().Config().Policy)
+	s.Capture.HostRoutes = len(k.c.HostRoutes())
 	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
-	if set.Full4 || set.Full6 {
-		s.Capture.Mode = api.ModeFull
-	}
-	for _, c := range set.Causes {
-		if c.Full {
-			s.Capture.FullBy = append(s.Capture.FullBy, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
-		}
-	}
 	k.tmu.Lock()
 	s.Traffic = k.now
 	k.tmu.Unlock()
@@ -317,6 +309,106 @@ func (k *Control) setConnect(on bool) (client.State, error) {
 	return state, nil
 }
 
+// summarize: a capture set's mode, size and the rules that make it full.
+// The analysis marks a rule full when the flow reached it without any
+// look at the destination; when an earlier rule did look, a full set may
+// have no such rule, and the rules that decide without the destination
+// themselves (by their own condition, p) are named instead.
+func summarize(set *capture.Set, p *policy.Config) api.CaptureSummary {
+	s := api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6, Prefixes: len(set.Prefixes)}
+	if !set.Full4 && !set.Full6 {
+		return s
+	}
+	s.Mode = api.ModeFull
+	add := func(c capture.Cause) {
+		s.FullBy = append(s.FullBy, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
+	}
+	for _, c := range set.Causes {
+		if c.Full {
+			add(c)
+		}
+	}
+	if len(s.FullBy) == 0 {
+		for _, c := range set.Causes {
+			if r := findRule(p, c.Policy, c.Rule); r != nil && !readsDst(r.When, 0) {
+				add(c)
+			}
+		}
+	}
+	return s
+}
+
+// findRule: rule id of policy set id, at any depth of its flows.
+func findRule(p *policy.Config, set, id string) *policy.Rule {
+	if p == nil || id == "" {
+		return nil
+	}
+	var in func(rules []policy.Rule) *policy.Rule
+	in = func(rules []policy.Rule) *policy.Rule {
+		for i := range rules {
+			if rules[i].ID == id {
+				return &rules[i]
+			}
+			if r := in(rules[i].Then.Rules); r != nil {
+				return r
+			}
+		}
+		return nil
+	}
+	for i := range p.Policies {
+		if p.Policies[i].ID == set {
+			return in(p.Policies[i].Rules)
+		}
+	}
+	return nil
+}
+
+// readsDst: the condition looks at the destination address or name (a
+// condition set reference counts as looking: its content is not followed).
+func readsDst(c *policy.Condition, depth int) bool {
+	if c == nil {
+		return false
+	}
+	if depth > 32 {
+		return true
+	}
+	switch c.Type {
+	case policy.CondMatch:
+		switch c.Field {
+		case policy.FieldDstIP, policy.FieldDstDomain, policy.FieldDstGeo, policy.FieldDstASN:
+			return true
+		}
+		return false
+	case policy.CondRef:
+		return true
+	}
+	if readsDst(c.Item, depth+1) {
+		return true
+	}
+	for i := range c.Items {
+		if readsDst(&c.Items[i], depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// previewCapture: what a configuration (the File shape, as PUT takes it)
+// would capture, without applying it.
+func (k *Control) previewCapture(p api.ConfigPut) (api.CaptureSummary, error) {
+	var f File
+	dec := json.NewDecoder(bytes.NewReader(p.Config))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return api.CaptureSummary{}, fmt.Errorf("config: %w", err)
+	}
+	set, err := k.c.PreviewCapture(&f.Config)
+	if err != nil {
+		return api.CaptureSummary{}, err
+	}
+	return summarize(set, f.Config.Policy), nil
+}
+
 func (k *Control) capture() api.Capture {
 	set := k.c.Capture()
 	out := api.Capture{CaptureSummary: k.Status().Capture, List: []string{}, HostList: []string{}, Causes: []api.Cause{}}
@@ -459,6 +551,19 @@ func (k *Control) Handler() http.Handler {
 		writeJSON(w, nonNil(h))
 	})
 	mux.HandleFunc("GET /v1/capture", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.capture()) })
+	mux.HandleFunc("POST /v1/capture/preview", func(w http.ResponseWriter, r *http.Request) {
+		var p api.ConfigPut
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&p); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		s, err := k.previewCapture(p)
+		if err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, err)
+			return
+		}
+		writeJSON(w, s)
+	})
 	mux.HandleFunc("POST /v1/explain", func(w http.ResponseWriter, r *http.Request) {
 		var x api.Explain
 		if !readJSON(w, r, &x) {

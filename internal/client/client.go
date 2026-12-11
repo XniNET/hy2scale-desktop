@@ -116,7 +116,7 @@ type State struct {
 type Stats struct {
 	Applies    int       `json:"applies"`
 	Repairs    int       `json:"repairs"` // applies that had to change something after the first
-	LastRepair time.Time `json:"last_repair,omitempty"`
+	LastRepair time.Time `json:"last_repair,omitzero"`
 	LastReport string    `json:"last_report,omitempty"`
 	LastError  string    `json:"last_error,omitempty"`
 	// Shadowed: routes of another interface, more specific than a capture
@@ -192,6 +192,15 @@ func (c *Client) Stats() Stats {
 // always: the client's own addresses, captured whatever the policy says.
 func always() []netip.Prefix {
 	return []netip.Prefix{netip.PrefixFrom(DNSAddr4, 32), netip.PrefixFrom(DNSAddr6, 128)}
+}
+
+// PreviewCapture is the capture set cfg would have, without applying it.
+func (c *Client) PreviewCapture(cfg *engine.Config) (*capture.Set, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	_, set, err := c.analyze(cfg)
+	return set, err
 }
 
 // analyze computes the capture analysis of cfg's policy.
