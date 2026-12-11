@@ -24,13 +24,41 @@ func EnsureCaptureGuardGroup() error {
 		return fmt.Errorf("capture guard: list local groups: %w", err)
 	}
 	if !slices.Contains(strings.Fields(string(out)), CaptureGuardGroup) {
-		out, err := exec.Command("/usr/sbin/dseditgroup", "-o", "create", "-n", "/Local/Default", "-r", guardGroupName, CaptureGuardGroup).CombinedOutput()
+		gid, err := freeSystemGID()
+		if err != nil {
+			return err
+		}
+		out, err := exec.Command("/usr/sbin/dseditgroup", "-o", "create", "-n", "/Local/Default", "-r", guardGroupName,
+			"-i", strconv.Itoa(gid), CaptureGuardGroup).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("capture guard: create group: %w: %s", err, strings.TrimSpace(string(out)))
 		}
 	}
 	_, err = captureGroupID()
 	return err
+}
+
+// freeSystemGID: the highest unused group ID below the users' range
+// (macOS gives users 501 and up; system groups sit below 500).
+func freeSystemGID() (int, error) {
+	out, err := exec.Command("/usr/bin/dscl", ".", "-list", "/Groups", "PrimaryGroupID").Output()
+	if err != nil {
+		return 0, fmt.Errorf("capture guard: list group IDs: %w", err)
+	}
+	used := map[int]bool{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(line); len(f) == 2 {
+			if id, err := strconv.Atoi(f[1]); err == nil {
+				used[id] = true
+			}
+		}
+	}
+	for id := 499; id >= 300; id-- {
+		if !used[id] {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("capture guard: no free system group ID")
 }
 
 func captureGroupID() (uint32, error) {
