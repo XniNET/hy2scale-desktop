@@ -56,9 +56,10 @@ type Options struct {
 
 // Client is one running client.
 type Client struct {
-	opts Options
-	plat platform.Platform
-	eng  *engine.Engine
+	opts      Options
+	plat      platform.Platform
+	processes processLookup
+	eng       *engine.Engine
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]

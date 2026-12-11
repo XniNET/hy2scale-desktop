@@ -46,17 +46,20 @@ func (h *handler) stop() {
 }
 
 // recordDial serializes flow publication with session shutdown.
-func (h *handler) recordDial(info FlowInfo, err error, closeFlow func()) (*flow, bool) {
+func (h *handler) recordDial(info FlowInfo, src, dst netip.AddrPort, err error, closeFlow func()) (*flow, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.ctx.Err() != nil {
 		return nil, false
 	}
 	if err != nil {
-		h.client.flows.ended(info, err)
+		id := h.client.flows.ended(info, err)
+		h.client.findFlowProcess(id, info.Net, src, dst)
 		return nil, true
 	}
-	return h.client.flows.add(info, closeFlow), true
+	f := h.client.flows.add(info, closeFlow)
+	h.client.findFlowProcess(f.info.ID, info.Net, src, dst)
+	return f, true
 }
 
 // closeOnCancel closes the endpoint when the session ends and returns a
@@ -88,12 +91,13 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 	}
 	t := h.client.flows
 	host := h.client.eng.Names().Lookup(dst.Addr())
-	up, peeked, d, err := h.client.eng.DialTCP(h.ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	up, peeked, d, via, err := h.client.eng.DialTCP(h.ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
 	if up != nil {
 		defer closeOnCancel(h.ctx, up)()
 	}
 	fi := describe("tcp", src, dst, host, d)
-	f, active := h.recordDial(fi, err, func() { conn.Close(); up.Close() })
+	fi.Via = via
+	f, active := h.recordDial(fi, src, dst, err, func() { conn.Close(); up.Close() })
 	if !active {
 		return
 	}
@@ -197,12 +201,13 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 	}
 	t := h.client.flows
 	host := h.client.eng.Names().Lookup(dst.Addr())
-	up, d, err := h.client.eng.DialUDP(h.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	up, d, via, err := h.client.eng.DialUDP(h.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
 	if up != nil {
 		defer closeOnCancel(h.ctx, up)()
 	}
 	fi := describe("udp", src, dst, host, d)
-	f, active := h.recordDial(fi, err, func() { conn.Close(); up.Close() })
+	fi.Via = via
+	f, active := h.recordDial(fi, src, dst, err, func() { conn.Close(); up.Close() })
 	if !active {
 		return
 	}

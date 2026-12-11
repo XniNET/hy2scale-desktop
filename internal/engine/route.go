@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/exit"
+	"github.com/FrankoonG/hy2scale/core/msess"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
 )
@@ -84,7 +85,7 @@ func (e *Engine) dialHere(ctx context.Context, t policy.Terminal, network, addr 
 // destination may carry a name (TLS, HTTP), the client's first bytes are
 // read to recover it; they are returned and the caller must write them to
 // the returned connection before relaying.
-func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.Conn, peeked []byte, d policy.Decision, err error) {
+func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.Conn, peeked []byte, d policy.Decision, via []string, err error) {
 	c := e.conn(f)
 	dst := f.Dst.String()
 	waited := false
@@ -116,23 +117,74 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 		return e.dialHere(ctx, decide().Terminal, "tcp", addr)
 	}
 	up, err = e.exit.DialSniffed(policy.WithDecided(ctx), route, here, dst, peeked, waited, true)
-	return up, peeked, decide(), err
+	d = decide()
+	if err == nil {
+		via = e.dialVia(up, d)
+	}
+	return up, peeked, d, via, err
 }
 
 // DialUDP dials the UDP flow f (one Write = one datagram).
-func (e *Engine) DialUDP(ctx context.Context, f Flow) (net.Conn, policy.Decision, error) {
+func (e *Engine) DialUDP(ctx context.Context, f Flow) (net.Conn, policy.Decision, []string, error) {
 	d := e.Decide(ctx, e.conn(f))
 	ctx = policy.WithDecided(ctx)
 	dst := f.Dst.String()
 	switch d.Terminal.Type {
 	case policy.TermDeny:
-		return nil, d, deny(d)
+		return nil, d, nil, deny(d)
 	case policy.TermExit:
-		c, err := e.exit.Dial(ctx, routeOf(d), "udp", dst)
-		return c, d, err
+		conn, err := e.exit.Dial(ctx, routeOf(d), "udp", dst)
+		if err != nil {
+			return conn, d, nil, err
+		}
+		return conn, d, e.dialVia(conn, d), nil
 	}
-	c, err := e.dialHere(ctx, d.Terminal, "udp", dst)
-	return c, d, err
+	conn, err := e.dialHere(ctx, d.Terminal, "udp", dst)
+	return conn, d, nil, err
+}
+
+// dialVia snapshots the data carriers of this connection, not the last
+// winner reported by the exit engine for all connections to a node.
+func (e *Engine) dialVia(conn net.Conn, decision policy.Decision) []string {
+	if conn == nil || decision.Terminal.Type != policy.TermExit {
+		return nil
+	}
+	if session, ok := conn.(*msess.Conn); ok {
+		state := session.Live()
+		var via []string
+		seen := map[string]bool{}
+		for _, carrier := range state.Paths {
+			if !carrier.Active && !(state.Mode == msess.ModeBond && carrier.Live) {
+				continue
+			}
+			path := proto.StripConnHints(carrier.Name)
+			if path != "" && !seen[path] {
+				via = append(via, path)
+				seen[path] = true
+			}
+		}
+		return via
+	}
+
+	// Legacy dials do not report a winning route. A single explicit chain
+	// is fixed, but a bare node can resolve through a different chain.
+	terminal := decision.Terminal
+	if len(terminal.Paths) != 1 {
+		return nil
+	}
+	var hops []string
+	for hop := range strings.SplitSeq(terminal.Paths[0], "/") {
+		if hop != "" {
+			hops = append(hops, hop)
+		}
+	}
+	if len(hops) > 0 && (hops[0] == e.node.Name() || hops[0] == e.cfg.Load().Instance) {
+		hops = hops[1:]
+	}
+	if len(hops) < 2 {
+		return nil
+	}
+	return []string{proto.StripConnHints(strings.Join(hops, "/"))}
 }
 
 // DialEcho opens an ICMP echo flow to dst when the decision is an exit:

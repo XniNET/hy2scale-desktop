@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
+	"github.com/xninets/hy2scale-desktop/internal/platform"
 )
 
 // Flow actions.
@@ -33,6 +34,11 @@ type FlowInfo struct {
 	// Exit: the paths and mode of the exit decision.
 	Paths []string `json:"paths,omitempty"`
 	Mode  string   `json:"mode,omitempty"`
+	// Via lists the actual exit carriers known at dial completion.
+	Via         []string `json:"via,omitempty"`
+	Process     string   `json:"process,omitempty"`
+	PID         int      `json:"pid,omitempty"`
+	ProcessPath string   `json:"process_path,omitempty"`
 	// The deciding rule: policy set id and name, rule id and name, and its
 	// position ([2, 1] = rule 1 of the flow in rule 2). Reason: how the
 	// terminal was reached (policy.Reason*).
@@ -62,7 +68,8 @@ type Traffic struct {
 }
 
 type flow struct {
-	info     FlowInfo // immutable after add, except End/Err (table lock)
+	info     FlowInfo         // immutable after add
+	process  platform.Process // guarded by the table lock
 	up, down atomic.Uint64
 	close    func()
 }
@@ -118,7 +125,7 @@ func (t *flows) add(fi FlowInfo, closeFn func()) *flow {
 }
 
 // ended records a flow that never went live (denied, or the dial failed).
-func (t *flows) ended(fi FlowInfo, err error) {
+func (t *flows) ended(fi FlowInfo, err error) uint64 {
 	t.total.Add(1)
 	if fi.Action == ActionDeny || fi.Action == ActionReject {
 		t.denied.Add(1)
@@ -132,6 +139,26 @@ func (t *flows) ended(fi FlowInfo, err error) {
 	fi.ID = t.next
 	t.pushLocked(fi)
 	t.mu.Unlock()
+	return fi.ID
+}
+
+func (t *flows) setProcess(id uint64, process platform.Process) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if live := t.live[id]; live != nil {
+		live.process = process
+		return
+	}
+	for i := len(t.recent) - 1; i >= 0; i-- {
+		if info := &t.recent[i]; info.ID == id {
+			info.setProcess(process)
+			return
+		}
+	}
+}
+
+func (fi *FlowInfo) setProcess(process platform.Process) {
+	fi.Process, fi.PID, fi.ProcessPath = process.Name, process.PID, process.Path
 }
 
 func (t *flows) pushLocked(fi FlowInfo) {
@@ -159,6 +186,7 @@ func (t *flows) done(f *flow, err error) {
 func (f *flow) snapshot() FlowInfo {
 	fi := f.info
 	fi.Up, fi.Down = f.up.Load(), f.down.Load()
+	fi.setProcess(f.process)
 	return fi
 }
 
@@ -191,7 +219,9 @@ func (t *flows) Live() []FlowInfo {
 	t.mu.Lock()
 	out := make([]FlowInfo, 0, len(t.live))
 	for _, f := range t.live {
-		out = append(out, f.snapshot())
+		fi := f.snapshot()
+		fi.Via = slices.Clone(fi.Via)
+		out = append(out, fi)
 	}
 	t.mu.Unlock()
 	slices.SortFunc(out, func(a, b FlowInfo) int { return int(a.ID - b.ID) })
@@ -202,7 +232,11 @@ func (t *flows) Live() []FlowInfo {
 func (t *flows) Recent() []FlowInfo {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.Clone(t.recent)
+	out := slices.Clone(t.recent)
+	for i := range out {
+		out[i].Via = slices.Clone(out[i].Via)
+	}
+	return out
 }
 
 // Close ends a live flow; false when there is none with that id.

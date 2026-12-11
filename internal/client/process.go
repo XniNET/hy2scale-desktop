@@ -1,0 +1,70 @@
+package client
+
+import (
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/xninets/hy2scale-desktop/internal/platform"
+)
+
+const (
+	processCacheTTL  = 250 * time.Millisecond
+	processCacheMax  = 256
+	processLookupMax = 4
+)
+
+type processKey struct {
+	network       string
+	local, remote netip.AddrPort
+}
+
+type processResult struct {
+	process platform.Process
+	expires time.Time
+}
+
+type processLookup struct {
+	mu      sync.Mutex
+	cache   map[processKey]processResult
+	pending int
+}
+
+func (c *Client) findFlowProcess(id uint64, network string, local, remote netip.AddrPort) {
+	finder, ok := c.plat.(platform.ProcessFinder)
+	if !ok || (local.Addr() != TunAddr4 && local.Addr() != TunAddr6) {
+		return
+	}
+	key := processKey{network, local, remote}
+	if network == "udp" {
+		key.remote = netip.AddrPort{}
+	}
+	lookup := &c.processes
+	lookup.mu.Lock()
+	if hit, found := lookup.cache[key]; found && time.Now().Before(hit.expires) {
+		lookup.mu.Unlock()
+		c.flows.setProcess(id, hit.process)
+		return
+	}
+	if lookup.pending >= processLookupMax {
+		lookup.mu.Unlock()
+		return
+	}
+	lookup.pending++
+	lookup.mu.Unlock()
+	go func() {
+		process, found := finder.FindProcess(network, local, remote)
+		lookup.mu.Lock()
+		lookup.pending--
+		if found {
+			if lookup.cache == nil || len(lookup.cache) >= processCacheMax {
+				lookup.cache = make(map[processKey]processResult)
+			}
+			lookup.cache[key] = processResult{process, time.Now().Add(processCacheTTL)}
+		}
+		lookup.mu.Unlock()
+		if found {
+			c.flows.setProcess(id, process)
+		}
+	}()
+}
