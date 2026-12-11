@@ -93,3 +93,6 @@
 .pio .drop-target.pio-drop{margin-top:0;padding:12px;display:flex;align-items:center;justify-content:center;gap:6px}
 .pio .config-editor{height:min(46vh,420px)}
 .pio-opts{display:flex;flex-direction:column;gap:4px}
+
+/* visual view: placeholder while its chunk loads (the rest in policy-visual.css) */
+.pvis-loading{height:clamp(360px,calc(85vh - 390px),600px);border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}

@@ -14,8 +14,10 @@ import { RefsLine, refsList } from './RefsLine';
 // the main bundle.
 const ConfigEditor = lazy(() => import('./ConfigEditor'));
 const loadConfig = () => import('./setConfig');
+// The visual view (React Flow) likewise.
+const VisualEditor = lazy(() => import('./visual/VisualEditor'));
 
-type Tab = 'flow' | 'config';
+type Tab = 'flow' | 'visual' | 'config';
 interface Diag { from: number; to: number; message: string }
 
 /** Every exit path the rules use (offered first when choosing one). */
@@ -46,16 +48,18 @@ interface EditorProps {
   kind: SetKind; editing: AnySet | null; policy?: PolicyConfig | null; geo: boolean;
   /** after a save (with the set's id) or a delete (null) */
   onDone: (id: string | null) => void;
+  /** the visual view fills the window's height (the page) */
+  fill?: boolean;
 }
 
 /**
- * One condition set or policy set: its name, and its rules either as a
- * flow (form) or in config mode (YAML). Leaving config mode and saving
+ * One condition set or policy set: its name, and its rules as a flow
+ * (form), a graph (visual) or in config mode (YAML). Leaving config mode and saving
  * from it both require the text to parse. Saving writes the whole
  * configuration; an invalid set stays open with the error shown. Used by
  * the dialog (tabs layout) and the rules page itself (console layout).
  */
-function useSetEditor({ open, kind, editing, policy, geo, onDone }: EditorProps) {
+function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: EditorProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
@@ -88,6 +92,7 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone }: EditorProps)
   const names = useMemo(() => new Map([...(policy?.conditions || []), ...(policy?.policies || [])].map((s) => [s.id, s.name])), [policy]);
   const recent = useMemo(() => usedExitPaths(policy), [policy]);
   const refs = editing ? setRefs(policy, editing.id) : [];
+  const flowCtx = useMemo(() => ({ kind, cond: { conditions, geo }, policies: callable, recent }), [kind, conditions, geo, callable, recent]);
 
   /** The config text as a flow; null (with the error shown) when it does not parse. */
   const parseText = async () => {
@@ -109,12 +114,15 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone }: EditorProps)
       setTab('config');
       return;
     }
-    const body = await parseText();
-    if (!body) return;
-    setRules(body.rules);
-    setDef(body.default);
+    // flow and visual edit the same state; leaving config parses its text
+    if (tab === 'config') {
+      const body = await parseText();
+      if (!body) return;
+      setRules(body.rules);
+      setDef(body.default);
+    }
     setErrorState(null);
-    setTab('flow');
+    setTab(k as Tab);
   };
 
   const submit = async () => {
@@ -202,11 +210,19 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone }: EditorProps)
 
       <div className="pset-tabs" data-testid="set-tabs">
         <Tabs variant="underline" activeKey={tab} onChange={switchTab}
-          items={[{ key: 'flow', label: t('policy.tabFlow') }, { key: 'config', label: t('policy.tabConfig') }]} />
+          items={[
+            { key: 'flow', label: t('policy.tabFlow') },
+            { key: 'visual', label: t('policy.tabVisual') },
+            { key: 'config', label: t('policy.tabConfig') },
+          ]} />
       </div>
       {tab === 'flow' ? (
-        <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef}
-          ctx={{ kind, cond: { conditions, geo }, policies: callable, recent }} />
+        <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef} ctx={flowCtx} />
+      ) : tab === 'visual' ? (
+        <Suspense fallback={<div className="pvis-loading" />}>
+          <VisualEditor rules={rules} onRules={setRules} def={def} onDef={setDef} ctx={flowCtx}
+            name={name} names={names} fill={fill} />
+        </Suspense>
       ) : (
         <Suspense fallback={<div className="config-editor" />}>
           <ConfigEditor value={text} onChange={(v) => { setText(v); setErrorState(null); }} extra={diags}
@@ -243,7 +259,7 @@ export default function SetModal({ open, onClose, animateFrom, ...rest }: Omit<E
 /** The set on the page itself (console layout): Revert drops the edits. */
 export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: ReactNode }) {
   const { t } = useTranslation();
-  const ed = useSetEditor({ ...rest, open: true });
+  const ed = useSetEditor({ ...rest, open: true, fill: true });
   return (
     <Card title={ed.title} actions={<div className="button-row">{head}{ed.del}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
       {ed.body}
