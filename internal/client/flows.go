@@ -23,10 +23,11 @@ const (
 
 // FlowInfo describes one flow the client handled.
 type FlowInfo struct {
-	ID  uint64 `json:"id"`
-	Net string `json:"net"` // tcp, udp
-	Src string `json:"src"`
-	Dst string `json:"dst"`
+	ID     uint64 `json:"id"`
+	Net    string `json:"net"` // tcp, udp
+	Src    string `json:"src"`
+	Dst    string `json:"dst"`
+	Source string `json:"source,omitempty"`
 	// Host: the name the destination was reached by (sniffed or from the
 	// client's DNS), "" = unknown.
 	Host   string `json:"host,omitempty"`

@@ -61,3 +61,31 @@ func (c *Client) syncGuardLocked(prefixes []netip.Prefix) error {
 	c.guarded = prefixes
 	return nil
 }
+
+func excludeGuardPrefixes(prefixes, excluded []netip.Prefix) []netip.Prefix {
+	result := guardSet(prefixes)
+	for _, skip := range excluded {
+		var next []netip.Prefix
+		for _, prefix := range result {
+			if !prefix.Overlaps(skip) {
+				next = append(next, prefix)
+				continue
+			}
+			for bits := prefix.Bits(); bits < skip.Bits(); bits++ {
+				address := skip.Addr().As16()
+				index := bits
+				if skip.Addr().Is4() {
+					index += 96
+				}
+				address[index/8] ^= 0x80 >> (index % 8)
+				sibling := netip.AddrFrom16(address)
+				if skip.Addr().Is4() {
+					sibling = sibling.Unmap()
+				}
+				next = append(next, netip.PrefixFrom(sibling, bits+1).Masked())
+			}
+		}
+		result = next
+	}
+	return guardSet(result)
+}

@@ -66,11 +66,47 @@ type Config struct {
 	GeoIP []string `yaml:"geoip,omitempty" json:"geoip,omitempty"`
 	// DNSUpstreams: resolvers the exit engine uses for names resolved on
 	// this device ("" = its defaults).
-	DNSUpstreams string `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`
+	DNSUpstreams string       `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`
+	DNS          *DNSConfig   `yaml:"dns,omitempty" json:"dns,omitempty"`
+	Proxy        *ProxyConfig `yaml:"proxy,omitempty" json:"proxy,omitempty"`
+	PacketRoutes []PacketRoute `yaml:"packet_routes,omitempty" json:"packet_routes,omitempty"`
+}
+
+type PacketRoute struct {
+	Prefix  netip.Prefix `yaml:"prefix" json:"prefix"`
+	Gateway string       `yaml:"gateway" json:"gateway"`
+	Exit    string       `yaml:"exit" json:"exit"`
+}
+
+type ProxyConfig struct {
+	Listen string `yaml:"listen" json:"listen"`
+}
+
+func (c *ProxyConfig) Address() string {
+	if c == nil {
+		return ""
+	}
+	return c.Listen
+}
+
+// DNSConfig controls DNS interception while capture is on.
+type DNSConfig struct {
+	BlockDoH *bool `yaml:"block_doh,omitempty" json:"block_doh,omitempty"`
+}
+
+// BlockDoHEnabled defaults to true, including for older configurations.
+func (c *DNSConfig) BlockDoHEnabled() bool {
+	return c == nil || c.BlockDoH == nil || *c.BlockDoH
 }
 
 // Validate checks what the engine relies on.
 func (c *Config) Validate() error {
+	if listen := c.Proxy.Address(); listen != "" {
+		endpoint, err := netip.ParseAddrPort(listen)
+		if err != nil || endpoint.Port() == 0 || endpoint.Addr().Zone() != "" || !endpoint.Addr().Unmap().IsLoopback() {
+			return errors.New("config: proxy.listen must be a loopback IP and nonzero port")
+		}
+	}
 	if c.Instance == "" {
 		return errors.New("config: instance is empty")
 	}
@@ -87,6 +123,20 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: no address", g.Name)
 		}
 		seen[g.Name] = true
+	}
+	prefixes := map[netip.Prefix]bool{}
+	for _, route := range c.PacketRoutes {
+		switch {
+		case !route.Prefix.IsValid() || route.Prefix != route.Prefix.Masked() || route.Prefix.Addr().Is4In6():
+			return fmt.Errorf("config: packet route %s: expected a canonical IPv4 or IPv6 prefix", route.Prefix)
+		case prefixes[route.Prefix]:
+			return fmt.Errorf("config: packet route %s: duplicate prefix", route.Prefix)
+		case !seen[route.Gateway]:
+			return fmt.Errorf("config: packet route %s: unknown first-hop gateway %q", route.Prefix, route.Gateway)
+		case strings.TrimSpace(route.Exit) == "" || strings.Contains(route.Exit, "/"):
+			return fmt.Errorf("config: packet route %s: expected a named packet exit", route.Prefix)
+		}
+		prefixes[route.Prefix] = true
 	}
 	for _, u := range strings.Split(c.DNSUpstreams, ",") {
 		if u = strings.TrimSpace(u); u == "" {

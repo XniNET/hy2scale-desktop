@@ -29,6 +29,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -47,6 +48,8 @@ type File struct {
 	// Connect: capture is on; kept so that the daemon starts as it was
 	// left (the switch in the user interface sets it).
 	Connect bool `yaml:"connect" json:"connect"`
+
+	Overlay overlay.Config `yaml:"overlay,omitempty" json:"-"`
 }
 
 // Load reads a configuration file. A missing instance id is generated
@@ -62,6 +65,9 @@ func Load(path string) (*File, error) {
 	}
 	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
 		return nil, err
+	}
+	if err := overlay.ValidateConfig(f.Overlay); err != nil {
+		return nil, errNetworkInvalid
 	}
 	if f.Instance == "" {
 		var id [8]byte
@@ -84,6 +90,7 @@ type Control struct {
 	mu         sync.Mutex // committed file and control-plane mutations
 	file       *File
 	eventSlots chan struct{}
+	overlay    overlayControl
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -95,11 +102,12 @@ const historyMax = 300
 // New returns the control of client c, whose configuration f was read
 // from path; logs receives the daemon's log (NewLogBuf).
 func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
-	return &Control{c: c, path: path, file: f, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
+	return NewWithOverlayRoom(c, path, f, logs, nil)
 }
 
-// Sample computes the traffic rates once a second until ctx ends.
+// Sample computes the traffic rates once a second and closes the overlay when ctx ends.
 func (k *Control) Sample(ctx context.Context) {
+	defer k.Close()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
@@ -131,6 +139,7 @@ func (k *Control) Status() api.Status {
 	s := api.Status{Version: Version, CoreVersion: engine.CoreVersion, Started: k.started,
 		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
 	s.Name = k.c.Engine().Config().Name
+	s.PacketRoutes = k.c.PacketRoutes()
 	s.Capture = summarize(k.c.Capture(), k.c.Engine().Config().Policy)
 	s.Capture.HostRoutes = len(k.c.HostRoutes())
 	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
@@ -237,6 +246,7 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 		f.Instance = k.file.Instance
 	}
 	f.Connect = k.file.Connect // the switch sets it, not the editor
+	f.Overlay = k.file.Overlay
 	doc, err := k.doc(&f)
 	if err != nil {
 		return api.ConfigDoc{}, err
@@ -614,6 +624,7 @@ func (k *Control) Handler() http.Handler {
 		writeJSON(w, out)
 	})
 	mux.HandleFunc("GET /v1/events", k.events)
+	k.overlayRoutes(mux)
 	return mux
 }
 

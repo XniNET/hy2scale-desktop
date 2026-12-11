@@ -151,8 +151,8 @@ func (s *rtSocket) request(typ int, p netip.Prefix, index int, name string) erro
 }
 
 // syncRoutes makes the interface routes on (index, name) equal to want.
-// Routes on the interface that the kernel made itself (not RTF_STATIC),
-// cloned, scoped, link-local and multicast routes are left alone.
+// Kernel-owned, cloned and scoped routes are left alone; explicit static
+// multicast routes on our TUN are reconciled like normal capture routes.
 func syncRoutes(index int, name string, want []netip.Prefix) (added, removed, shadowed []netip.Prefix, err error) {
 	all, err := dumpRoutes(0)
 	if err != nil {
@@ -167,11 +167,16 @@ func syncRoutes(index int, name string, want []netip.Prefix) (added, removed, sh
 	other := map[netip.Prefix]int{} // unscoped routes on other interfaces
 	var stale []netip.Prefix
 	for _, r := range all {
-		if r.cloned() || r.scoped() || special(r.dst) {
+		if r.cloned() || r.scoped() {
 			continue
 		}
 		if r.index != index {
-			other[r.dst] = r.index
+			if !special(r.dst) || r.flags&unix.RTF_STATIC != 0 {
+				other[r.dst] = r.index
+			}
+			continue
+		}
+		if special(r.dst) && !(r.dst.Addr().IsMulticast() && r.flags&unix.RTF_STATIC != 0) {
 			continue
 		}
 		present[r.dst] = true

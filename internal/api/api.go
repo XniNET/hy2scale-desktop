@@ -43,6 +43,7 @@ type Status struct {
 	State    client.State           `json:"state"`
 	Capture  CaptureSummary         `json:"capture"`
 	Gateways []engine.GatewayStatus `json:"gateways"`
+	PacketRoutes []client.PacketRouteStatus `json:"packet_routes"`
 	Traffic  TrafficNow             `json:"traffic"`
 	// Reconcile: how the client keeps the system state.
 	Reconcile client.Stats `json:"reconcile"`

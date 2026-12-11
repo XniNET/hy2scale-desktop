@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/netip"
 	"slices"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
 	"github.com/xninets/hy2scale-desktop/internal/netstack"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"github.com/xninets/hy2scale-desktop/internal/platform"
 )
 
@@ -58,10 +60,14 @@ type Options struct {
 
 // Client is one running client.
 type Client struct {
-	opts      Options
-	plat      platform.Platform
-	processes processLookup
-	eng       *engine.Engine
+	overlay    atomic.Pointer[overlay.Manager]
+	rules      atomic.Pointer[ruleSession]
+	packet     atomic.Pointer[packetRuntime]
+	packetHold atomic.Pointer[[]engine.PacketRoute]
+	opts       Options
+	plat       platform.Platform
+	processes  processLookup
+	eng        *engine.Engine
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -81,6 +87,11 @@ type Client struct {
 
 	uplinkDNS atomic.Pointer[[]string]
 	flows     *flows
+	dohAddrs  atomic.Pointer[map[netip.Addr]struct{}]
+	dohNames  map[string][]netip.Addr // guarded by mu
+	dohWake   chan struct{}
+	proxyCtx  context.Context // guarded by mu
+	proxy     *proxyListener
 
 	// connMu serialises Connect and Disconnect; sess is the capture
 	// session (nil = off).
@@ -93,8 +104,10 @@ type Client struct {
 // session is one period of capture: the TUN, its stack and the reconcile
 // loop.
 type session struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	inbound         overlay.InboundDial
+	injectDiscovery func(netip.AddrPort, netip.AddrPort, []byte) error
+	cancel          context.CancelFunc
+	done            chan struct{}
 }
 
 // Capture states.
@@ -153,6 +166,7 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 	// own DNS inside the TUN once it is installed.
 	sockmark.SetControl(sockmark.ControlFunc(opts.Platform.BypassControl()))
 	c := &Client{opts: opts, plat: opts.Platform, onLoss: mode, hosts: newHostRoutes(), flows: newFlows()}
+	c.dohWake = make(chan struct{}, 1)
 	c.setState(StateOff, nil)
 	empty := []string{}
 	c.uplinkDNS.Store(&empty)
@@ -180,7 +194,24 @@ func (c *Client) logf(format string, args ...any) { c.opts.Logf("[client] "+form
 func (c *Client) Engine() *engine.Engine { return c.eng }
 
 // Capture returns the current capture set.
-func (c *Client) Capture() *capture.Set { return c.set.Load() }
+func (c *Client) Capture() *capture.Set {
+	set := c.set.Load()
+	if c.rules.Load() == nil {
+		return set
+	}
+	var extra []netip.Prefix
+	for _, prefix := range c.dohRoutes() {
+		if !set.Contains(prefix.Addr()) {
+			extra = append(extra, prefix)
+		}
+	}
+	if len(extra) == 0 {
+		return set
+	}
+	combined := *set
+	combined.Prefixes = guardSet(set.Prefixes, extra)
+	return &combined
+}
 
 // Stats returns the reconcile counters.
 func (c *Client) Stats() Stats {
@@ -216,7 +247,11 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 		// as unknown (captures more), never as false
 		geo = func(netip.Addr) (string, uint) { return "", 0 }
 	}
-	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: always(),
+	mandatory := always()
+	for _, route := range cfg.PacketRoutes {
+		mandatory = append(mandatory, route.Prefix)
+	}
+	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: mandatory,
 		GeoIP: geo})
 	if err != nil {
 		return nil, nil, err
@@ -235,18 +270,28 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 
 // wantLocked is the system state the client wants now (c.mu held).
 func (c *Client) wantLocked() platform.Config {
+	want := platform.Config{
+		MTU:   c.tunMTU,
+		Addrs: []netip.Prefix{netip.PrefixFrom(TunAddr4, 32), netip.PrefixFrom(TunAddr6, 128)},
+	}
+	if c.rules.Load() != nil {
+		want.Routes = c.ruleRoutesLocked()
+		want.DNS = []netip.Addr{DNSAddr4, DNSAddr6}
+		want.BlockOtherDNS = c.plat.Capabilities().BlockOtherDNS
+	}
+	c.overlaySystem(&want)
+	return want
+}
+
+func (c *Client) ruleRoutesLocked() []netip.Prefix {
 	routes := slices.Clone(c.set.Load().Prefixes)
 	routes = append(routes, c.extra...)
 	routes = append(routes, c.hosts.wanted()...)
-	return platform.Config{
-		MTU:    c.tunMTU,
-		Addrs:  []netip.Prefix{netip.PrefixFrom(TunAddr4, 32), netip.PrefixFrom(TunAddr6, 128)},
-		Routes: routes,
-		DNS:    []netip.Addr{DNSAddr4, DNSAddr6},
-		// Windows sends a query to every interface's resolver: only ours
-		// may answer, where the platform can enforce it.
-		BlockOtherDNS: c.plat.Capabilities().BlockOtherDNS,
+	routes = append(routes, c.dohRoutes()...)
+	if manager := c.overlay.Load(); manager != nil {
+		routes = append(routes, overlayExitRoutes(manager)...)
 	}
+	return routes
 }
 
 // errNotRunning: the client has no TUN (not started, or stopped).
@@ -290,13 +335,20 @@ func (c *Client) applyLocked(why string, repair bool) error {
 
 func (c *Client) applySystemLocked(report *platform.Report) error {
 	want := c.wantLocked()
+	if c.guard != nil && c.rules.Load() == nil {
+		if err := c.guard.RemoveCaptureGuard(c.tun); err != nil {
+			return err
+		}
+		c.guard, c.guarded, c.guardInstalled = nil, nil, false
+	}
 	if c.guard == nil {
 		var err error
 		*report, err = c.plat.Apply(c.tun, want)
 		return err
 	}
-	next := guardSet(want.Routes)
-	union := guardSet(c.guarded, next)
+	excluded := c.overlayPrefixes()
+	next := excludeGuardPrefixes(c.ruleRoutesLocked(), excluded)
+	union := excludeGuardPrefixes(guardSet(c.guarded, next), excluded)
 	if err := c.syncGuardLocked(union); err != nil {
 		return err
 	}
@@ -320,6 +372,9 @@ func (c *Client) onAnswer(ctx context.Context, name string, addrs []netip.Addr, 
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if c.rules.Load() == nil {
+		return nil
 	}
 	c.eng.Names().Record(name, addrs, ttl)
 	if !c.an.Load().Domain(name, addrs) {
@@ -359,6 +414,17 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 	}
 	c.runCtx = ctx
+	c.mu.Lock()
+	c.proxyCtx = ctx
+	if address := c.eng.Config().Proxy.Address(); address != "" {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			c.logf("proxy listen: %v", err)
+		} else {
+			c.installProxyLocked(listener)
+		}
+	}
+	c.mu.Unlock()
 	c.connMu.Unlock()
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -367,8 +433,14 @@ func (c *Client) Run(ctx context.Context) error {
 		if err := c.Connect(); err != nil {
 			c.logf("connect: %v", err)
 		}
+	} else if err := c.SetOverlay(c.overlay.Load()); err != nil {
+		c.logf("network: %v", err)
 	}
 	<-ctx.Done()
+	c.mu.Lock()
+	c.installProxyLocked(nil)
+	c.proxyCtx = nil
+	c.mu.Unlock()
 	c.Disconnect()
 	wg.Wait()
 	return nil
@@ -393,7 +465,7 @@ func (c *Client) ConnectWithTun(name string, mtu int) error {
 func (c *Client) ConnectWithTunOnLoss(name string, mtu int, onLoss string) error {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
-	if c.sess != nil {
+	if c.sess != nil && c.rules.Load() != nil {
 		return nil
 	}
 	if c.runCtx == nil || c.runCtx.Err() != nil {
@@ -405,7 +477,7 @@ func (c *Client) ConnectWithTunOnLoss(name string, mtu int, onLoss string) error
 	}
 	mode, err := NormalizeOnLoss(onLoss)
 	if err == nil {
-		err = c.connectLocked(name, mtu, mode)
+		err = c.enableRulesLocked(name, mtu, mode)
 	}
 	if err != nil {
 		c.setState(StateError, err)
@@ -432,6 +504,9 @@ func (c *Client) refreshUplinkDNS() error {
 }
 
 func (c *Client) connectLocked(name string, mtu int, mode string) error {
+	if mtu == 0 {
+		mtu = 1400
+	}
 	c.mu.Lock()
 	c.onLoss = mode
 	c.mu.Unlock()
@@ -445,7 +520,7 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	}
 	// Without a usable upstream the client's DNS could only fail: refuse
 	// before touching the system.
-	if c.eng.Config().DNSUpstreams == "" {
+	if c.rules.Load() != nil && c.eng.Config().DNSUpstreams == "" {
 		if err := c.refreshUplinkDNS(); err != nil {
 			return fmt.Errorf("no DNS upstream: %w", err)
 		}
@@ -455,13 +530,20 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 		return fmt.Errorf("tun: %w", err)
 	}
 	ctx, cancel := context.WithCancel(c.runCtx)
+	var dohUpdates []dohResult
+	if c.rules.Load() != nil && c.eng.Config().DNS.BlockDoHEnabled() {
+		dohUpdates = c.resolveDoH(ctx)
+	}
 	h := &handler{client: c, ctx: ctx, cancel: cancel, dns: dnssrv.Server{
-		Dial: c.eng.DialDNS,
+		Dial:        c.dialRuleDNS,
+		LookupLocal: c.lookupLocal,
+		BlockName:   c.blockDNSName,
 		OnAnswer: func(name string, addrs []netip.Addr, ttl time.Duration) error {
 			return c.onAnswer(ctx, name, addrs, ttl)
 		},
 	}}
-	ns, err := netstack.New(tun, h)
+	packetDev := &packetTun{Tun: tun, client: c}
+	ns, err := netstack.New(packetDev, h)
 	if err != nil {
 		h.stop()
 		tun.Close()
@@ -469,6 +551,7 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	}
 	h.stack = ns
 	c.mu.Lock()
+	c.updateDoHLocked(dohUpdates)
 	c.tun, c.tunMTU = tun, mtu
 	c.guard = guard
 	err = c.applyLocked("start", false)
@@ -481,12 +564,18 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	}
 	c.plat.FlushDNSCache()
 
-	sess := &session{cancel: h.stop, done: make(chan struct{})}
+	sess := &session{cancel: h.stop, done: make(chan struct{}), inbound: ns.DialOverlay, injectDiscovery: ns.InjectDiscovery}
 	c.sess = sess
+	if manager := c.overlay.Load(); manager != nil {
+		manager.SetInboundDial(sess.inbound)
+		c.bindOverlayDiscovery(manager, sess)
+	}
 	go func() {
 		var wg sync.WaitGroup
-		wg.Add(2)
+		wg.Add(4)
+		go func() { defer wg.Done(); packetDev.run(ctx) }()
 		go func() { defer wg.Done(); c.reconcile(ctx) }()
+		go func() { defer wg.Done(); c.watchDoH(ctx, c.dohWake) }()
 		errc := make(chan error, 1)
 		go func() { defer wg.Done(); errc <- ns.Run(ctx) }()
 		var err error
@@ -508,6 +597,13 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 			c.connMu.Lock()
 			if c.sess == sess {
 				c.sess = nil
+				if manager := c.overlay.Load(); manager != nil {
+					manager.SetInboundDial(nil)
+					c.bindOverlayDiscovery(manager, nil)
+				}
+				if rules := c.rules.Swap(nil); rules != nil {
+					rules.cancel()
+				}
 				c.setState(StateError, err)
 			}
 			c.connMu.Unlock()
@@ -520,16 +616,17 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 func (c *Client) Disconnect() {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
-	sess := c.sess
-	if sess == nil {
-		if c.State().State != StateOff {
-			c.setState(StateOff, nil)
-		}
-		return
+	if rules := c.rules.Swap(nil); rules != nil {
+		rules.cancel()
 	}
-	c.sess = nil
-	sess.cancel()
-	<-sess.done
+	if c.runCtx != nil && c.runCtx.Err() == nil && c.hasOverlay() {
+		if err := c.refreshOverlayLocked(); err != nil {
+			c.setState(StateError, err)
+			return
+		}
+	} else {
+		c.closeTunLocked()
+	}
 	c.setState(StateOff, nil)
 }
 
@@ -598,6 +695,8 @@ func (c *Client) stop() {
 		}
 	}
 	c.guard, c.guarded = nil, nil
+	c.dohNames = nil
+	c.dohAddrs.Store(nil)
 	c.tun.Close()
 	c.tun = nil
 }
@@ -621,6 +720,9 @@ func (c *Client) reconcile(ctx context.Context) {
 				continue
 			}
 			c.apply(fmt.Sprintf("event %d %s", e.Kind, e.Detail), true)
+			if e.Kind == platform.EventDefault {
+				c.signalDoH()
+			}
 		case <-t.C:
 			c.mu.Lock()
 			if c.hosts.expire() {
@@ -657,6 +759,30 @@ func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	oldConfig, oldAnalyzer, oldSet := c.eng.Config(), c.an.Load(), c.set.Load()
+	if c.tun != nil && (len(oldConfig.PacketRoutes) != 0 || len(cfg.PacketRoutes) != 0) {
+		hold := append(slices.Clone(oldConfig.PacketRoutes), cfg.PacketRoutes...)
+		c.packetHold.Store(&hold)
+		defer c.packetHold.Store(nil)
+	}
+	var proxyCandidate net.Listener
+	proxyAddress := cfg.Proxy.Address()
+	proxyEndpoint, _ := netip.ParseAddrPort(proxyAddress)
+	oldProxyEndpoint, _ := netip.ParseAddrPort(oldConfig.Proxy.Address())
+	endpointChanged := proxyEndpoint.Port() != oldProxyEndpoint.Port() ||
+		proxyEndpoint.Addr().Unmap() != oldProxyEndpoint.Addr().Unmap()
+	updateProxy := c.proxyCtx != nil && c.proxyCtx.Err() == nil &&
+		(endpointChanged || (proxyAddress != "" && c.proxy == nil))
+	if updateProxy && proxyAddress != "" {
+		proxyCandidate, err = net.Listen("tcp", proxyAddress)
+		if err != nil {
+			return fmt.Errorf("proxy listen: %w", err)
+		}
+		defer func() {
+			if proxyCandidate != nil {
+				proxyCandidate.Close()
+			}
+		}()
+	}
 	active := c.tun != nil
 	if !active && cfg.DNSUpstreams == "" && len(c.UplinkDNS()) == 0 {
 		if err := c.refreshUplinkDNS(); err != nil {
@@ -715,8 +841,15 @@ func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error 
 			return rollback(fmt.Errorf("publish configuration: %w", err))
 		}
 	}
+	if updateProxy {
+		c.installProxyLocked(proxyCandidate)
+		proxyCandidate = nil
+	}
 	if active {
 		c.plat.FlushDNSCache()
+		if !oldConfig.DNS.BlockDoHEnabled() || cfg.DNSUpstreams != oldConfig.DNSUpstreams {
+			c.signalDoH()
+		}
 	}
 	return nil
 }

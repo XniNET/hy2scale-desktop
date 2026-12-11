@@ -1,0 +1,318 @@
+package overlay
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"io"
+	"math/big"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	quic "github.com/apernet/quic-go"
+)
+
+const (
+	relayALPN        = "hy2scale-overlay/1"
+	protocolTCP      = 1
+	protocolUDP      = 2
+	protocolEcho     = 3
+	protocolExitTCP  = 4
+	protocolExitUDP  = 5
+	flowSetupTimeout = 8 * time.Second
+)
+
+var ErrUnreachable = errors.New("overlay peer is unavailable")
+
+type InboundDial func(context.Context, string, netip.AddrPort, netip.AddrPort) (net.Conn, error)
+
+type relay struct {
+	current   *network
+	manager   *Manager
+	packets   *relayPacketConn
+	transport *quic.Transport
+	listener  *quic.Listener
+	cert      tls.Certificate
+	active    chan struct{}
+	mu        sync.Mutex
+	clients   map[Tag]*quic.Conn
+	punch     punchState
+}
+
+func newRelay(ctx context.Context, manager *Manager, current *network, stream MemberStream) (*relay, error) {
+	now := time.Now()
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Minute), NotAfter: now.AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, current.key.Public(), current.key)
+	if err != nil {
+		return nil, err
+	}
+	key, err := hkdf.Key(sha256.New, current.id.frame[:], nil, domain+"relay", 32)
+	if err != nil {
+		return nil, err
+	}
+	packets := newRelayPacketConn(ctx, stream, [32]byte(key))
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: current.key}
+	transport := &quic.Transport{Conn: packets}
+	listener, err := transport.Listen(&tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{relayALPN}, ClientAuth: tls.RequireAnyClientCert}, quicRelayConfig())
+	if err != nil {
+		packets.Close()
+		transport.Close()
+		return nil, err
+	}
+	return &relay{current: current, manager: manager, packets: packets, transport: transport, listener: listener, cert: cert, active: make(chan struct{}, 128), clients: make(map[Tag]*quic.Conn)}, nil
+}
+
+func quicRelayConfig() *quic.Config {
+	return &quic.Config{InitialPacketSize: 1200, DisablePathMTUDiscovery: true, MaxIncomingStreams: 32, MaxIncomingUniStreams: -1, MaxIdleTimeout: 45 * time.Second, KeepAlivePeriod: 15 * time.Second}
+}
+
+func (plane *relay) close() {
+	plane.packets.Close()
+	plane.transport.Close()
+}
+
+func (plane *relay) serve() {
+	ctx := plane.packets.ctx
+	for ctx.Err() == nil {
+		connection, err := plane.listener.Accept(ctx)
+		if err != nil {
+			return
+		}
+		remote, ok := connection.RemoteAddr().(relayAddr)
+		public := peerPublic(connection.ConnectionState().TLS)
+		if !ok || len(public) == 0 || !plane.current.validPeer(hex.EncodeToString(public), Tag(remote)) {
+			connection.CloseWithError(1, "unknown member")
+			continue
+		}
+		go plane.serveConnection(ctx, connection, hex.EncodeToString(public), Tag(remote))
+	}
+}
+
+func peerPublic(state tls.ConnectionState) ed25519.PublicKey {
+	if len(state.PeerCertificates) != 1 {
+		return nil
+	}
+	public, _ := state.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
+	return public
+}
+
+func (current *network) validPeer(device DeviceID, tag Tag) bool {
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	return current.validPeerLocked(device, tag)
+}
+
+func (current *network) validPeerLocked(device DeviceID, tag Tag) bool {
+	live := current.presence[device]
+	return tag != (Tag{}) && current.ctx.Err() == nil && current.joined && live.tag == tag && time.Since(live.seen) < onlineTTL
+}
+
+func (plane *relay) serveConnection(ctx context.Context, connection *quic.Conn, device DeviceID, tag Tag) {
+	defer connection.CloseWithError(0, "")
+	for ctx.Err() == nil {
+		stream, err := connection.AcceptStream(ctx)
+		if err != nil {
+			return
+		}
+		select {
+		case plane.active <- struct{}{}:
+			go func() {
+				defer func() { <-plane.active }()
+				plane.serveFlow(ctx, stream, device, tag)
+			}()
+		default:
+			stream.CancelRead(1)
+			stream.CancelWrite(1)
+		}
+	}
+}
+
+func (current *network) ownsLocked(device DeviceID, address netip.Addr, ipv4 map[DeviceID]netip.Addr) bool {
+	if !address.IsValid() {
+		return false
+	}
+	if address.Is4() {
+		return address == ipv4[device]
+	}
+	return address == current.id.DeviceIPv6(device)
+}
+
+func (plane *relay) serveFlow(ctx context.Context, stream *quic.Stream, device DeviceID, tag Tag) {
+	defer stream.CancelRead(0)
+	defer stream.Close()
+	stream.SetDeadline(time.Now().Add(flowSetupTimeout))
+	var request [37]byte
+	if _, err := io.ReadFull(stream, request[:]); err != nil {
+		return
+	}
+	source, target := readEndpoint(request[1:19]), readEndpoint(request[19:37])
+	isExit := request[0] == protocolExitTCP || request[0] == protocolExitUDP
+	current := plane.current
+	current.mu.Lock()
+	ipv4 := current.id.AllocateIPv4(current.snapshotLocked())
+	targetAllowed := current.ownsLocked(current.device, target.Addr(), ipv4)
+	exitCtx := current.exitCtx
+	if isExit {
+		targetAllowed = exitCtx != nil && usableExitTarget(target.Addr())
+	}
+	allowed := current.validPeerLocked(device, tag) && current.ownsLocked(device, source.Addr(), ipv4) && targetAllowed && source.Addr().BitLen() == target.Addr().BitLen()
+	current.mu.Unlock()
+	if !allowed || (isExit && plane.manager.Covers(target.Addr())) {
+		stream.Write([]byte{0})
+		return
+	}
+	if request[0] == protocolEcho && source.Port() == 0 && target.Port() == 0 {
+		stream.Write([]byte{1})
+		return
+	}
+	var protocol string
+	switch request[0] {
+	case protocolTCP, protocolExitTCP:
+		protocol = "tcp"
+	case protocolUDP, protocolExitUDP:
+		protocol = "udp"
+	default:
+		stream.Write([]byte{0})
+		return
+	}
+	if source.Port() == 0 || target.Port() == 0 {
+		stream.Write([]byte{0})
+		return
+	}
+	plane.manager.inboundMu.RLock()
+	dial := plane.manager.inbound
+	plane.manager.inboundMu.RUnlock()
+	if isExit {
+		dial = systemExitDial
+		flowCtx, cancelFlow := context.WithCancel(ctx)
+		stop := context.AfterFunc(exitCtx, cancelFlow)
+		defer stop()
+		defer cancelFlow()
+		ctx = flowCtx
+		if exitCtx.Err() != nil {
+			return
+		}
+	}
+	if dial == nil {
+		stream.Write([]byte{0})
+		return
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, flowSetupTimeout)
+	local, err := dial(dialCtx, protocol, source, target)
+	cancel()
+	if err != nil || local == nil {
+		stream.Write([]byte{0})
+		return
+	}
+	defer local.Close()
+	if _, err := stream.Write([]byte{1}); err != nil {
+		return
+	}
+	stream.SetDeadline(time.Time{})
+	remote := &relayFlow{Stream: stream, source: source, target: target, udp: protocol == "udp"}
+	Bridge(ctx, local, remote, protocol == "udp")
+}
+
+func readEndpoint(data []byte) netip.AddrPort {
+	return netip.AddrPortFrom(netip.AddrFrom16([16]byte(data[:16])).Unmap(), binary.BigEndian.Uint16(data[16:]))
+}
+
+func writeEndpoint(data []byte, address netip.AddrPort) {
+	value := address.Addr().As16()
+	copy(data, value[:])
+	binary.BigEndian.PutUint16(data[16:], address.Port())
+}
+
+func (plane *relay) connect(ctx context.Context, device DeviceID, tag Tag) (*quic.Conn, error) {
+	plane.mu.Lock()
+	connection := plane.clients[tag]
+	plane.mu.Unlock()
+	if connection != nil && connection.Context().Err() == nil {
+		return connection, nil
+	}
+	public, ok := parseDevice(device)
+	if !ok {
+		return nil, ErrUnreachable
+	}
+	connection, err := plane.transport.Dial(ctx, relayAddr(tag), &tls.Config{
+		Certificates: []tls.Certificate{plane.cert}, NextProtos: []string{relayALPN}, InsecureSkipVerify: true,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if !bytes.Equal(public, peerPublic(state)) {
+				return ErrUnreachable
+			}
+			return nil
+		},
+	}, quicRelayConfig())
+	if err != nil {
+		return nil, err
+	}
+	plane.mu.Lock()
+	for previousTag, previous := range plane.clients {
+		if previous.Context().Err() != nil {
+			delete(plane.clients, previousTag)
+		}
+	}
+	if previous := plane.clients[tag]; previous != nil && previous.Context().Err() == nil {
+		plane.mu.Unlock()
+		connection.CloseWithError(0, "")
+		return previous, nil
+	}
+	plane.clients[tag] = connection
+	plane.mu.Unlock()
+	return connection, nil
+}
+
+func (plane *relay) open(ctx context.Context, device DeviceID, tag Tag, kind byte, source, target netip.AddrPort) (*relayFlow, error) {
+	ctx, cancel := context.WithTimeout(ctx, flowSetupTimeout)
+	defer cancel()
+	connection, err := plane.connect(ctx, device, tag)
+	if err != nil {
+		return nil, err
+	}
+	stream, err := connection.OpenStreamSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	flow := &relayFlow{Stream: stream, source: source, target: target, udp: kind == protocolUDP || kind == protocolExitUDP}
+	abort := func() {
+		stream.CancelRead(0)
+		stream.CancelWrite(0)
+	}
+	stop := context.AfterFunc(ctx, abort)
+	defer stop()
+	fail := func(err error) (*relayFlow, error) {
+		abort()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, err
+	}
+	deadline, _ := ctx.Deadline()
+	stream.SetDeadline(deadline)
+	var request [37]byte
+	request[0] = kind
+	writeEndpoint(request[1:19], source)
+	writeEndpoint(request[19:37], target)
+	if _, err := stream.Write(request[:]); err != nil {
+		return fail(err)
+	}
+	var reply [1]byte
+	if _, err := io.ReadFull(stream, reply[:]); err != nil || reply[0] != 1 {
+		return fail(ErrUnreachable)
+	}
+	if !stop() || ctx.Err() != nil {
+		return fail(ErrUnreachable)
+	}
+	stream.SetDeadline(time.Time{})
+	return flow, nil
+}

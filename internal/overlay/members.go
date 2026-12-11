@@ -1,0 +1,165 @@
+package overlay
+
+import (
+	"cmp"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"net/netip"
+	"slices"
+	"strconv"
+	"time"
+)
+
+const maxMembers = 254
+const maxSkew = 2 * time.Minute
+
+type Stamp struct {
+	Millis int64  `json:"ms" yaml:"ms"`
+	Seq    uint32 `json:"seq" yaml:"seq"`
+}
+
+func (s Stamp) Compare(other Stamp) int {
+	if order := cmp.Compare(s.Millis, other.Millis); order != 0 {
+		return order
+	}
+	return cmp.Compare(s.Seq, other.Seq)
+}
+
+func (s Stamp) Tick(now time.Time, observed Stamp) Stamp {
+	if s.Compare(observed) < 0 {
+		s = observed
+	}
+	if wall := now.UnixMilli(); wall > s.Millis {
+		return Stamp{Millis: wall}
+	}
+	s.Seq++
+	if s.Seq == 0 {
+		s.Millis++
+	}
+	return s
+}
+
+type Field struct {
+	Value string `json:"value" yaml:"value"`
+	Stamp Stamp  `json:"stamp" yaml:"stamp"`
+	Sig   string `json:"sig" yaml:"sig"`
+}
+
+type Record struct {
+	Device   DeviceID `json:"device" yaml:"device"`
+	Name     Field    `json:"name" yaml:"name"`
+	IPv4     Field    `json:"ipv4" yaml:"ipv4"`
+	Exit     Field    `json:"exit" yaml:"exit"`
+	LastSeen int64    `json:"-" yaml:"last_seen_ms,omitempty"`
+}
+
+func fieldBytes(id RoomID, label string, field Field) []byte {
+	data, _ := json.Marshal(struct {
+		Label string
+		Value string
+		Stamp Stamp
+	}{label, field.Value, field.Stamp})
+	return append(append([]byte(domain+"field/"), id[:]...), data...)
+}
+
+func signField(id RoomID, key ed25519.PrivateKey, label, value string, stamp Stamp) Field {
+	field := Field{Value: value, Stamp: stamp}
+	field.Sig = hex.EncodeToString(ed25519.Sign(key, fieldBytes(id, label, field)))
+	return field
+}
+
+func (id Identity) VerifyRecord(record Record, now time.Time) bool {
+	public, ok := parseDevice(record.Device)
+	if !ok || !ValidateName(record.Name.Value) || (record.Exit.Value != "true" && record.Exit.Value != "false") || !id.IPv4.IsValid() {
+		return false
+	}
+	addr, err := netip.ParseAddr(record.IPv4.Value)
+	if err != nil || !id.IPv4.Contains(addr) || addr == id.hostIPv4(0) || addr == id.hostIPv4(255) {
+		return false
+	}
+	for label, field := range map[string]Field{"name": record.Name, "ipv4": record.IPv4, "exit": record.Exit} {
+		if field.Stamp.Millis <= 0 || field.Stamp.Millis > now.Add(maxSkew).UnixMilli() || len(field.Sig) != 128 {
+			return false
+		}
+		sig, err := hex.DecodeString(field.Sig)
+		if err != nil || !ed25519.Verify(public, fieldBytes(id.RoomID, label, field), sig) {
+			return false
+		}
+	}
+	return true
+}
+
+func newest(left, right Field) Field {
+	order := left.Stamp.Compare(right.Stamp)
+	if order < 0 || (order == 0 && left.Value < right.Value) {
+		return right
+	}
+	return left
+}
+
+// MergeRecord merges already-verified fields belonging to the same author.
+func MergeRecord(left, right Record) Record {
+	if left.Device == "" {
+		return right
+	}
+	if left.Device != right.Device {
+		return left
+	}
+	return Record{left.Device, newest(left.Name, right.Name), newest(left.IPv4, right.IPv4), newest(left.Exit, right.Exit), max(left.LastSeen, right.LastSeen)}
+}
+
+func (id Identity) selfRecord(key ed25519.PrivateKey, local Record, name string, allowExit bool, stamp Stamp) Record {
+	if local.Device == "" {
+		local.Device = hex.EncodeToString(key.Public().(ed25519.PublicKey))
+		local.IPv4 = signField(id.RoomID, key, "ipv4", id.preferredIPv4(local.Device).String(), stamp)
+	}
+	if local.Name.Value != name {
+		local.Name = signField(id.RoomID, key, "name", name, stamp)
+	}
+	if value := strconv.FormatBool(allowExit); local.Exit.Value != value {
+		local.Exit = signField(id.RoomID, key, "exit", value, stamp)
+	}
+	return local
+}
+
+// AllocateIPv4 separates preferred claims from effective addresses. Winners
+// reserve their preferred address before any loser probes for a free slot.
+func (id Identity) AllocateIPv4(records []Record) map[DeviceID]netip.Addr {
+	result := make(map[DeviceID]netip.Addr)
+	if !id.IPv4.IsValid() {
+		return result
+	}
+	ordered := slices.Clone(records)
+	slices.SortFunc(ordered, func(left, right Record) int { return cmp.Compare(left.Device, right.Device) })
+	var occupied [256]bool
+	var collisions []Record
+	seen := make(map[DeviceID]bool)
+	for _, record := range ordered {
+		addr, err := netip.ParseAddr(record.IPv4.Value)
+		if err != nil || !id.IPv4.Contains(addr) || seen[record.Device] {
+			continue
+		}
+		slot := addr.As4()[3]
+		if slot == 0 || slot == 255 {
+			continue
+		}
+		seen[record.Device] = true
+		if occupied[slot] {
+			collisions = append(collisions, record)
+			continue
+		}
+		occupied[slot], result[record.Device] = true, addr
+	}
+	for _, record := range collisions {
+		addr := netip.MustParseAddr(record.IPv4.Value)
+		for offset := 1; offset < maxMembers; offset++ {
+			slot := 1 + (int(addr.As4()[3])-1+offset)%maxMembers
+			if !occupied[slot] {
+				occupied[slot], result[record.Device] = true, id.hostIPv4(slot)
+				break
+			}
+		}
+	}
+	return result
+}

@@ -237,7 +237,7 @@ func wantNRPT(c platform.Config) []nrptRule {
 	var rules []nrptRule
 	for len(names) > 0 {
 		n := min(len(names), nrptMaxNames)
-		rules = append(rules, nrptRule{names: names[:n], servers: strings.Join(servers, "; ")})
+		rules = append(rules, nrptRule{names: names[:n], servers: strings.Join(servers, ";")})
 		names = names[n:]
 	}
 	return rules

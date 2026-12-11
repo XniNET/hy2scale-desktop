@@ -31,6 +31,9 @@ type Server struct {
 	OnAnswer func(name string, addrs []netip.Addr, ttl time.Duration) error
 	// Timeout of one upstream exchange (0 = 5 s).
 	Timeout time.Duration
+	// BlockName returns NXDOMAIN without forwarding the normalized name.
+	BlockName   func(name string) bool
+	LookupLocal func(name string) (addrs []netip.Addr, handled bool)
 }
 
 func (s *Server) timeout() time.Duration {
@@ -57,6 +60,18 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 	var q dnsmessage.Message
 	if err := q.Unpack(query); err != nil {
 		return nil, err
+	}
+	if !q.Response && q.OpCode == 0 && len(q.Questions) == 1 && q.Questions[0].Class == dnsmessage.ClassINET {
+		question := q.Questions[0]
+		name := normalize(question.Name.String())
+		if s.LookupLocal != nil {
+			if addrs, handled := s.LookupLocal(name); handled {
+				return localAnswer(q, question, addrs)
+			}
+		}
+		if s.BlockName != nil && s.BlockName(name) {
+			return failure(q, dnsmessage.RCodeNameError), nil
+		}
 	}
 	if limit < 0 {
 		limit = udpLimit(q)
@@ -87,6 +102,28 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 		return truncatedReply(q, m), nil
 	}
 	return resp, nil
+}
+
+func localAnswer(query dnsmessage.Message, question dnsmessage.Question, addrs []netip.Addr) ([]byte, error) {
+	if len(addrs) == 0 {
+		return failure(query, dnsmessage.RCodeNameError), nil
+	}
+	answer := dnsmessage.Message{Header: query.Header, Questions: query.Questions}
+	answer.Response, answer.Authoritative = true, true
+	answer.RCode = dnsmessage.RCodeSuccess
+	for _, addr := range addrs {
+		record := dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: question.Name, Class: dnsmessage.ClassINET, TTL: 5}}
+		switch {
+		case addr.Is4() && (question.Type == dnsmessage.TypeA || question.Type == dnsmessage.TypeALL):
+			record.Body = &dnsmessage.AResource{A: addr.As4()}
+		case addr.Is6() && (question.Type == dnsmessage.TypeAAAA || question.Type == dnsmessage.TypeALL):
+			record.Body = &dnsmessage.AAAAResource{AAAA: addr.As16()}
+		default:
+			continue
+		}
+		answer.Answers = append(answer.Answers, record)
+	}
+	return answer.Pack()
 }
 
 // answers reports whether m is the answer to q: a response with q's ID,

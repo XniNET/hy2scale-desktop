@@ -14,6 +14,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
 	"github.com/xninets/hy2scale-desktop/internal/netstack"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"github.com/xninets/hy2scale-desktop/internal/platform"
 )
 
@@ -89,11 +90,40 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		h.dns.ServeTCP(h.ctx, conn)
 		return
 	}
+	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(dst.Addr()) {
+		upstream, err := manager.Dial(h.ctx, "tcp", h.overlaySource(manager, src, dst), dst)
+		if err != nil {
+			conn.Reset()
+			return
+		}
+		overlay.Bridge(h.ctx, conn, upstream, false)
+		return
+	}
+	rules := h.client.rules.Load()
+	if rules == nil {
+		conn.Reset()
+		return
+	}
+	defer closeOnCancel(rules.ctx, conn)()
+	if h.client.rejectDoH(dst) {
+		conn.Reset()
+		return
+	}
+	if manager := h.client.overlay.Load(); manager != nil {
+		if upstream, selected, err := manager.DialConfiguredExit(rules.ctx, "tcp", src.Port(), dst); selected {
+			if err != nil {
+				conn.Reset()
+				return
+			}
+			overlay.Bridge(rules.ctx, conn, upstream, false)
+			return
+		}
+	}
 	t := h.client.flows
 	host := h.client.eng.Names().Lookup(dst.Addr())
-	up, peeked, d, via, err := h.client.eng.DialTCP(h.ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	up, peeked, d, via, err := h.client.eng.DialTCP(rules.ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
 	if up != nil {
-		defer closeOnCancel(h.ctx, up)()
+		defer closeOnCancel(rules.ctx, up)()
 	}
 	fi := describe("tcp", src, dst, host, d)
 	fi.Via = via
@@ -199,11 +229,41 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		h.dns.ServeUDP(h.ctx, conn)
 		return
 	}
+	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(dst.Addr()) {
+		upstream, err := manager.Dial(h.ctx, "udp", h.overlaySource(manager, src, dst), dst)
+		if err != nil {
+			conn.Close()
+			h.stack.Unreachable(src, dst, 17)
+			return
+		}
+		overlay.Bridge(h.ctx, conn, upstream, true)
+		return
+	}
+	rules := h.client.rules.Load()
+	if rules == nil {
+		conn.Close()
+		return
+	}
+	defer closeOnCancel(rules.ctx, conn)()
+	if h.client.rejectDoH(dst) {
+		h.stack.Unreachable(src, dst, 17)
+		return
+	}
+	if manager := h.client.overlay.Load(); manager != nil {
+		if upstream, selected, err := manager.DialConfiguredExit(rules.ctx, "udp", src.Port(), dst); selected {
+			if err != nil {
+				h.stack.Unreachable(src, dst, 17)
+				return
+			}
+			overlay.Bridge(rules.ctx, conn, upstream, true)
+			return
+		}
+	}
 	t := h.client.flows
 	host := h.client.eng.Names().Lookup(dst.Addr())
-	up, d, via, err := h.client.eng.DialUDP(h.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	up, d, via, err := h.client.eng.DialUDP(rules.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
 	if up != nil {
-		defer closeOnCancel(h.ctx, up)()
+		defer closeOnCancel(rules.ctx, up)()
 	}
 	fi := describe("udp", src, dst, host, d)
 	fi.Via = via
@@ -230,7 +290,23 @@ func (h *handler) HandleEcho(e *netstack.Echo) {
 		e.Reply(nil)
 		return
 	}
-	ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
+	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(e.Dst) {
+		ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
+		defer cancel()
+		source := h.overlaySource(manager, netip.AddrPortFrom(e.Src, 0), netip.AddrPortFrom(e.Dst, 0))
+		if manager.Echo(ctx, source.Addr(), e.Dst) == nil {
+			e.Reply(nil)
+		}
+		return
+	}
+	rules := h.client.rules.Load()
+	if rules == nil {
+		return
+	}
+	if manager := h.client.overlay.Load(); manager != nil && manager.SelectsExit(e.Dst) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(rules.ctx, 5*time.Second)
 	defer cancel()
 	conn, d, err := h.client.eng.DialEcho(ctx, e.Src, e.Dst)
 	if err != nil {

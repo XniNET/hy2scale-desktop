@@ -113,6 +113,7 @@ func (ns *Stack) Run(ctx context.Context) error {
 		}
 	}()
 	buf := make([]byte, 65535)
+	discovery, _ := ns.h.(discoveryHandler)
 	for {
 		n, err := ns.dev.Read(buf)
 		if err != nil {
@@ -125,6 +126,11 @@ func (ns *Stack) Run(ctx context.Context) error {
 			continue
 		}
 		p := buf[:n]
+		if discovery != nil {
+			if src, dst, payload, ok := ParseDiscovery(p); ok && discovery.HandleDiscovery(src, dst, payload) {
+				continue
+			}
+		}
 		if e := parseEcho(p); e != nil {
 			e.ns = ns
 			go ns.h.HandleEcho(e)
