@@ -4,13 +4,14 @@ import "encoding/binary"
 
 // RendezvousScope binds a secure channel to one transport address and generation.
 type RendezvousScope struct {
-	Room    RoomID
-	Epoch   uint64
-	Secret  [32]byte
-	Peer    DeviceID
-	Invite  MembershipHash
-	Mailbox bool
-	Listen  bool
+	Room       RoomID
+	Epoch      uint64
+	Secret     [32]byte
+	Peer       DeviceID
+	Invite     MembershipHash
+	Mailbox    bool
+	Listen     bool
+	Historical bool
 }
 
 func EpochRendezvous(network RoomID, epoch uint64, key GroupKey) RendezvousScope {

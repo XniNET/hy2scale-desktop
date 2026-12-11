@@ -96,6 +96,8 @@ type network struct {
 	saved                               uint64
 	membership                          *Membership
 	membershipState                     MembershipConfig
+	membershipLobbyEpoch                MembershipEpoch
+	membershipLobbyScope                RendezvousScope
 	lobby                               lobbyRuntime
 	membershipIO                        sync.Mutex
 	membershipRevision, membershipSaved uint64
@@ -186,6 +188,7 @@ func (manager *Manager) Apply(cfg Config) error {
 			}
 			replacement.membership, replacement.membershipState = restored.ledger, restored.state
 			replacement.membershipDurableEpoch = restored.ledger.State().Epoch.Commitment
+			replacement.updateRecoveryLobbiesLocked(restored.ledger.State(), time.Now())
 			current = replacement
 		}
 		current.mu.Lock()

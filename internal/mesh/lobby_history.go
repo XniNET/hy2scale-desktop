@@ -127,7 +127,13 @@ func PrepareLobbyAdmission(ledger *Membership, private ed25519.PrivateKey, reque
 
 func LobbyPage(ledger *Membership, request LobbyMessage, proposal *LobbyProposal) (LobbyMessage, bool, error) {
 	ledger.mu.RLock()
-	revision, tips, baseTips := ledger.state.Revision, slices.Clone(ledger.frontier), request.Tips
+	revision := ledger.state.Revision
+	if request.Cursor == nil && proposal == nil && revision == request.Known && slices.Equal(ledger.frontier, request.Tips) {
+		tips := slices.Clone(ledger.frontier)
+		ledger.mu.RUnlock()
+		return LobbyMessage{Known: revision, Tips: tips, BaseTips: request.Tips}, false, nil
+	}
+	tips, baseTips := slices.Clone(ledger.frontier), request.Tips
 	offset := 0
 	if request.Cursor != nil {
 		cursor := request.Cursor

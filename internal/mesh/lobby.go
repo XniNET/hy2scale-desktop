@@ -14,6 +14,10 @@ const (
 	lobbyBeacon     byte = 7
 	lobbyChunk           = MemoryRoomMaxFrameSize - 4 - SessionRecordOverhead
 	lobbyMaxMessage      = 2 * 1024 * 1024
+
+	lobbyAssemblyBudget = 2 * lobbyMaxMessage
+	lobbyAssemblyIdle   = 5 * time.Second
+	lobbyAssemblyMaxAge = 15 * time.Second
 )
 
 type LobbyCursor struct {
@@ -57,6 +61,7 @@ type LobbyHooks struct {
 	PeerLimit     int
 	Now           func() time.Time
 	Authorize     func(DeviceID) bool
+	Opened        func(*Session)
 	Request       func(*Session) (LobbyMessage, bool)
 	Handle        func(*Session, LobbyMessage) (LobbyMessage, bool)
 	Expire        func(time.Time)
@@ -77,9 +82,16 @@ type lobbyPeer struct {
 	seen      time.Time
 	started   time.Time
 	rotation  lobbyRotationOffer
-	assembly  []byte
-	chunks    uint16
-	next      uint16
+
+	assembly         []byte
+	chunks           uint16
+	next             uint16
+	assemblyStarted  time.Time
+	assemblyProgress time.Time
+}
+
+func (peer *lobbyPeer) assemblyExpired(stamp time.Time) bool {
+	return peer.chunks != 0 && (stamp.Sub(peer.assemblyProgress) >= lobbyAssemblyIdle || stamp.Sub(peer.assemblyStarted) >= lobbyAssemblyMaxAge)
 }
 
 func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, key ed25519.PrivateKey, hooks LobbyHooks) {
@@ -135,16 +147,29 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 		}
 	}
 	beacon := func() {
+		if scope.Historical {
+			return
+		}
 		var nonce [32]byte
 		rand.Read(nonce[:])
 		body := sessionHeaderFor(lobbyBeacon, nonce, now())
 		mac := sessionMAC(endpoint.state.macKey, local, Tag{}, body)
 		_ = stream.Send(ctx, Tag{}, append(body, mac[:]...))
 	}
+	resetAssembly := func(peer *lobbyPeer) {
+		buffered -= cap(peer.assembly)
+		clear(peer.assembly)
+		peer.assembly, peer.chunks, peer.next = nil, 0, 0
+		peer.assemblyStarted, peer.assemblyProgress = time.Time{}, time.Time{}
+	}
+	defer func() {
+		for _, peer := range peers {
+			resetAssembly(peer)
+		}
+	}()
 	remove := func(tag Tag, peer *lobbyPeer) {
 		if peer != nil {
-			buffered -= len(peer.assembly)
-			clear(peer.assembly)
+			resetAssembly(peer)
 			delete(peers, tag)
 		}
 	}
@@ -170,6 +195,9 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 				}
 				if peer.session == nil {
 					continue
+				}
+				if peer.assemblyExpired(stamp) {
+					resetAssembly(peer)
 				}
 				var packet lobbyPacket
 				if ready {
@@ -200,7 +228,7 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 			}
 			stamp := now()
 			if frame.Body[1] == lobbyBeacon {
-				if scope.Mailbox && scope.Listen || !scope.Mailbox && string(local[:]) >= string(frame.Sender[:]) || peer != nil || len(peers) >= hooks.PeerLimit || len(frame.Body) != sessionHeader+sessionMACSize || !sessionFresh(sessionTimestamp(frame.Body), stamp, sessionWindow) {
+				if scope.Mailbox && scope.Listen || !scope.Mailbox && !scope.Historical && string(local[:]) >= string(frame.Sender[:]) || peer != nil || len(peers) >= hooks.PeerLimit || len(frame.Body) != sessionHeader+sessionMACSize || !sessionFresh(sessionTimestamp(frame.Body), stamp, sessionWindow) {
 					continue
 				}
 				mac := sessionMAC(endpoint.state.macKey, frame.Sender, Tag{}, frame.Body[:sessionHeader])
@@ -222,7 +250,7 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 			}
 			switch SessionFrameType(frame.Body) {
 			case SessionB1, SessionMailboxHello:
-				if peer != nil || len(peers) >= hooks.PeerLimit || (!scope.Mailbox && string(frame.Sender[:]) >= string(local[:])) {
+				if scope.Historical || peer != nil || len(peers) >= hooks.PeerLimit {
 					continue
 				}
 				var pending *SessionResponder
@@ -245,6 +273,11 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 				session, body, err := peer.initiator.Finish(frame.Sender, frame.Body)
 				if err == nil && hooks.Authorize(session.Peer()) && stream.Send(ctx, frame.Sender, body) == nil {
 					peer.session, peer.initiator, peer.seen = session, nil, stamp
+					if hooks.Opened != nil {
+						hooks.Opened(session)
+					}
+				} else {
+					remove(frame.Sender, peer)
 				}
 			case SessionB4:
 				if peer == nil || peer.responder == nil {
@@ -253,46 +286,74 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 				session, err := peer.responder.Confirm(frame.Sender, frame.Body)
 				if err == nil && hooks.Authorize(session.Peer()) {
 					peer.session, peer.responder, peer.seen = session, nil, stamp
+					if hooks.Opened != nil {
+						hooks.Opened(session)
+					}
 				}
 			case SessionB5:
 				if peer == nil || peer.session == nil || len(frame.Body) > lobbyChunk+4+SessionRecordOverhead {
 					continue
 				}
 				chunk, err := peer.session.Open(frame.Sender, frame.Body)
-				if err != nil || len(chunk) <= 4 {
+				if err != nil {
 					continue
 				}
-				if !hooks.Authorize(peer.session.Peer()) {
+				if len(chunk) <= 4 || !hooks.Authorize(peer.session.Peer()) {
+					resetAssembly(peer)
 					clear(chunk)
 					continue
 				}
 				peer.seen = stamp
+				if peer.assemblyExpired(stamp) {
+					resetAssembly(peer)
+				}
 				total, index := binary.BigEndian.Uint16(chunk[:2]), binary.BigEndian.Uint16(chunk[2:4])
 				if total == 0 || int(total) > (lobbyMaxMessage+lobbyChunk-1)/lobbyChunk || index >= total {
+					resetAssembly(peer)
 					clear(chunk)
 					continue
 				}
 				if index == 0 {
-					buffered -= len(peer.assembly)
-					clear(peer.assembly)
-					peer.assembly, peer.chunks, peer.next = nil, total, 0
+					resetAssembly(peer)
+					peer.chunks, peer.assemblyStarted = total, stamp
 				}
-				if index != peer.next || total != peer.chunks || len(peer.assembly)+len(chunk)-4 > lobbyMaxMessage || buffered+len(chunk)-4 > 2*lobbyMaxMessage {
+				need := len(peer.assembly) + len(chunk) - 4
+				if index != peer.next || total != peer.chunks || need > lobbyMaxMessage {
+					resetAssembly(peer)
 					clear(chunk)
 					continue
 				}
+				if current := cap(peer.assembly); need > current {
+					if need-current > lobbyAssemblyBudget-buffered {
+						for _, other := range peers {
+							if other != peer && other.assemblyExpired(stamp) {
+								resetAssembly(other)
+							}
+						}
+					}
+					available := current + lobbyAssemblyBudget - buffered
+					if need > available {
+						resetAssembly(peer)
+						clear(chunk)
+						continue
+					}
+					capacity := min(max(2*current, need), available, lobbyMaxMessage)
+					assembly := make([]byte, len(peer.assembly), capacity)
+					copy(assembly, peer.assembly)
+					clear(peer.assembly)
+					peer.assembly = assembly
+					buffered += capacity - current
+				}
 				peer.assembly = append(peer.assembly, chunk[4:]...)
-				buffered += len(chunk) - 4
 				clear(chunk)
 				peer.next++
+				peer.assemblyProgress = stamp
 				if peer.next != total {
 					continue
 				}
 				var packet lobbyPacket
 				err = json.Unmarshal(peer.assembly, &packet)
-				buffered -= len(peer.assembly)
-				clear(peer.assembly)
-				peer.assembly, peer.next, peer.chunks = nil, 0, 0
+				resetAssembly(peer)
 				if err != nil {
 					continue
 				}

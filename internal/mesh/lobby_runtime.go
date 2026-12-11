@@ -11,20 +11,18 @@ func (manager *Manager) syncLobby(ctx context.Context, current *network, stream 
 		Authorize: func(peer DeviceID) bool {
 			current.mu.Lock()
 			defer current.mu.Unlock()
+			return current.authorizeLobbyLocked(peer, scope)
+		},
+		Opened: func(session *Session) {
+			current.mu.Lock()
+			defer current.mu.Unlock()
+			peer := session.Peer()
 			state := current.membership.State()
-			if scope.Peer != "" && peer != scope.Peer {
-				return false
-			}
-			if scope.Invite != (MembershipHash{}) {
-				if pending := current.membershipState.PendingJoin; pending != nil {
-					return pending.Invite.ID() == scope.Invite && peer == pending.Invite.Issuer
+			if current.authorizeLobbyLocked(peer, scope) && !current.membershipState.Left && state.HasMember(current.device) && state.HasMember(peer) {
+				if _, generated := current.pairForLobbyLocked(peer); generated {
+					manager.refreshMembershipLocked(current)
 				}
-				return !current.membershipState.Left && LobbyCanAdmit(state, current.device)
 			}
-			if current.membershipState.PendingJoin != nil && current.admissionRecoveryLocked(scope) {
-				return !current.membershipState.Left
-			}
-			return state.HasMember(peer) && (state.HasMember(current.device) || current.membershipState.Left && !scope.Mailbox)
 		},
 		Request: func(session *Session) (LobbyMessage, bool) {
 			return manager.lobbyRequest(current, session, scope)
@@ -34,7 +32,7 @@ func (manager *Manager) syncLobby(ctx context.Context, current *network, stream 
 		},
 		Expire: func(now time.Time) { manager.expireLobby(current, now) },
 	}
-	if !scope.Mailbox && scope.Invite == (MembershipHash{}) {
+	if !scope.Historical && !scope.Mailbox && scope.Invite == (MembershipHash{}) {
 		hooks.RotationState = func() (MembershipState, bool) {
 			current.mu.Lock()
 			defer current.mu.Unlock()
@@ -46,4 +44,36 @@ func (manager *Manager) syncLobby(ctx context.Context, current *network, stream 
 		}
 	}
 	RunLobby(ctx, stream, scope, current.key, hooks)
+}
+
+func (current *network) authorizeLobbyLocked(peer DeviceID, scope RendezvousScope) bool {
+	if current.ctx.Err() != nil || !current.lobbyEnabledLocked() || scope.Peer != "" && peer != scope.Peer {
+		return false
+	}
+	state := current.membership.State()
+	if scope.Historical {
+		if current.membershipState.Left || !state.HasMember(peer) || !state.HasMember(current.device) || scope.Room == current.membershipLobbyScope.Room {
+			return false
+		}
+		now := time.Now()
+		for _, lobby := range current.membershipState.RecoveryLobbies {
+			if lobby.scope() == scope && lobby.retained(state.Epoch.Number, now) {
+				return true
+			}
+		}
+		return false
+	}
+	if scope.Invite != (MembershipHash{}) {
+		if pending := current.membershipState.PendingJoin; pending != nil {
+			return pending.Invite.ID() == scope.Invite && peer == pending.Invite.Issuer
+		}
+		return !current.membershipState.Left && LobbyCanAdmit(state, current.device)
+	}
+	if current.membershipState.PendingJoin != nil && current.admissionRecoveryLocked(scope) {
+		return !current.membershipState.Left
+	}
+	if !scope.Mailbox && (scope.Epoch != state.Epoch.Number || !current.membershipState.Left && scope.Room != current.membershipLobbyScope.Room) {
+		return false
+	}
+	return state.HasMember(peer) && (state.HasMember(current.device) || current.membershipState.Left && !scope.Mailbox)
 }

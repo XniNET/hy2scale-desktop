@@ -45,6 +45,10 @@ func (current *network) lobbyRequestLocked(peer DeviceID, session *Session, scop
 		return LobbyMessage{}, false
 	}
 	state := current.membership.State()
+	if scope.Historical || (current.membershipState.PendingJoin == nil && !scope.Mailbox &&
+		scope.Invite == (MembershipHash{}) && scope.Epoch != state.Epoch.Number) {
+		return LobbyMessage{}, false
+	}
 	message := LobbyMessage{Request: true}
 	base := current.membership
 	if pending := current.membershipState.PendingJoin; pending != nil {
@@ -86,13 +90,8 @@ func (current *network) lobbyRequestLocked(peer DeviceID, session *Session, scop
 		message.WantKey = false
 	}
 	if state.HasMember(peer) && state.HasMember(current.device) && current.device < peer {
-		if pair, generated := current.pairForLobbyLocked(peer); pair != ([32]byte{}) {
-			if generated {
-				current.membershipRevision++
-			}
-			if !generated && current.membershipRevision == current.membershipSaved {
-				message.Pair = &pair
-			}
+		if pair := current.membershipState.MailboxPairs[peer]; pair != ([32]byte{}) && current.membershipRevision == current.membershipSaved {
+			message.Pair = &pair
 		}
 	}
 	if download := current.lobby.downloads[session.ID()]; download != nil {
@@ -256,18 +255,63 @@ func (manager *Manager) serveLobby(current *network, session *Session, scope Ren
 	return reply, ready
 }
 
+func (current *network) allowsLobbyMessageLocked(peer DeviceID, scope RendezvousScope, message LobbyMessage) bool {
+	return current.ctx.Err() == nil && current.lobbyEnabledLocked() && (!scope.Historical || message.Request) &&
+		current.authorizeLobbyLocked(peer, scope) && ValidLobbyTips(message.Known, message.Tips)
+}
+
+func (current *network) needsLobbyPairLocked(peer DeviceID, message LobbyMessage) bool {
+	if message.Pair == nil || *message.Pair == ([32]byte{}) || peer >= current.device ||
+		current.membershipState.MailboxPairs[peer] != ([32]byte{}) {
+		return false
+	}
+	state := current.membership.State()
+	return state.HasMember(peer) && state.HasMember(current.device)
+}
+
+func (current *network) isSyncedLobbySupplementLocked(sessionID [32]byte, message LobbyMessage) bool {
+	if current.membershipState.PendingJoin != nil || current.lobby.downloads[sessionID] != nil ||
+		message.Join != nil || message.Complete != nil || message.Cursor != nil || message.Offset != 0 ||
+		message.Failure || message.Preparing || message.More || message.Offer != nil || len(message.Entries) != 0 {
+		return false
+	}
+	ledger := current.membership
+	ledger.mu.RLock()
+	defer ledger.mu.RUnlock()
+	return ledger.state.Revision == message.Known && slices.Equal(ledger.frontier, message.Tips)
+}
+
 func (manager *Manager) handleLobby(current *network, session *Session, scope RendezvousScope, message LobbyMessage) (LobbyMessage, bool) {
 	peer := session.Peer()
 	sessionID := session.ID()
+	if message.Join == nil {
+		current.mu.Lock()
+		if !current.allowsLobbyMessageLocked(peer, scope, message) {
+			current.mu.Unlock()
+			return LobbyMessage{}, false
+		}
+		if !current.needsLobbyPairLocked(peer, message) {
+			if message.Request {
+				reply, ready := manager.serveLobby(current, session, scope, message, time.Now())
+				current.mu.Unlock()
+				return reply, ready
+			}
+			if message.EpochKey == nil && current.isSyncedLobbySupplementLocked(sessionID, message) {
+				current.mu.Unlock()
+				return LobbyMessage{}, false
+			}
+		}
+		current.mu.Unlock()
+	}
 	manager.rangeTxnMu.Lock()
 	defer manager.rangeTxnMu.Unlock()
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	if current.ctx.Err() != nil || !current.lobbyEnabledLocked() || !ValidLobbyTips(message.Known, message.Tips) {
+	if !current.allowsLobbyMessageLocked(peer, scope, message) {
 		return LobbyMessage{}, false
 	}
 	now := time.Now()
-	if message.Pair != nil && *message.Pair != ([32]byte{}) && peer < current.device && current.membership.State().HasMember(peer) && current.membership.State().HasMember(current.device) && current.membershipState.MailboxPairs[peer] == ([32]byte{}) {
+	if current.needsLobbyPairLocked(peer, message) {
 		current.setPairLocked(peer, *message.Pair)
 		manager.refreshMembershipLocked(current)
 	}
@@ -297,6 +341,14 @@ func (manager *Manager) handleLobby(current *network, session *Session, scope Re
 	}
 	state := current.membership.State()
 	download := current.lobby.downloads[sessionID]
+	if current.isSyncedLobbySupplementLocked(sessionID, message) {
+		if (state.HasMember(current.device) || current.membershipState.Left) &&
+			current.installLobbyEpochKeyLocked(peer, state, message.EpochKey) {
+			current.lobby.staged, current.lobby.ack, current.lobby.failure = nil, MembershipHash{}, ""
+			manager.refreshMembershipLocked(current)
+		}
+		return LobbyMessage{}, false
+	}
 	if message.Offset == 0 && (download == nil || download.cursor.Revision != message.Known || download.preparing != message.Preparing) {
 		if download == nil && len(current.lobby.downloads) >= 4 && message.More {
 			return LobbyMessage{}, false
@@ -403,10 +455,8 @@ func (manager *Manager) handleLobby(current *network, session *Session, scope Re
 	}
 	merged := current.membership.State()
 	changed := state.Revision != merged.Revision
-	if offer := message.EpochKey; offer != nil && merged.HasMember(peer) && !merged.NeedsRotation {
-		if _, err := current.membership.EpochKey(current.key); err != nil && current.membership.InstallEpochKey(current.key, offer.Number, offer.Commitment, offer.Key) {
-			changed = true
-		}
+	if current.installLobbyEpochKeyLocked(peer, merged, message.EpochKey) {
+		changed = true
 	}
 	if pending != nil && merged.HasMember(current.device) && message.Pair != nil && *message.Pair != ([32]byte{}) {
 		current.setPairLocked(peer, *message.Pair)
@@ -422,4 +472,13 @@ func (manager *Manager) handleLobby(current *network, session *Session, scope Re
 		manager.refreshMembershipLocked(current)
 	}
 	return LobbyMessage{}, false
+}
+
+func (current *network) installLobbyEpochKeyLocked(peer DeviceID, state MembershipState, offer *LobbyOffer) bool {
+	if offer == nil || !state.HasMember(peer) || state.NeedsRotation {
+		return false
+	}
+	key, err := current.membership.EpochKey(current.key)
+	clear(key[:])
+	return err != nil && current.membership.InstallEpochKey(current.key, offer.Number, offer.Commitment, offer.Key)
 }

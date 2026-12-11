@@ -21,19 +21,20 @@ var (
 )
 
 type MembershipConfig struct {
-	RangeChangedAt int64                 `yaml:"range_changed_at,omitempty"`
-	Founder        DeviceID              `yaml:"founder"`
-	Entries        []MembershipEntry     `yaml:"entries,omitempty"`
-	Invite         string                `yaml:"invite,omitempty"`
-	PendingJoin    *JoinRequest          `yaml:"pending_join,omitempty"`
-	JoinAdmitter   DeviceID              `yaml:"join_admitter,omitempty"`
-	JoinCandidate  *LobbyOffer           `yaml:"join_candidate,omitempty"`
-	MyIPv4         netip.Addr            `yaml:"my_ipv4,omitempty"`
-	Forgotten      []DeviceID            `yaml:"forgotten,omitempty"`
-	Left           bool                  `yaml:"left,omitempty"`
-	EpochSecret    GroupKey              `yaml:"epoch_secret,omitempty"`
-	MailboxPairs   map[DeviceID][32]byte `yaml:"mailbox_pairs,omitempty"`
-	IssuedInvites  []string              `yaml:"issued_invites,omitempty"`
+	RangeChangedAt  int64                 `yaml:"range_changed_at,omitempty"`
+	Founder         DeviceID              `yaml:"founder"`
+	Entries         []MembershipEntry     `yaml:"entries,omitempty"`
+	Invite          string                `yaml:"invite,omitempty"`
+	PendingJoin     *JoinRequest          `yaml:"pending_join,omitempty"`
+	JoinAdmitter    DeviceID              `yaml:"join_admitter,omitempty"`
+	JoinCandidate   *LobbyOffer           `yaml:"join_candidate,omitempty"`
+	MyIPv4          netip.Addr            `yaml:"my_ipv4,omitempty"`
+	Forgotten       []DeviceID            `yaml:"forgotten,omitempty"`
+	Left            bool                  `yaml:"left,omitempty"`
+	EpochSecret     GroupKey              `yaml:"epoch_secret,omitempty"`
+	RecoveryLobbies []RecoveryLobby       `yaml:"recovery_lobbies,omitempty"`
+	MailboxPairs    map[DeviceID][32]byte `yaml:"mailbox_pairs,omitempty"`
+	IssuedInvites   []string              `yaml:"issued_invites,omitempty"`
 }
 
 func (state MembershipConfig) clone() MembershipConfig {
@@ -59,6 +60,7 @@ func (state MembershipConfig) clone() MembershipConfig {
 	}
 	state.Forgotten = slices.Clone(state.Forgotten)
 	state.MailboxPairs = maps.Clone(state.MailboxPairs)
+	state.RecoveryLobbies = slices.Clone(state.RecoveryLobbies)
 	state.IssuedInvites = slices.Clone(state.IssuedInvites)
 	return state
 }
@@ -168,8 +170,13 @@ func restoreMembership(room RoomID, key ed25519.PrivateKey, state MembershipConf
 	} else if len(state.Entries) == 0 && !state.Left {
 		return nil, state, ErrMembershipInvalid
 	}
+	projection := ledger.State()
+	if state.Left || !projection.HasMember(device) {
+		state.RecoveryLobbies = nil
+	} else {
+		state.RecoveryLobbies = pruneRecoveryLobbies(state.RecoveryLobbies, projection.Epoch.Number, time.Now())
+	}
 	if state.EpochSecret != (GroupKey{}) {
-		projection := ledger.State()
 		if state.Left && projection.NeedsRotation && !projection.HasMember(device) && ValidateEpochKey(room, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
 			return ledger, state, nil
 		}
@@ -210,6 +217,7 @@ func (manager *Manager) refreshMembershipLocked(current *network) {
 	}
 	current.membershipRevision++
 	state := current.membership.State()
+	current.updateRecoveryLobbiesLocked(state, time.Now())
 	pruneMailboxPairs(&current.membershipState, state, current.device)
 	if state.NeedsRotation || state.Epoch.Commitment != current.membershipDurableEpoch || !state.HasMember(current.device) {
 		current.setDataEpochLocked(Identity{})
@@ -318,6 +326,7 @@ func (current *network) persistentMembershipLocked() MembershipConfig {
 	state := current.membershipState.clone()
 	state.Entries = current.membership.Entries()
 	projection := current.membership.State()
+	state.RecoveryLobbies = pruneRecoveryLobbies(state.RecoveryLobbies, projection.Epoch.Number, time.Now())
 	if key, err := current.membership.StoredEpochKey(current.key); err == nil {
 		state.EpochSecret = key
 	} else if !state.Left || !projection.NeedsRotation || !ValidateEpochKey(projection.NetworkID, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
@@ -488,6 +497,9 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 	}
 	projected := ledger.State()
 	pruneMailboxPairs(&state, projected, current.device)
+	if state.Left || !projected.HasMember(current.device) {
+		state.RecoveryLobbies = nil
+	}
 	if projected.HasMember(current.device) {
 		state.RangeChangedAt = manager.projectedRangePriorityLocked(current, projected.Settings, state.RangeChangedAt)
 	}
@@ -526,6 +538,7 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 		return nil
 	}
 	current.membership = ledger
+	current.updateRecoveryLobbiesLocked(projected, time.Now())
 	current.membershipDurableEpoch = ledger.State().Epoch.Commitment
 	manager.deriveMembershipLocked(current)
 	current.refreshMembershipSelfLocked()

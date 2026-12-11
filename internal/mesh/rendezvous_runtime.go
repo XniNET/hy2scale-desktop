@@ -32,6 +32,13 @@ func (current *network) rendezvousScopesLocked(now time.Time) []RendezvousScope 
 	} else if key := current.membershipState.EpochSecret; current.membershipState.Left && state.NeedsRotation && ValidateEpochKey(state.NetworkID, state.Epoch.Number, state.Epoch.Commitment, key) {
 		return []RendezvousScope{EpochRendezvous(state.NetworkID, state.Epoch.Number, key)}
 	}
+	if state.HasMember(current.device) && !current.membershipState.Left {
+		for _, lobby := range current.membershipState.RecoveryLobbies {
+			if lobby.Room != current.membershipLobbyScope.Room && lobby.retained(state.Epoch.Number, now) {
+				scopes = append(scopes, lobby.scope())
+			}
+		}
+	}
 	for peer, secret := range current.membershipState.MailboxPairs {
 		if !state.HasMember(peer) || !state.HasMember(current.device) {
 			continue
