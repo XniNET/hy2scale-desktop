@@ -117,6 +117,6 @@ func dialMemberExit(ctx context.Context, current *network, device DeviceID, path
 	return flow, nil
 }
 
-func systemExitDial(ctx context.Context, protocol string, _, target netip.AddrPort) (net.Conn, error) {
-	return sockmark.DialContext(ctx, protocol, target.String())
+func systemExitDial(ctx context.Context, flow Flow) (net.Conn, error) {
+	return sockmark.DialContext(ctx, flow.Protocol, flow.Destination.String())
 }

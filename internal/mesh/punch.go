@@ -110,7 +110,7 @@ func (plane *relay) punchDevice(tag Tag) DeviceID {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	for device, live := range plane.presence {
-		if live.tag == tag && device != current.device && plane.validPeerLocked(device, tag) {
+		if live.tag == tag && device != current.device && plane.validPeerLocked(device, tag) && (!plane.public || !current.nodePeerLocked(device)) {
 			return device
 		}
 	}
@@ -137,6 +137,9 @@ func (plane *relay) punchGatherer(call punch.Caller) punch.Gatherer {
 			return nil, net.InvalidAddrError("invalid injected punch socket")
 		}
 		return gatherer
+	}
+	if plane.public {
+		return plane.publicPunchGatherer(gatherer)
 	}
 	if room, ok := plane.manager.room.(PunchRoom); ok {
 		if reflectorCall := room.PunchReflectorCaller(); reflectorCall != nil {

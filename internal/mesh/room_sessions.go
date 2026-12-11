@@ -25,6 +25,7 @@ func (manager *Manager) runRooms(current *network) {
 	defer ticker.Stop()
 	sessions := make(map[string]*roomSession)
 	lobbies := make(map[rendezvousRoute]*roomSession)
+	publicRooms := make(map[publicRoute]publicRoom)
 	var extra string
 	var probe RoomTarget
 	provider, realRooms := manager.room.(*CoreRoom)
@@ -34,9 +35,12 @@ func (manager *Manager) runRooms(current *network) {
 		current.mu.Lock()
 		enabled, pins := current.cfg.Enabled, current.cfg.DERP
 		wireID := current.dataRoomLocked()
-		scopes := current.rendezvousScopesLocked(time.Now())
+		now := time.Now()
+		scopes := current.rendezvousScopesLocked(now)
+		publicScopes := current.publicScopesLocked(scopes)
 		hints := current.lobbyHintsLocked()
 		current.mu.Unlock()
+		manager.reconcilePublicRooms(current, publicRooms, publicScopes, wireID, now)
 		for id, session := range sessions {
 			select {
 			case <-session.done:

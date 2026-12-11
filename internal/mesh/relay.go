@@ -39,6 +39,7 @@ type InboundDial func(context.Context, string, netip.AddrPort, netip.AddrPort) (
 
 type relay struct {
 	roomID    string
+	public    bool
 	wireID    Identity
 	presence  map[DeviceID]presence
 	discovery *discoveryPlane
@@ -205,7 +206,7 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	allowed := current.cfg.Enabled && current.memberLocked(current.device) && plane.validPeerLocked(device, tag) && sourceAllowed && targetAllowed
 	link := current.packetLink
 	var flow Flow
-	if allowed && link != nil {
+	if allowed && (link != nil || isExit) {
 		flow = Flow{current.id.RoomID, current.packetMemberLocked(device, ipv4), source.Addr(), target, protocol}
 	}
 	current.mu.Unlock()
@@ -227,10 +228,11 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	dial := plane.manager.inbound
 	plane.manager.inboundMu.RUnlock()
 	if isExit {
-		dial = systemExitDial
+		exitDial := systemExitDial
 		if link != nil {
-			dial = link.dialExit
+			exitDial = link.dialExit
 		}
+		dial = func(ctx context.Context, _ string, _, _ netip.AddrPort) (net.Conn, error) { return exitDial(ctx, flow) }
 		flowCtx, cancelFlow := context.WithCancel(ctx)
 		stop := context.AfterFunc(exitCtx, cancelFlow)
 		defer stop()

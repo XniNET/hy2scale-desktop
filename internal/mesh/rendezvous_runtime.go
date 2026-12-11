@@ -6,6 +6,16 @@ import (
 	"time"
 )
 
+func (current *network) publicEnabledLocked() bool {
+	if current.membership == nil || current.membershipState.Left {
+		return false
+	}
+	if pending := current.membershipState.PendingJoin; pending != nil && pending.Invite.Settings != nil {
+		return !pending.Invite.Settings.PublicDisabled
+	}
+	return !current.membership.State().Settings.PublicDisabled
+}
+
 func (current *network) rendezvousScopesLocked(now time.Time) []RendezvousScope {
 	if current.membership == nil || !current.lobbyEnabledLocked() {
 		return nil

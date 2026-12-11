@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"encoding/json"
+	"math/rand/v2"
 	"slices"
 	"time"
 )
@@ -72,8 +73,10 @@ func (manager *Manager) persist(current *network) {
 }
 
 func (manager *Manager) syncMembers(ctx context.Context, current *network, wireID Identity, stream MemberStream, target RoomTarget) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	manager.syncMemberPlane(ctx, current, wireID, wireID.RoomID, stream, target.NodeID, false)
+}
+
+func (manager *Manager) syncMemberPlane(ctx context.Context, current *network, wireID Identity, epochRoom RoomID, stream MemberStream, roomID string, public bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer stream.Close()
 	defer cancel()
@@ -82,20 +85,22 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, wireI
 		return
 	}
 	defer plane.close()
-	plane.roomID = target.NodeID
+	plane.roomID, plane.public = roomID, public
 	plane.presence = make(map[DeviceID]presence)
-	plane.discovery = manager.startDiscovery(ctx, plane)
+	if !public {
+		plane.discovery = manager.startDiscovery(ctx, plane)
+	}
 	current.mu.Lock()
-	if ctx.Err() != nil || current.dataRoomLocked().RoomID != wireID.RoomID || !current.memberLocked(current.device) {
+	if ctx.Err() != nil || current.dataRoomLocked().RoomID != epochRoom || !current.memberLocked(current.device) {
 		current.mu.Unlock()
 		return
 	}
-	current.rooms[target.NodeID] = plane
+	current.rooms[roomID] = plane
 	current.mu.Unlock()
 	defer func() {
 		current.mu.Lock()
-		if current.rooms[target.NodeID] == plane {
-			delete(current.rooms, target.NodeID)
+		if current.rooms[roomID] == plane {
+			delete(current.rooms, roomID)
 		}
 		current.mu.Unlock()
 	}()
@@ -127,11 +132,15 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, wireI
 				frame.Body = frame.Body[1:]
 				plane.receiveMember(aead, frame, time.Now())
 			case relayPacket:
-				plane.packets.receive(frame)
+				if !public {
+					plane.packets.receive(frame)
+				}
 			case punchFrame:
 				plane.receivePunch(frame)
 			case discoveryFrame:
-				plane.discovery.offer(frame)
+				if !public {
+					plane.discovery.offer(frame)
+				}
 			}
 		}
 	}()
@@ -140,20 +149,23 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, wireI
 	for ctx.Err() == nil {
 		current.mu.Lock()
 		record := current.records[current.device]
-		records := current.snapshotLocked()
 		var peers []Tag
 		for device, live := range plane.presence {
-			if device != current.device && plane.validPeerLocked(device, live.tag) {
+			if device != current.device && plane.validPeerLocked(device, live.tag) && (!public || !current.nodePeerLocked(device)) {
 				peers = append(peers, live.tag)
 			}
 		}
 		var rooms []string
 		for name, joined := range current.rooms {
-			if name != "" && len(name) <= 63 && joined.packets.ctx.Err() == nil {
+			if !joined.public && name != "" && len(name) <= 63 && joined.packets.ctx.Err() == nil {
 				rooms = append(rooms, name)
 			}
 		}
 		var gossip []memberMessage
+		var records []Record
+		if !public {
+			records = current.snapshotLocked()
+		}
 		for range min(4, len(records)) {
 			member := records[position%len(records)]
 			position = (position + 1) % len(records)
@@ -184,11 +196,16 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, wireI
 		for _, message := range gossip {
 			send(message)
 		}
+		delay := time.Second
+		if public {
+			delay = 2*time.Second + rand.N(time.Second)
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
-			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
+		timer.Stop()
 	}
 }
 
@@ -217,12 +234,12 @@ func (plane *relay) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) 
 		if message.Time < now.Add(-onlineTTL).UnixMilli() || message.Time > now.Add(onlineTTL).UnixMilli() {
 			return
 		}
-		public, _ := parseDevice(message.Record.Device)
+		public, ok := parseDevice(message.Record.Device)
 		tag := frame.Sender
 		if message.ProofTag != nil {
 			tag = *message.ProofTag
 		}
-		if tag == (Tag{}) || !ed25519.Verify(public, liveProof(plane.wireID, tag, message.Time, message.Rooms), message.Proof) {
+		if !ok || tag == (Tag{}) || !ed25519.Verify(public, liveProof(plane.wireID, tag, message.Time, message.Rooms), message.Proof) {
 			return
 		}
 	}
@@ -233,7 +250,7 @@ func (plane *relay) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) 
 	}
 	current.mergeLocked(message.Record)
 	member := current.records[message.Record.Device]
-	if message.Time > current.announced[member.Device].time {
+	if !plane.public && message.Time > current.announced[member.Device].time {
 		forward := message
 		if forward.ProofTag == nil {
 			forward.ProofTag = &frame.Sender

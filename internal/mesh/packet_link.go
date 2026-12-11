@@ -58,7 +58,7 @@ type DestinationHook func(context.Context, Flow) Destination
 
 // OutboundDial dials an exit destination. The UDP variant must return a
 // connected, message-oriented net.Conn, with one datagram per Read/Write.
-type OutboundDial func(context.Context, RoomID, netip.AddrPort) (net.Conn, error)
+type OutboundDial func(context.Context, Flow) (net.Conn, error)
 
 // PacketLink is a borrowed, concurrent whole-IP packet endpoint for a network.
 // The manager owns its lifetime. Packets written come from the host; packets
@@ -368,17 +368,17 @@ func (link *PacketLink) admit(ctx context.Context, flow Flow, exit bool) bool {
 	}
 }
 
-func (link *PacketLink) dialExit(ctx context.Context, protocol string, source, target netip.AddrPort) (net.Conn, error) {
+func (link *PacketLink) dialExit(ctx context.Context, flow Flow) (net.Conn, error) {
 	link.mu.Lock()
 	dial := link.exitTCP
-	if protocol == "udp" {
+	if flow.Protocol == "udp" {
 		dial = link.exitUDP
 	}
 	link.mu.Unlock()
 	if dial != nil {
-		return dial(ctx, link.network.id.RoomID, target)
+		return dial(ctx, flow)
 	}
-	return systemExitDial(ctx, protocol, source, target)
+	return systemExitDial(ctx, flow)
 }
 
 func (link *PacketLink) wireSource(source, target netip.Addr) netip.Addr {

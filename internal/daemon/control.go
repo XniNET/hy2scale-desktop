@@ -30,6 +30,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )
@@ -50,7 +51,9 @@ type File struct {
 	// left (the switch in the user interface sets it).
 	Connect bool `yaml:"connect" json:"connect"`
 
-	Overlay overlay.Config `yaml:"overlay,omitempty" json:"-"`
+	Overlay           overlay.Config           `yaml:"overlay,omitempty" json:"-"`
+	Rendezvous        mesh.PublicCatalogConfig `yaml:"rendezvous,omitempty" json:"-"`
+	RendezvousRouting []mesh.DHTNode           `yaml:"rendezvous_routing,omitempty" json:"-"`
 }
 
 // Load reads a configuration file and writes back startup migrations.
@@ -106,6 +109,7 @@ type Control struct {
 	file       *File
 	eventSlots chan struct{}
 	overlay    overlayControl
+	rendezvous rendezvousControl
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -318,6 +322,7 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	}
 	f.Connect = k.file.Connect // the switch sets it, not the editor
 	f.Overlay = k.file.Overlay
+	f.Rendezvous = k.file.Rendezvous
 	f.Capture = f.Capture.Defaults()
 	doc, err := k.doc(&f)
 	if err != nil {
@@ -709,6 +714,7 @@ func (k *Control) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /v1/events", k.events)
 	k.overlayRoutes(mux)
+	k.rendezvousRoutes(mux)
 	return mux
 }
 

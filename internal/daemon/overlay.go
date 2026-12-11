@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xninets/hy2scale-desktop/internal/client"
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
 
@@ -20,21 +21,36 @@ type overlayControl struct {
 	// Serialize API edits, Apply and Close. Member callbacks only take Control.mu.
 	mu           sync.Mutex
 	manager      *overlay.Manager
+	controller   *mesh.Controller
 	system       []client.OverlaySystemNetwork
 	systemFailed bool
 }
 
 // NewWithOverlayRoom attaches a room implementation to the daemon control.
-// A nil room keeps the local network configuration available without transport.
+// A nil room starts the manager without a node transport.
 func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf, room overlay.Room) *Control {
 	k := &Control{c: c, path: path, file: file, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
 	manager.SetMembershipSaver(k.saveOverlayMembership)
+	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	if err := manager.Apply(file.Overlay.Clone()); err != nil {
 		manager.Close()
 		log.Print("[overlay] invalid startup configuration")
 	} else {
 		k.overlay.manager = manager
+		k.overlay.controller = mesh.NewController(manager, mesh.ControllerStore{
+			Lock: &k.mu,
+			Load: func() mesh.Config { return k.file.Overlay },
+			Save: func(cfg mesh.Config) error {
+				next := *k.file
+				next.Overlay = cfg
+				if err := saveFile(k.path, &next); err != nil {
+					return err
+				}
+				k.file = &next
+				return nil
+			},
+		}, k.applyOverlay, k.reconcileOverlaySystemLocked)
 		if err := k.refreshOverlaySystemLocked(true); err != nil {
 			log.Printf("[overlay] startup system setup: %v", err)
 		}
@@ -57,6 +73,7 @@ func (k *Control) Close() {
 	if k.overlay.manager != nil {
 		k.overlay.manager.Close()
 		k.overlay.manager = nil
+		k.overlay.controller = nil
 		if k.c != nil {
 			_ = k.c.SetOverlay(nil)
 		}
@@ -105,39 +122,9 @@ func (k *Control) saveOverlayMembership(id string, state overlay.MembershipConfi
 
 var (
 	errNetworkMissing = errors.New("network not found")
-	errNetworkExists  = errors.New("network already exists")
 	errNetworkInvalid = errors.New("invalid network configuration")
 	errNetworkSave    = errors.New("could not save network configuration")
-	errNetworkApply   = errors.New("could not apply network configuration")
-	errNetworkRestore = errors.New("could not restore previous network configuration")
-	errNetworkOffline = errors.New("network manager unavailable")
 )
-
-func (k *Control) commitOverlay(checkRanges bool, edit func(*overlay.Config) error) (before, after overlay.Config, err error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	next := *k.file
-	next.Overlay = next.Overlay.Clone()
-	if err := edit(&next.Overlay); err != nil {
-		return before, after, err
-	}
-	if checkRanges {
-		if err := overlay.ValidateRangeChange(k.file.Overlay, next.Overlay); err != nil {
-			if errors.Is(err, overlay.ErrRangeConflict) {
-				return before, after, err
-			}
-			return before, after, errNetworkInvalid
-		}
-	} else if err := overlay.ValidateConfig(next.Overlay); err != nil {
-		return before, after, errNetworkInvalid
-	}
-	if err := saveFile(k.path, &next); err != nil {
-		return before, after, errNetworkSave
-	}
-	before = k.file.Overlay.Clone()
-	k.file = &next
-	return before, next.Overlay.Clone(), nil
-}
 
 func (k *Control) applyOverlay(cfg overlay.Config) error {
 	if err := k.overlay.manager.Apply(cfg); err != nil {
@@ -177,67 +164,28 @@ func (k *Control) reconcileOverlaySystemLocked() {
 	}
 }
 
-func (k *Control) editOverlay(w http.ResponseWriter, edit func(*overlay.Config) error) bool {
-	k.overlay.mu.Lock()
-	defer k.overlay.mu.Unlock()
-	return k.editOverlayLocked(w, edit)
-}
-
-func (k *Control) editOverlayLocked(w http.ResponseWriter, edit func(*overlay.Config) error) bool {
-	if k.overlay.manager == nil {
-		writeErr(w, http.StatusServiceUnavailable, errNetworkOffline)
-		return false
-	}
-	before, cfg, err := k.commitOverlay(true, edit)
-	if err == nil {
-		applyErr := k.applyOverlay(cfg)
-		if applyErr == nil {
-			return true
-		}
-		err = errNetworkApply
-		_, restored, restoreErr := k.commitOverlay(false, func(target *overlay.Config) error {
-			for idx := range before.Networks {
-				previous := &before.Networks[idx]
-				for _, current := range target.Networks {
-					if current.NetworkID == previous.NetworkID {
-						previous.Members = slices.Clone(current.Members)
-						previous.Membership = current.Membership
-						break
-					}
-				}
-			}
-			*target = before
-			return nil
-		})
-		if restoreErr != nil || (!errors.Is(applyErr, overlay.ErrRangeConflict) && k.applyOverlay(restored) != nil) {
-			err = errors.Join(err, errNetworkRestore)
-		} else if errors.Is(applyErr, overlay.ErrRangeConflict) {
-			err = applyErr
-		}
-	}
-	writeNetworkErr(w, err)
-	return false
-}
-
 func writeNetworkErr(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, errNetworkMissing), errors.Is(err, overlay.ErrMembershipNotFound):
-		writeErr(w, http.StatusNotFound, errNetworkMissing)
-	case errors.Is(err, errNetworkExists):
-		writeErr(w, http.StatusConflict, errNetworkExists)
-	case errors.Is(err, overlay.ErrRangeConflict):
-		writeErr(w, http.StatusConflict, err)
-	case errors.Is(err, overlay.ErrMembershipForbidden):
-		writeErr(w, http.StatusForbidden, err)
-	case errors.Is(err, errNetworkInvalid), errors.Is(err, overlay.ErrMembershipInvalid):
-		writeErr(w, http.StatusUnprocessableEntity, errNetworkInvalid)
-	case errors.Is(err, errNetworkOffline):
-		writeErr(w, http.StatusServiceUnavailable, errNetworkOffline)
-	case errors.Is(err, errNetworkApply), errors.Is(err, errNetworkSave):
-		writeErr(w, http.StatusInternalServerError, err)
-	default:
+	var failure *mesh.ControlError
+	if !errors.As(err, &failure) {
 		writeErr(w, http.StatusInternalServerError, errors.New("network operation failed"))
+		return
 	}
+	status := http.StatusInternalServerError
+	switch failure.Kind {
+	case mesh.ControlNotFound:
+		status = http.StatusNotFound
+	case mesh.ControlForbidden:
+		status = http.StatusForbidden
+	case mesh.ControlConflict:
+		status = http.StatusConflict
+	case mesh.ControlBadRequest:
+		status = http.StatusBadRequest
+	case mesh.ControlInvalid:
+		status = http.StatusUnprocessableEntity
+	case mesh.ControlUnavailable:
+		status = http.StatusServiceUnavailable
+	}
+	writeErr(w, status, failure)
 }
 
 type createNetwork struct {
@@ -250,6 +198,7 @@ type joinNetwork struct {
 }
 
 type patchNetwork struct {
+	Public     *bool           `json:"public"`
 	Name       *string         `json:"name"`
 	IPv4Range  *string         `json:"ipv4_range"`
 	MyIPv4     *string         `json:"my_ipv4"`
@@ -275,26 +224,12 @@ func readOverlayJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool
 	return true
 }
 
-func (k *Control) addNetwork(w http.ResponseWriter, build func(seed string) (overlay.NetworkConfig, error)) {
-	var id string
-	if !k.editOverlay(w, func(cfg *overlay.Config) error {
-		if cfg.DeviceSeed == "" {
-			cfg.DeviceSeed = overlay.NewDeviceSeed()
-		}
-		network, err := build(cfg.DeviceSeed)
-		if err != nil {
-			return errNetworkInvalid
-		}
-		if err := network.BindMembershipJoin(cfg.DeviceSeed); err != nil {
-			return errNetworkInvalid
-		}
-		id = network.NetworkID
-		if k.overlayIndex(*cfg, id) >= 0 {
-			return errNetworkExists
-		}
-		cfg.Networks = append(cfg.Networks, network)
-		return nil
-	}) {
+func (k *Control) addNetwork(w http.ResponseWriter, operation func(*mesh.Controller) (string, error)) {
+	k.overlay.mu.Lock()
+	defer k.overlay.mu.Unlock()
+	id, err := operation(k.overlay.controller)
+	if err != nil {
+		writeNetworkErr(w, err)
 		return
 	}
 	writeNetworkCreated(w, "id", id)
@@ -310,25 +245,26 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/networks", func(w http.ResponseWriter, r *http.Request) {
 		k.overlay.mu.Lock()
 		defer k.overlay.mu.Unlock()
-		if k.overlay.manager == nil {
-			writeErr(w, http.StatusServiceUnavailable, errNetworkOffline)
+		items, err := k.overlay.controller.List()
+		if err != nil {
+			writeNetworkErr(w, err)
 			return
 		}
-		writeJSON(w, nonNil(k.overlay.manager.List()))
+		writeJSON(w, nonNil(items))
 	})
 	mux.HandleFunc("POST /v1/networks/create", func(w http.ResponseWriter, r *http.Request) {
 		var req createNetwork
 		if readOverlayJSON(w, r, &req) {
-			k.addNetwork(w, func(seed string) (overlay.NetworkConfig, error) {
-				return overlay.NewMembershipNetwork(seed, req.Name, req.IPv4Range)
+			k.addNetwork(w, func(controller *mesh.Controller) (string, error) {
+				return controller.Create(req.Name, req.IPv4Range)
 			})
 		}
 	})
 	mux.HandleFunc("POST /v1/networks/join", func(w http.ResponseWriter, r *http.Request) {
 		var req joinNetwork
 		if readOverlayJSON(w, r, &req) {
-			k.addNetwork(w, func(string) (overlay.NetworkConfig, error) {
-				return overlay.JoinMembershipNetwork(strings.TrimSpace(req.Invite))
+			k.addNetwork(w, func(controller *mesh.Controller) (string, error) {
+				return controller.Join(req.Invite)
 			})
 		}
 	})
@@ -363,8 +299,8 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("POST /v1/networks/{id}/members/{device}/forget", func(w http.ResponseWriter, r *http.Request) {
-		k.withOverlayManager(w, func(manager *overlay.Manager) error {
-			return manager.ForgetMember(r.PathValue("id"), r.PathValue("device"))
+		k.withOverlayController(w, func(controller *mesh.Controller) error {
+			return controller.Forget(r.PathValue("id"), r.PathValue("device"))
 		})
 	})
 }
@@ -382,7 +318,7 @@ func (k *Control) networkInvite(w http.ResponseWriter, r *http.Request) {
 	if req.Expires != nil {
 		if json.Unmarshal(req.Expires, &expires) != nil ||
 			(expires != "1h" && expires != "24h" && expires != "7d" && expires != "never") {
-			writeNetworkErr(w, errNetworkInvalid)
+			writeErr(w, http.StatusUnprocessableEntity, errNetworkInvalid)
 			return
 		}
 	}
@@ -393,11 +329,7 @@ func (k *Control) networkInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	k.overlay.mu.Lock()
 	defer k.overlay.mu.Unlock()
-	if k.overlay.manager == nil {
-		writeNetworkErr(w, errNetworkOffline)
-		return
-	}
-	invite, err := k.overlay.manager.IssueInviteWithApproval(r.PathValue("id"), expires, requiresApproval != nil && *requiresApproval)
+	invite, err := k.overlay.controller.Invite(r.PathValue("id"), expires, requiresApproval != nil && *requiresApproval)
 	if err != nil {
 		writeNetworkErr(w, err)
 		return
@@ -409,11 +341,7 @@ func (k *Control) networkAdmissions(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	k.overlay.mu.Lock()
 	defer k.overlay.mu.Unlock()
-	if k.overlay.manager == nil {
-		writeNetworkErr(w, errNetworkOffline)
-		return
-	}
-	pending, err := k.overlay.manager.PendingAdmissions(r.PathValue("id"))
+	pending, err := k.overlay.controller.Admissions(r.PathValue("id"))
 	if err != nil {
 		writeNetworkErr(w, err)
 		return
@@ -432,19 +360,15 @@ func (k *Control) resolveNetworkAdmission(w http.ResponseWriter, r *http.Request
 		writeErr(w, http.StatusBadRequest, errors.New("invalid network request"))
 		return
 	}
-	k.withOverlayManager(w, func(manager *overlay.Manager) error {
-		return manager.ResolveAdmission(r.PathValue("id"), r.PathValue("admissionId"), *req.Approve)
+	k.withOverlayController(w, func(controller *mesh.Controller) error {
+		return controller.ResolveAdmission(r.PathValue("id"), r.PathValue("admissionId"), *req.Approve)
 	})
 }
 
-func (k *Control) withOverlayManager(w http.ResponseWriter, operation func(*overlay.Manager) error) {
+func (k *Control) withOverlayController(w http.ResponseWriter, operation func(*mesh.Controller) error) {
 	k.overlay.mu.Lock()
 	defer k.overlay.mu.Unlock()
-	if k.overlay.manager == nil {
-		writeNetworkErr(w, errNetworkOffline)
-		return
-	}
-	if err := operation(k.overlay.manager); err != nil {
+	if err := operation(k.overlay.controller); err != nil {
 		writeNetworkErr(w, err)
 		return
 	}
@@ -452,14 +376,19 @@ func (k *Control) withOverlayManager(w http.ResponseWriter, operation func(*over
 }
 
 func (k *Control) changeNetworkMembership(w http.ResponseWriter, id, kind, device, value string) {
-	k.withOverlayManager(w, func(manager *overlay.Manager) error {
-		if err := manager.ChangeMembership(id, kind, device, value, "", ""); err != nil {
-			return err
+	k.withOverlayController(w, func(controller *mesh.Controller) error {
+		switch kind {
+		case "leave":
+			return controller.Leave(id)
+		case "remove":
+			return controller.Remove(id, device)
+		case "role":
+			return controller.Role(id, device, value)
+		case "transfer":
+			return controller.Transfer(id, device)
+		default:
+			return &mesh.ControlError{Kind: mesh.ControlBadRequest, Reason: "invalid network action"}
 		}
-		if kind == "leave" {
-			k.reconcileOverlaySystemLocked()
-		}
-		return nil
 	})
 }
 
@@ -484,12 +413,6 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	shared := req.Name != nil || req.IPv4Range != nil
-	localConfig := req.Enabled != nil || req.AllowExit != nil || req.AllowRelay != nil || req.DERP != nil || req.Exit != nil
-	if shared && localConfig {
-		writeErr(w, http.StatusBadRequest, errors.New("shared and local network settings require separate PATCH requests"))
-		return
-	}
 	var derp []string
 	if req.DERP != nil && (json.Unmarshal(req.DERP, &derp) != nil || derp == nil) {
 		writeErr(w, http.StatusBadRequest, errors.New("invalid network DERP paths"))
@@ -500,62 +423,12 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("invalid network exit"))
 		return
 	}
-	id := r.PathValue("id")
-	editLocal := func(cfg *overlay.Config) error {
-		idx := k.overlayIndex(*cfg, id)
-		if idx < 0 || cfg.Networks[idx].Membership.Left {
-			return errNetworkMissing
-		}
-		network := &cfg.Networks[idx]
-		if req.Enabled != nil {
-			network.Enabled = *req.Enabled
-		}
-		if req.AllowExit != nil {
-			network.AllowExit = *req.AllowExit
-		}
-		if req.AllowRelay != nil {
-			network.AllowRelay = *req.AllowRelay
-		}
-		if derp != nil {
-			network.DERP = derp
-		}
-		if req.Exit != nil {
-			network.Exit = exit
-		}
-		return nil
+	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowRelay: req.AllowRelay, Public: req.Public}
+	if req.DERP != nil {
+		patch.DERP = &derp
 	}
-	k.overlay.mu.Lock()
-	defer k.overlay.mu.Unlock()
-	if k.overlay.manager == nil {
-		writeNetworkErr(w, errNetworkOffline)
-		return
+	if req.Exit != nil {
+		patch.Exit = &exit
 	}
-	if !localConfig {
-		k.mu.Lock()
-		preview := k.file.Overlay.Clone()
-		k.mu.Unlock()
-		if err := editLocal(&preview); err != nil {
-			writeNetworkErr(w, err)
-			return
-		}
-	}
-	if shared || req.MyIPv4 != nil {
-		if err := k.overlay.manager.ChangeMembership(id, "settings", "", networkPatchValue(req.Name), networkPatchValue(req.IPv4Range), networkPatchValue(req.MyIPv4)); err != nil {
-			writeNetworkErr(w, err)
-			return
-		}
-		if !localConfig {
-			k.reconcileOverlaySystemLocked()
-		}
-	}
-	if !localConfig || k.editOverlayLocked(w, editLocal) {
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func networkPatchValue(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
+	k.withOverlayController(w, func(controller *mesh.Controller) error { return controller.Patch(r.PathValue("id"), patch) })
 }

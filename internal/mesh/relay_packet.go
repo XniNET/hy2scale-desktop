@@ -113,6 +113,9 @@ func (conn *relayPacketConn) WriteTo(buffer []byte, addr net.Addr) (int, error) 
 	if path, remote, _ := conn.direct(Tag(recipient)); path != nil && path.write(remote, directData, buffer) == nil {
 		return len(buffer), nil
 	}
+	if _, public := conn.stream.(*publicLobby); public {
+		return len(buffer), nil
+	}
 	body := conn.aead.Seal([]byte{relayPacket}, nil, buffer, relayAAD(conn.stream.Tag(), Tag(recipient)))
 	sendCtx, stop := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer stop()

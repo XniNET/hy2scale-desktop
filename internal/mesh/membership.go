@@ -105,8 +105,9 @@ func MembershipRights(role MembershipRole, memberCount int) []string {
 }
 
 type MembershipSettings struct {
-	Name string       `json:"name" yaml:"name"`
-	IPv4 netip.Prefix `json:"ipv4" yaml:"ipv4"`
+	Name           string       `json:"name" yaml:"name"`
+	IPv4           netip.Prefix `json:"ipv4" yaml:"ipv4"`
+	PublicDisabled bool         `json:"public_disabled,omitempty" yaml:"public_disabled,omitempty"`
 }
 
 type MembershipChange struct {
@@ -146,6 +147,7 @@ type Invite struct {
 	Issuer           DeviceID            `json:"issuer" yaml:"issuer"`
 	PossessionKey    DeviceID            `json:"possession_key" yaml:"possession_key"`
 	DERP             []string            `json:"derp,omitempty" yaml:"derp,omitempty"`
+	DHTBootstrap     []netip.AddrPort    `json:"dht_bootstrap,omitempty" yaml:"dht_bootstrap,omitempty"`
 	Settings         *MembershipSettings `json:"settings,omitempty" yaml:"settings,omitempty"`
 	IssuedAt         int64               `json:"issued_at" yaml:"issued_at"`
 	ExpiresAt        int64               `json:"expires_at" yaml:"expires_at"`
@@ -263,6 +265,7 @@ func (invite Invite) Verify() error {
 	if !issuerOK || !possessionOK || !founderOK || invite.NetworkID == (RoomID{}) ||
 		invite.Issuer == invite.PossessionKey || invite.Founder == invite.PossessionKey ||
 		invite.IssuedAt <= 0 || invite.ExpiresAt <= invite.IssuedAt || !ValidDERPPaths(invite.DERP) ||
+		!validDHTBootstrap(invite.DHTBootstrap) ||
 		(invite.Settings != nil && !ValidMembershipSettings(invite.Settings)) ||
 		!ed25519.Verify(issuer, invite.signaturePayload(), invite.Signature) {
 		return errors.New("invalid signed membership invite")
@@ -288,6 +291,10 @@ func (ledger *Membership) IssueInvite(author ed25519.PrivateKey, derp []string, 
 }
 
 func (ledger *Membership) IssueInviteWithApproval(author ed25519.PrivateKey, derp []string, now, expires time.Time, requiresApproval bool) (string, error) {
+	return ledger.issueInvite(author, derp, nil, now, expires, requiresApproval)
+}
+
+func (ledger *Membership) issueInvite(author ed25519.PrivateKey, derp []string, bootstrap []netip.AddrPort, now, expires time.Time, requiresApproval bool) (string, error) {
 	issuer, err := MembershipDeviceID(author)
 	if err != nil {
 		return "", err
@@ -307,8 +314,9 @@ func (ledger *Membership) IssueInviteWithApproval(author ed25519.PrivateKey, der
 	invite := Invite{
 		NetworkID: state.NetworkID, Founder: state.Founder, Issuer: issuer,
 		PossessionKey: hex.EncodeToString(public), DERP: slices.Clone(derp),
-		Settings: &state.Settings,
-		IssuedAt: now.UnixMilli(), ExpiresAt: expires.UnixMilli(), RequiresApproval: requiresApproval,
+		DHTBootstrap: slices.Clone(bootstrap),
+		Settings:     &state.Settings,
+		IssuedAt:     now.UnixMilli(), ExpiresAt: expires.UnixMilli(), RequiresApproval: requiresApproval,
 	}
 	invite.Signature = ed25519.Sign(author, invite.signaturePayload())
 	encoded, err := json.Marshal(invite)
@@ -493,6 +501,7 @@ func CloneMembershipEntry(entry MembershipEntry) MembershipEntry {
 	if entry.Join != nil {
 		join := *entry.Join
 		join.Invite.DERP = slices.Clone(join.Invite.DERP)
+		join.Invite.DHTBootstrap = slices.Clone(join.Invite.DHTBootstrap)
 		if join.Invite.Settings != nil {
 			settings := *join.Invite.Settings
 			join.Invite.Settings = &settings

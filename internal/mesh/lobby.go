@@ -36,25 +36,26 @@ type LobbyOffer struct {
 }
 
 type LobbyMessage struct {
-	Request   bool              `json:"request,omitempty"`
-	WantKey   bool              `json:"want_key,omitempty"`
-	Known     MembershipHash    `json:"known"`
-	Tips      []MembershipHash  `json:"tips,omitempty"`
-	BaseTips  []MembershipHash  `json:"base_tips,omitempty"`
-	Admitter  DeviceID          `json:"admitter,omitempty"`
-	Join      *JoinRequest      `json:"join,omitempty"`
-	Complete  *MembershipHash   `json:"complete,omitempty"`
-	Cursor    *LobbyCursor      `json:"cursor,omitempty"`
-	Offset    int               `json:"offset,omitempty"`
-	More      bool              `json:"more,omitempty"`
-	Preparing bool              `json:"preparing,omitempty"`
-	Offer     *LobbyOffer       `json:"offer,omitempty"`
-	EpochKey  *LobbyOffer       `json:"epoch_key,omitempty"`
-	Pair      *[32]byte         `json:"pair,omitempty"`
-	Ack       MembershipHash    `json:"ack"`
-	Failure   bool              `json:"failure,omitempty"`
-	Denied    bool              `json:"denied,omitempty"`
-	Entries   []json.RawMessage `json:"entries,omitempty"`
+	Request   bool                    `json:"request,omitempty"`
+	WantKey   bool                    `json:"want_key,omitempty"`
+	Known     MembershipHash          `json:"known"`
+	Tips      []MembershipHash        `json:"tips,omitempty"`
+	BaseTips  []MembershipHash        `json:"base_tips,omitempty"`
+	Admitter  DeviceID                `json:"admitter,omitempty"`
+	Join      *JoinRequest            `json:"join,omitempty"`
+	Complete  *MembershipHash         `json:"complete,omitempty"`
+	Cursor    *LobbyCursor            `json:"cursor,omitempty"`
+	Offset    int                     `json:"offset,omitempty"`
+	More      bool                    `json:"more,omitempty"`
+	Preparing bool                    `json:"preparing,omitempty"`
+	Offer     *LobbyOffer             `json:"offer,omitempty"`
+	EpochKey  *LobbyOffer             `json:"epoch_key,omitempty"`
+	Pair      *[32]byte               `json:"pair,omitempty"`
+	Directory *directoryAdvertisement `json:"directory,omitempty"`
+	Ack       MembershipHash          `json:"ack"`
+	Failure   bool                    `json:"failure,omitempty"`
+	Denied    bool                    `json:"denied,omitempty"`
+	Entries   []json.RawMessage       `json:"entries,omitempty"`
 }
 
 type LobbyHooks struct {
@@ -95,6 +96,14 @@ func (peer *lobbyPeer) assemblyExpired(stamp time.Time) bool {
 }
 
 func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, key ed25519.PrivateKey, hooks LobbyHooks) {
+	chunkSize := lobbyChunk
+	if bounded, ok := stream.(interface{ frameLimit() int }); ok {
+		chunkSize = min(chunkSize, bounded.frameLimit()-4-SessionRecordOverhead)
+		if chunkSize <= 0 {
+			_ = stream.Close()
+			return
+		}
+	}
 	now := hooks.Now
 	if now == nil {
 		now = time.Now
@@ -134,11 +143,11 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 			return
 		}
 		defer clear(body)
-		total := uint16((len(body) + lobbyChunk - 1) / lobbyChunk)
-		for offset := 0; offset < len(body); offset += lobbyChunk {
+		total := uint16((len(body) + chunkSize - 1) / chunkSize)
+		for offset := 0; offset < len(body); offset += chunkSize {
 			chunk := binary.BigEndian.AppendUint16(nil, total)
-			chunk = binary.BigEndian.AppendUint16(chunk, uint16(offset/lobbyChunk))
-			chunk = append(chunk, body[offset:min(offset+lobbyChunk, len(body))]...)
+			chunk = binary.BigEndian.AppendUint16(chunk, uint16(offset/chunkSize))
+			chunk = append(chunk, body[offset:min(offset+chunkSize, len(body))]...)
 			record, err := peer.session.Seal(chunk)
 			clear(chunk)
 			if err != nil || stream.Send(ctx, tag, record) != nil {
@@ -291,7 +300,7 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 					}
 				}
 			case SessionB5:
-				if peer == nil || peer.session == nil || len(frame.Body) > lobbyChunk+4+SessionRecordOverhead {
+				if peer == nil || peer.session == nil || len(frame.Body) > chunkSize+4+SessionRecordOverhead {
 					continue
 				}
 				chunk, err := peer.session.Open(frame.Sender, frame.Body)
@@ -308,7 +317,7 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 					resetAssembly(peer)
 				}
 				total, index := binary.BigEndian.Uint16(chunk[:2]), binary.BigEndian.Uint16(chunk[2:4])
-				if total == 0 || int(total) > (lobbyMaxMessage+lobbyChunk-1)/lobbyChunk || index >= total {
+				if total == 0 || int(total) > (lobbyMaxMessage+chunkSize-1)/chunkSize || index >= total {
 					resetAssembly(peer)
 					clear(chunk)
 					continue

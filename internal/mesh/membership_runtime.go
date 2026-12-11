@@ -49,6 +49,7 @@ func (state MembershipConfig) clone() MembershipConfig {
 	if state.PendingJoin != nil {
 		pending := *state.PendingJoin
 		pending.Invite.DERP = slices.Clone(pending.Invite.DERP)
+		pending.Invite.DHTBootstrap = slices.Clone(pending.Invite.DHTBootstrap)
 		if pending.Invite.Settings != nil {
 			settings := *pending.Invite.Settings
 			pending.Invite.Settings = &settings
@@ -216,6 +217,7 @@ func (manager *Manager) refreshMembershipLocked(current *network) {
 		return
 	}
 	current.membershipRevision++
+	current.refreshDirectoryPolicyLocked()
 	state := current.membership.State()
 	current.updateRecoveryLobbiesLocked(state, time.Now())
 	pruneMailboxPairs(&current.membershipState, state, current.device)
@@ -229,6 +231,7 @@ func (manager *Manager) refreshMembershipLocked(current *network) {
 }
 
 func (manager *Manager) deriveMembershipLocked(current *network) {
+	current.refreshDirectoryPolicyLocked()
 	if current.membershipRevision != current.membershipSaved {
 		manager.refreshRangeClaimLocked(current)
 		if current.membershipStoppingEpoch || !current.wantedEnabled || current.rangeConflict != "" {
@@ -445,7 +448,13 @@ func (manager *Manager) IssueInviteWithApproval(id, expires string, requiresAppr
 			return false, errors.New("too many outstanding invitations")
 		}
 		var err error
-		token, err = ledger.IssueInviteWithApproval(current.key, current.cfg.DERP, now, until, requiresApproval)
+		var bootstrap []netip.AddrPort
+		if public := manager.publicLanes.Load(); current.publicEnabledLocked() && public != nil && public.dhtEndpoint() != "" {
+			if directory := public.directory.Load(); directory != nil {
+				bootstrap = dhtBootstrapHints(directory.RoutingTable())
+			}
+		}
+		token, err = ledger.issueInvite(current.key, current.cfg.DERP, bootstrap, now, until, requiresApproval)
 		if err != nil {
 			return false, err
 		}
@@ -548,6 +557,10 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 }
 
 func (manager *Manager) ChangeMembership(id, kind, device, value, ipv4Range, myIPv4 string) error {
+	return manager.changeMembership(id, kind, device, value, ipv4Range, myIPv4, nil)
+}
+
+func (manager *Manager) changeMembership(id, kind, device, value, ipv4Range, myIPv4 string, public *bool) error {
 	return manager.editMembership(id, func(current *network, local *MembershipConfig, ledger *Membership) (bool, error) {
 		projection := ledger.State()
 		role := projection.Members[current.device]
@@ -572,6 +585,12 @@ func (manager *Manager) ChangeMembership(id, kind, device, value, ipv4Range, myI
 		switch kind {
 		case "settings":
 			settings := projection.Settings
+			if public != nil {
+				if role != RoleCreator && role != RoleAdmin {
+					return false, fmt.Errorf("%w: only the creator and admins can change public rendezvous", ErrMembershipForbidden)
+				}
+				settings.PublicDisabled = !*public
+			}
 			if value != "" {
 				settings.Name = value
 			}

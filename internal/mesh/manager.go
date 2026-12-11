@@ -12,10 +12,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type NetworkView struct {
+	Public      bool              `json:"public"`
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
 	Enabled     bool              `json:"enabled"`
@@ -53,6 +55,7 @@ type MemberView struct {
 }
 
 type Manager struct {
+	publicLanes       atomic.Pointer[publicTransport]
 	rangeTxnMu        sync.Mutex
 	rangeMu           sync.Mutex
 	rangeClaims       map[RoomID]rangeClaim
@@ -66,6 +69,7 @@ type Manager struct {
 	membershipSaverMu sync.RWMutex
 	membershipSaver   func(string, MembershipConfig) error
 	membershipWrites  sync.WaitGroup
+	runtimeWorkers    sync.WaitGroup
 	closeDone         chan struct{}
 	closed            bool
 	discoveryReceiver DiscoveryReceiver
@@ -99,6 +103,9 @@ type network struct {
 	membershipLobbyEpoch                MembershipEpoch
 	membershipLobbyScope                RendezvousScope
 	lobby                               lobbyRuntime
+	directoryPeers                      map[DeviceID]directoryAdvertisement
+	directoryMemberCtx                  context.Context
+	stopDirectoryMember                 context.CancelFunc
 	membershipIO                        sync.Mutex
 	membershipRevision, membershipSaved uint64
 	membershipEvents                    []MembershipEvent
@@ -213,7 +220,7 @@ func (manager *Manager) Apply(cfg Config) error {
 		current.mu.Unlock()
 		next[id.RoomID] = current
 		if start {
-			go manager.runRooms(current)
+			manager.runtimeWorkers.Go(func() { manager.runRooms(current) })
 		}
 	}
 	for id, current := range manager.networks {
@@ -272,6 +279,7 @@ func (manager *Manager) List() []NetworkView {
 		config := current.cfg
 		view := NetworkView{ID: current.id.RoomID.String(), Name: config.Name, Enabled: config.Enabled, AllowExit: config.AllowExit, AllowRelay: config.AllowRelay,
 			Exit: config.Exit, Device: current.device, IPv4Prefix: current.id.IPv4, IPv6Prefix: current.id.IPv6, State: "off", Members: []MemberView{}, DERP: append([]string{}, config.DERP...)}
+		view.Public = current.publicEnabledLocked()
 		view.Quarantined = current.quarantinedLocked()
 		view.Creator, view.Role = current.creator, current.roles[current.device]
 		view.MyRights = MembershipRights(view.Role, len(current.roles))
@@ -344,6 +352,15 @@ func (current *network) peerLocked(device DeviceID, nodeID string) (*relay, pres
 	return current.routePeerLocked([]DeviceID{device}, nodeID)
 }
 
+func (current *network) nodePeerLocked(device DeviceID) bool {
+	for _, plane := range current.rooms {
+		if !plane.public && plane.validPeerLocked(device, plane.presence[device].tag) {
+			return true
+		}
+	}
+	return false
+}
+
 func (current *network) routePeerLocked(devices []DeviceID, nodeID string) (*relay, presence) {
 	if !current.cfg.Enabled || current.ctx.Err() != nil {
 		return nil, presence{}
@@ -360,7 +377,10 @@ func (current *network) routePeerLocked(devices []DeviceID, nodeID string) (*rel
 		}
 		presence := plane.presence[devices[0]]
 		direct, _, _ := plane.packets.direct(presence.tag)
-		if best == nil || (direct != nil && !bestDirect) || ((direct != nil) == bestDirect && id < best.roomID) {
+		if plane.public && direct == nil {
+			continue
+		}
+		if best == nil || (best.public && !plane.public) || (best.public == plane.public && ((direct != nil && !bestDirect) || ((direct != nil) == bestDirect && id < best.roomID))) {
 			best, live, bestDirect = plane, presence, direct != nil
 		}
 	}
@@ -375,6 +395,9 @@ func (manager *Manager) Close() {
 		return
 	}
 	manager.closed = true
+	if public := manager.publicLanes.Swap(nil); public != nil {
+		public.stop()
+	}
 	manager.discoveryReceiver = nil
 	networks := manager.networks
 	for _, current := range networks {
@@ -384,6 +407,7 @@ func (manager *Manager) Close() {
 	}
 	manager.networks = nil
 	manager.mu.Unlock()
+	manager.runtimeWorkers.Wait()
 	manager.membershipWrites.Wait()
 	for _, current := range networks {
 		current.membershipIO.Lock()

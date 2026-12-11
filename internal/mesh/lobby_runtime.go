@@ -25,9 +25,16 @@ func (manager *Manager) syncLobby(ctx context.Context, current *network, stream 
 			}
 		},
 		Request: func(session *Session) (LobbyMessage, bool) {
-			return manager.lobbyRequest(current, session, scope)
+			message, ok := manager.lobbyRequest(current, session, scope)
+			if ok {
+				message.Directory = manager.directoryAdvertisement(current, session.Peer(), scope, nil)
+			}
+			return message, ok
 		},
 		Handle: func(session *Session, message LobbyMessage) (LobbyMessage, bool) {
+			if message.Directory != nil {
+				manager.directoryAdvertisement(current, session.Peer(), scope, message.Directory)
+			}
 			return manager.handleLobby(current, session, scope, message)
 		},
 		Expire: func(now time.Time) { manager.expireLobby(current, now) },
