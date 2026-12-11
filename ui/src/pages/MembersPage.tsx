@@ -6,7 +6,8 @@ import {
   Badge, Button, Card, DetailGrid, IconKey, IconPlus, Modal, SegmentedControl, Table, Toggle, readStored, writeStored,
   type Column,
 } from '@hy2scale/ui';
-import type { ClientMember, ClientMembershipEvent, ClientNetwork } from '@/api';
+import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
@@ -201,6 +202,8 @@ function NetworkView({ n, a, member, setMember }: {
         ]} />
       </Card>
 
+      <Admissions n={n} />
+
       <Card title={t('net.members')} count={others(n).length} noPadding
         actions={<>
           {memberActions}
@@ -231,5 +234,37 @@ function NetworkView({ n, a, member, setMember }: {
         {shown && <DetailGrid minColumn={200} items={memberFields(shown, t, a.copy)} />}
       </Modal>
     </>
+  );
+}
+
+/**
+ * Joins that wait for approval: both sides see the same six-digit code;
+ * the admitter compares it with the newcomer and approves or denies.
+ */
+function Admissions({ n }: { n: ClientNetwork }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { data = [] } = useQuery<PendingAdmission[]>({
+    queryKey: ['admissions', n.id], queryFn: () => getPendingAdmissions(n.id).catch(() => []), refetchInterval: 3000,
+  });
+  if (data.length === 0) return null;
+  const admitter = !!n.role && can(n, 'invite');
+  const decide = (id: string, approve: boolean) => resolveAdmission(n.id, id, approve)
+    .finally(() => qc.invalidateQueries({ queryKey: ['admissions', n.id] }));
+  return (
+    <Card title={t(admitter ? 'net.pending' : 'net.awaitingApproval')} count={data.length}>
+      <div className="mbr-admissions">
+        {data.map((p) => (
+          <div key={p.id} className="mbr-admission">
+            <code className="mbr-sas">{p.sas.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</code>
+            <span className="text-muted">{admitter ? t('net.pendingHint', { device: p.device.slice(0, 12) }) : t('net.awaitingHint')}</span>
+            {admitter && <>
+              <Button size="sm" variant="primary" onClick={() => decide(p.id, true)}>{t('net.approve')}</Button>
+              <Button size="sm" variant="danger" onClick={() => decide(p.id, false)}>{t('net.deny')}</Button>
+            </>}
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }

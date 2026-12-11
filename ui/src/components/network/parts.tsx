@@ -46,6 +46,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
   const [inviteCode, setInviteCode] = useState('');
   const [inviteNet, setInviteNet] = useState<ClientNetwork | null>(null);
   const [expiry, setExpiry] = useState<InviteExpiry>('24h');
+  const [approval, setApproval] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['networks'] });
@@ -67,11 +68,11 @@ export function useNetworkActions(onAdded: (id: string) => void) {
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   // an invite is made on demand, with the expiry chosen in the dialog
-  const invite = (network: ClientNetwork) => { if (!busy) { setInviteNet(network); setInviteCode(''); setExpiry('24h'); setDialog('invite'); } };
+  const invite = (network: ClientNetwork) => { if (!busy) { setInviteNet(network); setInviteCode(''); setExpiry('24h'); setApproval(false); setDialog('invite'); } };
   const makeInvite = async () => {
     if (!inviteNet || busy) return;
     setBusy(true);
-    try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry)).invite); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry, approval)).invite); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const leave = async (n: ClientNetwork) => {
     const ok = await confirm({ title: t('net.leave'), message: t('net.leaveConfirm', { name: n.name }), danger: true,
@@ -111,6 +112,9 @@ export function useNetworkActions(onAdded: (id: string) => void) {
           <FormGroup label={t('net.inviteExpiry')}>
             <SegmentedControl<InviteExpiry> value={expiry} onChange={(v) => { if (!inviteCode) setExpiry(v); }}
               items={EXPIRIES.map((k) => ({ key: k, label: t(`net.expiry.${k}`), disabled: !!inviteCode && k !== expiry }))} />
+          </FormGroup>
+          <FormGroup label={t('net.requireApproval')} hint={t('net.requireApprovalHint')}>
+            <Toggle checked={approval} disabled={!!inviteCode} onChange={(e) => setApproval(e.target.checked)} aria-label={t('net.requireApproval')} />
           </FormGroup>
           {inviteCode && (
             <FormGroup label={t('net.inviteCode')} hint={t('net.inviteHint')}>

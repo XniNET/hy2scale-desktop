@@ -234,3 +234,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .pub-endpoint code{font-family:var(--mono);font-size:12px}
 .pub-toggle{display:inline-flex;align-items:center;gap:8px}
 .pub-error{color:var(--red)}
+.mbr-admissions{display:flex;flex-direction:column;gap:10px}
+.mbr-admission{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mbr-sas{font-family:var(--mono);font-size:20px;font-weight:600;letter-spacing:.08em;padding:4px 10px;border-radius:6px;background:var(--code-bg)}
