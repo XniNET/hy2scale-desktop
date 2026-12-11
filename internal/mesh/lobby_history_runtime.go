@@ -104,6 +104,12 @@ func (current *network) lobbyRequestLocked(peer DeviceID, session *Session, scop
 func (manager *Manager) lobbyRequest(current *network, session *Session, scope RendezvousScope) (LobbyMessage, bool) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
+	if !current.authorizeLobbyLocked(session.Peer(), scope) {
+		return LobbyMessage{}, false
+	}
+	if notice := current.removalNoticeLocked(session.Peer(), scope); notice != nil {
+		return LobbyMessage{Removal: notice}, true
+	}
 	message, ok := current.lobbyRequestLocked(session.Peer(), session, scope)
 	if current.membershipRevision != current.membershipSaved && !current.membershipSaving {
 		manager.refreshMembershipLocked(current)
@@ -257,7 +263,7 @@ func (manager *Manager) serveLobby(current *network, session *Session, scope Ren
 
 func (current *network) allowsLobbyMessageLocked(peer DeviceID, scope RendezvousScope, message LobbyMessage) bool {
 	return current.ctx.Err() == nil && current.lobbyEnabledLocked() && (!scope.Historical || message.Request) &&
-		current.authorizeLobbyLocked(peer, scope) && ValidLobbyTips(message.Known, message.Tips)
+		current.authorizeLobbyLocked(peer, scope) && current.removalNoticeLocked(peer, scope) == nil && ValidLobbyTips(message.Known, message.Tips)
 }
 
 func (current *network) needsLobbyPairLocked(peer DeviceID, message LobbyMessage) bool {

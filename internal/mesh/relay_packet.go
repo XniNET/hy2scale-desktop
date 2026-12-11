@@ -26,10 +26,12 @@ type relayDatagram struct {
 
 type relayPacketConn struct {
 	stream      MemberStream
+	controlOnly bool
 	aead        cipher.AEAD
 	ctx         context.Context
 	cancel      context.CancelFunc
 	inbox       chan relayDatagram
+	helpInbox   chan Frame
 	mu          sync.Mutex
 	read, write time.Time
 	changed     chan struct{}
@@ -47,7 +49,14 @@ func newRelayPacketConn(ctx context.Context, stream MemberStream, key [32]byte) 
 		panic(err)
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	return &relayPacketConn{stream: stream, aead: aead, ctx: ctx, cancel: cancel, inbox: make(chan relayDatagram, 128), changed: make(chan struct{}), paths: make(map[Tag][]*directPath)}
+	return &relayPacketConn{stream: stream, aead: aead, ctx: ctx, cancel: cancel, inbox: make(chan relayDatagram, 128), helpInbox: make(chan Frame, 16), changed: make(chan struct{}), paths: make(map[Tag][]*directPath)}
+}
+
+func (conn *relayPacketConn) offerMemberHelp(frame Frame) {
+	select {
+	case conn.helpInbox <- frame:
+	default:
+	}
 }
 
 func relayAAD(sender, recipient Tag) []byte {
@@ -110,10 +119,10 @@ func (conn *relayPacketConn) WriteTo(buffer []byte, addr net.Addr) (int, error) 
 	if ctx.Err() != nil {
 		return 0, os.ErrDeadlineExceeded
 	}
-	if path, remote, _ := conn.direct(Tag(recipient)); path != nil && path.write(remote, directData, buffer) == nil {
+	if path, remote, _ := conn.direct(Tag(recipient)); path != nil && path.writeData(remote, buffer, !conn.controlOnly) {
 		return len(buffer), nil
 	}
-	if _, public := conn.stream.(*publicLobby); public {
+	if conn.controlOnly {
 		return len(buffer), nil
 	}
 	body := conn.aead.Seal([]byte{relayPacket}, nil, buffer, relayAAD(conn.stream.Tag(), Tag(recipient)))

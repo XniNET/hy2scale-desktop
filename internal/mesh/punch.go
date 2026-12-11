@@ -136,10 +136,12 @@ func (plane *relay) punchGatherer(call punch.Caller) punch.Gatherer {
 			}
 			return nil, net.InvalidAddrError("invalid injected punch socket")
 		}
-		return gatherer
 	}
 	if plane.public {
 		return plane.publicPunchGatherer(gatherer)
+	}
+	if gatherer.Listen != nil {
+		return gatherer
 	}
 	if room, ok := plane.manager.room.(PunchRoom); ok {
 		if reflectorCall := room.PunchReflectorCaller(); reflectorCall != nil {
@@ -263,6 +265,10 @@ func (plane *relay) receivePunch(frame Frame) {
 		return
 	}
 	payload := message[punchHeaderSize:]
+	if message[0] >= memberReflectRequest && message[0] <= memberReflectResult {
+		plane.receiveMemberReflection(device, frame.Sender, message[0], id, stamp, payload)
+		return
+	}
 	ordering := bytes.Compare(frame.Sender[:], local[:])
 	switch message[0] {
 	case punchRequest:

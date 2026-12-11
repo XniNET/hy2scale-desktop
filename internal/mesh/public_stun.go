@@ -19,8 +19,12 @@ func (plane *relay) publicPunchGatherer(gatherer punch.Gatherer) punch.Gatherer 
 	}
 	var mutex sync.Mutex
 	sockets := make(map[netip.AddrPort]net.PacketConn, 2)
+	listen := gatherer.Listen
+	if listen == nil {
+		listen = punch.DefaultListen
+	}
 	gatherer.Listen = func(network string, ip net.IP, port int) (net.PacketConn, error) {
-		socket, err := punch.DefaultListen(network, ip, port)
+		socket, err := listen(network, ip, port)
 		if err == nil {
 			local := socket.LocalAddr().(*net.UDPAddr).AddrPort()
 			local = netip.AddrPortFrom(local.Addr().Unmap(), local.Port())
@@ -50,12 +54,14 @@ func (plane *relay) publicPunchGatherer(gatherer punch.Gatherer) punch.Gatherer 
 			case <-ctx.Done():
 			}
 		}()
+		stunCtx, stopSTUN := context.WithTimeout(ctx, 1500*time.Millisecond)
+		defer stopSTUN()
 		for _, endpoint := range public.catalog.ActiveEndpoints() {
-			if endpoint.Kind != PublicSTUN || ctx.Err() != nil {
+			if endpoint.Kind != PublicSTUN || stunCtx.Err() != nil {
 				continue
 			}
 			started := time.Now()
-			mapped, err := discoverPublicMapping(ctx, socket, endpoint.Address, local.Addr().Is4())
+			mapped, err := discoverPublicMapping(stunCtx, socket, endpoint.Address, local.Addr().Is4())
 			if ctx.Err() != nil {
 				break
 			}
@@ -66,6 +72,11 @@ func (plane *relay) publicPunchGatherer(gatherer punch.Gatherer) punch.Gatherer 
 			}
 			public.catalog.SetHealth(endpoint.ID, &PublicHealth{Error: "binding unavailable"})
 		}
+		if public == plane.manager.publicLanes.Load() && !public.catalog.Snapshot().NeverPublic {
+			if mapped := plane.gatherMemberReflection(ctx, socket, local.Addr().Is4()); mapped.IsValid() && ctx.Err() == nil {
+				return mapped, func() {}, nil
+			}
+		}
 		return netip.AddrPort{}, nil, errors.New("no public mapping")
 	}
 	return gatherer
@@ -74,6 +85,14 @@ func (plane *relay) publicPunchGatherer(gatherer punch.Gatherer) punch.Gatherer 
 func discoverPublicMapping(ctx context.Context, socket net.PacketConn, address string, ipv4 bool) (netip.AddrPort, error) {
 	ctx, stop := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer stop()
+	server, err := resolvePublicSTUN(ctx, address, ipv4)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	return ProbeSTUN(ctx, socket, server)
+}
+
+func resolvePublicSTUN(ctx context.Context, address string, ipv4 bool) (netip.AddrPort, error) {
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
 		return netip.AddrPort{}, err
@@ -90,5 +109,5 @@ func discoverPublicMapping(ctx context.Context, socket net.PacketConn, address s
 	if err != nil || len(ips) == 0 {
 		return netip.AddrPort{}, errors.New("reflector address unavailable")
 	}
-	return ProbeSTUN(ctx, socket, netip.AddrPortFrom(ips[0], uint16(port)))
+	return netip.AddrPortFrom(ips[0], uint16(port)), nil
 }

@@ -229,7 +229,7 @@ func (manager *Manager) pollDirectoryMember(ctx context.Context, public *publicT
 		if paired && public.dhtEndpoint() != "" && opCtx.Err() == nil {
 			manager.pollDirectoryPair(opCtx, current, public, directory, scope, pair, now)
 		} else if public.dhtEndpoint() != "" && opCtx.Err() == nil {
-			contacts := dhtBootstrapHints(directory.RoutingTable())
+			contacts := dhtBootstrapHints(directory.RoutingTable(), directory.usable)
 			_, _ = directory.Publish(opCtx, scope, current.key, directoryContactRecord(scope, current.key, contacts))
 		}
 		if locator != (DHTLocator{}) && opCtx.Err() == nil {

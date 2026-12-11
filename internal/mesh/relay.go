@@ -40,7 +40,10 @@ type InboundDial func(context.Context, string, netip.AddrPort, netip.AddrPort) (
 type relay struct {
 	roomID    string
 	public    bool
+	assisted  bool
+	help      memberHelpState
 	wireID    Identity
+	epochRoom RoomID
 	presence  map[DeviceID]presence
 	discovery *discoveryPlane
 	current   *network
@@ -53,6 +56,8 @@ type relay struct {
 	mu        sync.Mutex
 	clients   map[Tag]*quic.Conn
 	punch     punchState
+
+	reflection memberReflectState
 }
 
 func newRelay(ctx context.Context, manager *Manager, current *network, wireID Identity, stream MemberStream) (*relay, error) {

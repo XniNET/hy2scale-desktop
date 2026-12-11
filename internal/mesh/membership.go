@@ -191,9 +191,10 @@ type MembershipState struct {
 
 type membershipState struct {
 	MembershipState
-	spent    map[DeviceID]struct{}
-	maxEpoch uint64
-	barriers membershipAncestors
+	departures map[DeviceID]MembershipHash
+	spent      map[DeviceID]struct{}
+	maxEpoch   uint64
+	barriers   membershipAncestors
 }
 
 // MembershipEvent reports an entry's effect in the current replay. At is Unix milliseconds.
@@ -552,6 +553,41 @@ func (ledger *Membership) Events() []MembershipEvent {
 	return slices.Clone(ledger.events)
 }
 
+func (ledger *Membership) departure(device DeviceID) (MembershipEntry, bool) {
+	ledger.mu.RLock()
+	defer ledger.mu.RUnlock()
+	return ledger.departureLocked(device)
+}
+
+func (ledger *Membership) departureLocked(device DeviceID) (MembershipEntry, bool) {
+	if ledger.state.HasMember(device) {
+		return MembershipEntry{}, false
+	}
+	entry, ok := ledger.entries[ledger.state.departures[device]]
+	return CloneMembershipEntry(entry), ok
+}
+
+func (ledger *Membership) acceptRemoval(target DeviceID, entry MembershipEntry) bool {
+	if entry.Change.Kind != MembershipRemove || entry.Change.Target != target {
+		return false
+	}
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	if !ledger.state.HasMember(target) {
+		return false
+	}
+	candidate := Membership{state: ledger.state, entries: ledger.entries, localKey: ledger.localKey, localDevice: ledger.localDevice}
+	defer clear(candidate.localKey[:])
+	if err := candidate.mergeLocked([]MembershipEntry{entry}, time.Now()); err != nil ||
+		candidate.state.HasMember(target) || candidate.state.departures[target] != entry.Hash() {
+		return false
+	}
+	clear(ledger.localKey[:])
+	ledger.localDevice = ""
+	ledger.state, ledger.entries, ledger.frontier, ledger.events = candidate.state, candidate.entries, candidate.frontier, candidate.events
+	return true
+}
+
 // Entries returns all authenticated entries, including entries with no effect, for persistence and sync.
 func (ledger *Membership) Entries() []MembershipEntry {
 	ledger.mu.RLock()
@@ -810,6 +846,12 @@ func replayMembershipEntries(root membershipState, records map[MembershipHash]Me
 			states[item.hash], _ = projectMembershipEntry(causal, item, index, &ancestors[index], epochMembers[index])
 		}
 		merged, err = projectMembershipEntry(merged, item, index, &ancestors[index], epochMembers[index])
+		if err == nil && (entry.Change.Kind == MembershipRemove || entry.Change.Kind == MembershipLeave) {
+			if merged.departures == nil {
+				merged.departures = make(map[DeviceID]MembershipHash)
+			}
+			merged.departures[entry.Change.Target] = item.hash
+		}
 		if index >= len(ordered)-MaxMembershipEvents {
 			event := MembershipEvent{Kind: entry.Change.Kind, Author: entry.Author, Target: entry.Change.Target,
 				At: entry.Clock.Physical, Valid: err == nil}

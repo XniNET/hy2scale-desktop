@@ -380,7 +380,8 @@ export interface ClientNetwork {
   allow_relay: boolean;
   derp: string[];
   exit: ClientNetworkExit | null;
-  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed';
+  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
+  departure?: ClientMembershipEvent;
   reason?: string;
   device: string;
   ipv4: string;

@@ -311,7 +311,30 @@ func (controller *Controller) Remove(id, device string) error {
 func (controller *Controller) Transfer(id, device string) error {
 	return controller.change(id, "transfer", device, "")
 }
-func (controller *Controller) Leave(id string) error { return controller.change(id, "leave", "", "") }
+func (controller *Controller) Leave(id string) error {
+	if err := controller.ready(); err != nil {
+		return err
+	}
+	controller.mu.Lock()
+	defer controller.mu.Unlock()
+	for _, view := range controller.manager.List() {
+		if view.ID == id && (view.State == "left" || view.State == "removed") {
+			return controller.edit(func(cfg *Config) error {
+				index := networkIndex(*cfg, id)
+				if index < 0 {
+					return controlError(ControlNotFound, "network not found")
+				}
+				cfg.Networks = slices.Delete(cfg.Networks, index, index+1)
+				return nil
+			})
+		}
+	}
+	err := controller.manager.ChangeMembership(id, "leave", "", "", "", "")
+	if err == nil && controller.reconcile != nil {
+		controller.reconcile()
+	}
+	return classifyControlError(err)
+}
 
 func (controller *Controller) change(id, kind, device, value string) error {
 	if err := controller.ready(); err != nil {

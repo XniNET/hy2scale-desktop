@@ -202,7 +202,8 @@ func (current *network) lobbyEnabledLocked() bool {
 	if current.membershipState.Left {
 		return len(current.membership.Entries()) != 0
 	}
-	return current.wantedEnabled
+	_, departed := current.membership.departure(current.device)
+	return current.wantedEnabled && !departed
 }
 
 func (current *network) lobbyHintsLocked() []string {
@@ -451,7 +452,7 @@ func (manager *Manager) IssueInviteWithApproval(id, expires string, requiresAppr
 		var bootstrap []netip.AddrPort
 		if public := manager.publicLanes.Load(); current.publicEnabledLocked() && public != nil && public.dhtEndpoint() != "" {
 			if directory := public.directory.Load(); directory != nil {
-				bootstrap = dhtBootstrapHints(directory.RoutingTable())
+				bootstrap = dhtBootstrapHints(directory.RoutingTable(), directory.usable)
 			}
 		}
 		token, err = ledger.issueInvite(current.key, current.cfg.DERP, bootstrap, now, until, requiresApproval)

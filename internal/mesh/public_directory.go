@@ -43,7 +43,15 @@ func (public *publicTransport) dhtEndpoint() string {
 
 func (manager *Manager) runPublicDirectory(ctx context.Context, public *publicTransport, options DHTOptions) {
 	var directory *DHTDirectory
+	var invitesDone chan struct{}
+	var punchesDone chan struct{}
 	defer func() {
+		if invitesDone != nil {
+			<-invitesDone
+		}
+		if punchesDone != nil {
+			<-punchesDone
+		}
 		if directory != nil {
 			public.directory.Store(nil)
 			_ = directory.Close()
@@ -113,6 +121,20 @@ func (manager *Manager) runPublicDirectory(ctx context.Context, public *publicTr
 			}
 		}
 		if active && directory != nil && public.dhtEndpoint() != "" {
+			if invitesDone == nil {
+				invitesDone = make(chan struct{})
+				go func() {
+					defer close(invitesDone)
+					manager.runDirectoryInvites(ctx, public, directory)
+				}()
+			}
+			if punchesDone == nil {
+				punchesDone = make(chan struct{})
+				go func() {
+					defer close(punchesDone)
+					manager.runDirectoryPunches(ctx, public, directory)
+				}()
+			}
 			memberCtx, stopMember := context.WithTimeout(ctx, 25*time.Second)
 			finished := make(chan struct{})
 			go manager.watchPublicDirectory(memberCtx, stopMember, public.catalog.Changed(), finished)
@@ -152,17 +174,17 @@ func validDHTBootstrap(addresses []netip.AddrPort) bool {
 		return false
 	}
 	for index, addr := range addresses {
-		if !usableDHTBootstrap(addr) || index > 0 && addresses[index-1].Compare(addr) >= 0 {
+		if !validDHTContact(addr) || index > 0 && addresses[index-1].Compare(addr) >= 0 {
 			return false
 		}
 	}
 	return true
 }
 
-func dhtBootstrapHints(nodes []DHTNode) []netip.AddrPort {
+func dhtBootstrapHints(nodes []DHTNode, usable func(netip.AddrPort) bool) []netip.AddrPort {
 	var addresses []netip.AddrPort
 	for _, node := range nodes {
-		if usableDHTBootstrap(node.Addr) {
+		if usable(node.Addr) {
 			addresses = append(addresses, node.Addr)
 			if len(addresses) == dhtInviteLimit {
 				break

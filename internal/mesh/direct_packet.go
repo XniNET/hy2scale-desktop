@@ -14,21 +14,23 @@ const (
 	directData = iota
 	directProbe
 	directAck
+	directControl
 	directLost = 3 * time.Second
 )
 
 type directPath struct {
-	parent  *relayPacketConn
-	tag     Tag
-	socket  net.PacketConn
-	aead    cipher.AEAD
-	done    chan struct{}
-	mu      sync.Mutex
-	remote  net.Addr
-	ack     time.Time
-	latency time.Duration
-	sent    time.Time
-	nonce   [16]byte
+	parent      *relayPacketConn
+	tag         Tag
+	socket      net.PacketConn
+	aead        cipher.AEAD
+	done        chan struct{}
+	mu          sync.Mutex
+	remote      net.Addr
+	ack         time.Time
+	latency     time.Duration
+	sent        time.Time
+	nonce       [16]byte
+	dataFailure time.Time
 }
 
 func (conn *relayPacketConn) installDirect(tag Tag, socket net.PacketConn, remote net.Addr, release func(), key [32]byte) {
@@ -134,6 +136,24 @@ func (path *directPath) write(remote net.Addr, kind byte, data []byte) error {
 	return err
 }
 
+func (path *directPath) writeData(remote net.Addr, data []byte, canRelay bool) bool {
+	path.mu.Lock()
+	inCooldown := time.Since(path.dataFailure) < directLost
+	path.mu.Unlock()
+	if canRelay && inCooldown {
+		return false
+	}
+	err := path.write(remote, directData, data)
+	path.mu.Lock()
+	if err != nil {
+		path.dataFailure = time.Now()
+	} else if time.Since(path.dataFailure) >= directLost || !canRelay {
+		path.dataFailure = time.Time{}
+	}
+	path.mu.Unlock()
+	return err == nil
+}
+
 func (path *directPath) readLoop() {
 	buffer := make([]byte, 1500)
 	for {
@@ -167,6 +187,10 @@ func (path *directPath) readLoop() {
 			}
 		case directData:
 			path.parent.enqueue(path.tag, body)
+		case directControl:
+			if len(body) > 0 && len(body) <= publicBodyLimit && body[0] == memberHelpFrame {
+				path.parent.offerMemberHelp(Frame{Sender: path.tag, Body: body})
+			}
 		}
 	}
 }
@@ -183,4 +207,14 @@ func (conn *relayPacketConn) direct(tag Tag) (*directPath, net.Addr, time.Durati
 		}
 	}
 	return nil, nil, 0
+}
+
+func (conn *relayPacketConn) outboundDirect(tag Tag) (time.Duration, bool) {
+	path, _, latency := conn.direct(tag)
+	if path == nil {
+		return 0, false
+	}
+	path.mu.Lock()
+	defer path.mu.Unlock()
+	return latency, conn.controlOnly || path.dataFailure.IsZero()
 }

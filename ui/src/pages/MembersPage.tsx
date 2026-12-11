@@ -143,6 +143,14 @@ function NetworkView({ n, a, member, setMember }: {
   ];
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
+  if (n.state === 'removed' || n.state === 'left') {
+    return <Card title={<NetworkTitle n={n} />} actions={<NetworkTools n={n} a={a} />}>
+      {n.departure && <p>{t(n.state === 'removed' ? 'net.removedDetails' : 'net.leftDetails', {
+        author: deviceLabel(n.departure.author), time: new Date(n.departure.at).toLocaleString(),
+      })}</p>}
+    </Card>;
+  }
+
   const columns: Column<ClientMember>[] = [
     { key: 'name', title: t('net.member'), render: (m) => (
       <span className="net-member"><span className={m.online ? 'net-dot on' : 'net-dot'} />

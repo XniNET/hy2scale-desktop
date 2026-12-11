@@ -56,6 +56,7 @@ type LobbyMessage struct {
 	Failure   bool                    `json:"failure,omitempty"`
 	Denied    bool                    `json:"denied,omitempty"`
 	Entries   []json.RawMessage       `json:"entries,omitempty"`
+	Removal   *MembershipEntry        `json:"removal,omitempty"`
 }
 
 type LobbyHooks struct {
@@ -214,6 +215,9 @@ func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, k
 				}
 				if message, ok := hooks.Request(peer.session); ok {
 					packet.Message = &message
+					if message.Removal != nil {
+						packet.Rotation = MembershipHash{}
+					}
 				}
 				send(tag, peer, packet)
 			}

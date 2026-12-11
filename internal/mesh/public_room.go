@@ -86,7 +86,7 @@ func isLobbyFrame(body []byte) bool {
 
 func (room *publicLobby) accepts(body []byte) bool {
 	if room.member {
-		return len(body) > 1 && (body[0] == 0 || body[0] == punchFrame)
+		return len(body) > 1 && (body[0] == 0 || body[0] == punchFrame || body[0] == memberHelpFrame)
 	}
 	return isLobbyFrame(body)
 }

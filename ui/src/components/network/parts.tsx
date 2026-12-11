@@ -75,8 +75,10 @@ export function useNetworkActions(onAdded: (id: string) => void) {
     try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry, approval)).invite); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const leave = async (n: ClientNetwork) => {
-    const ok = await confirm({ title: t('net.leave'), message: t('net.leaveConfirm', { name: n.name }), danger: true,
-      confirmText: t('net.leave'), cancelText: t('app.cancel') });
+    const departed = n.state === 'left' || n.state === 'removed';
+    const label = t(departed ? 'net.deleteLocal' : 'net.leave');
+    const ok = await confirm({ title: label, message: t(departed ? 'net.deleteLocalConfirm' : 'net.leaveConfirm', { name: n.name }), danger: true,
+      confirmText: label, cancelText: t('app.cancel') });
     if (ok) return leaveNetwork(n.id).then(refresh).then(() => true).catch((e) => { fail(e); return false; });
     return false;
   };
@@ -155,6 +157,9 @@ export function useNetworkActions(onAdded: (id: string) => void) {
 /** The switches and buttons of one network. */
 export function NetworkTools({ n, a, onEdit, extra }: { n: ClientNetwork; a: NetworkActions; onEdit?: () => void; extra?: ReactNode }) {
   const { t } = useTranslation();
+  if (n.state === 'left' || n.state === 'removed') {
+    return <Button size="sm" variant="danger" onClick={() => a.leave(n)}>{t('net.deleteLocal')}</Button>;
+  }
   return <>
     <label className="net-switch">{t('net.enabled')}
       <Toggle size="sm" checked={n.enabled} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} aria-label={t('net.enabled')} /></label>
@@ -230,7 +235,7 @@ export function RoleBadge({ role }: { role?: string }) {
 
 export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const { t } = useTranslation();
-  const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed';
+  const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed' || n.state === 'left' || n.state === 'removed';
   const status = n.state === 'waiting_for_room' && n.reason
     ? t(`net.state.${n.reason}`, { defaultValue: t('net.state.waiting_for_room') })
     : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });

@@ -26,12 +26,16 @@ func (manager *Manager) syncLobby(ctx context.Context, current *network, stream 
 		},
 		Request: func(session *Session) (LobbyMessage, bool) {
 			message, ok := manager.lobbyRequest(current, session, scope)
-			if ok {
+			if ok && message.Removal == nil {
 				message.Directory = manager.directoryAdvertisement(current, session.Peer(), scope, nil)
 			}
 			return message, ok
 		},
 		Handle: func(session *Session, message LobbyMessage) (LobbyMessage, bool) {
+			if message.Removal != nil {
+				manager.acceptLobbyRemoval(current, session.Peer(), scope, *message.Removal)
+				return LobbyMessage{}, false
+			}
 			if message.Directory != nil {
 				manager.directoryAdvertisement(current, session.Peer(), scope, message.Directory)
 			}
@@ -58,8 +62,9 @@ func (current *network) authorizeLobbyLocked(peer DeviceID, scope RendezvousScop
 		return false
 	}
 	state := current.membership.State()
+	removedPeer := current.removalNoticeLocked(peer, scope) != nil
 	if scope.Historical {
-		if current.membershipState.Left || !state.HasMember(peer) || !state.HasMember(current.device) || scope.Room == current.membershipLobbyScope.Room {
+		if current.membershipState.Left || (!state.HasMember(peer) && !removedPeer) || !state.HasMember(current.device) || scope.Room == current.membershipLobbyScope.Room {
 			return false
 		}
 		now := time.Now()
@@ -82,5 +87,30 @@ func (current *network) authorizeLobbyLocked(peer DeviceID, scope RendezvousScop
 	if !scope.Mailbox && (scope.Epoch != state.Epoch.Number || !current.membershipState.Left && scope.Room != current.membershipLobbyScope.Room) {
 		return false
 	}
-	return state.HasMember(peer) && (state.HasMember(current.device) || current.membershipState.Left && !scope.Mailbox)
+	return removedPeer || state.HasMember(peer) && (state.HasMember(current.device) || current.membershipState.Left && !scope.Mailbox)
+}
+
+func (current *network) removalNoticeLocked(peer DeviceID, scope RendezvousScope) *MembershipEntry {
+	if scope.Invite != (MembershipHash{}) || scope.Mailbox || current.membershipState.Left ||
+		!current.membership.State().HasMember(current.device) {
+		return nil
+	}
+	entry, ok := current.membership.departure(peer)
+	if !ok || entry.Change.Kind != MembershipRemove {
+		return nil
+	}
+	return &entry
+}
+
+func (manager *Manager) acceptLobbyRemoval(current *network, peer DeviceID, scope RendezvousScope, entry MembershipEntry) {
+	manager.rangeTxnMu.Lock()
+	defer manager.rangeTxnMu.Unlock()
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	if current.membershipState.PendingJoin != nil || current.membershipState.Left ||
+		!current.authorizeLobbyLocked(peer, scope) || !current.membership.State().HasMember(peer) ||
+		!current.membership.acceptRemoval(current.device, entry) {
+		return
+	}
+	manager.refreshMembershipLocked(current)
 }

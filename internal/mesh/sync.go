@@ -86,6 +86,9 @@ func (manager *Manager) syncMemberPlane(ctx context.Context, current *network, w
 	}
 	defer plane.close()
 	plane.roomID, plane.public = roomID, public
+	plane.epochRoom = epochRoom
+	_, plane.assisted = stream.(*memberHelpStream)
+	plane.packets.controlOnly = public
 	plane.presence = make(map[DeviceID]presence)
 	if !public {
 		plane.discovery = manager.startDiscovery(ctx, plane)
@@ -106,6 +109,18 @@ func (manager *Manager) syncMemberPlane(ctx context.Context, current *network, w
 	}()
 	aead := memberCipher(wireID)
 	go plane.serve()
+	if !plane.assisted {
+		go func() {
+			for ctx.Err() == nil {
+				select {
+				case <-ctx.Done():
+					return
+				case frame := <-plane.packets.helpInbox:
+					plane.receiveMemberHelp(frame)
+				}
+			}
+		}()
+	}
 	go func() {
 		defer cancel()
 		for ctx.Err() == nil {
@@ -137,6 +152,10 @@ func (manager *Manager) syncMemberPlane(ctx context.Context, current *network, w
 				}
 			case punchFrame:
 				plane.receivePunch(frame)
+			case memberHelpFrame:
+				if !plane.assisted {
+					plane.packets.offerMemberHelp(frame)
+				}
 			case discoveryFrame:
 				if !public {
 					plane.discovery.offer(frame)
@@ -193,6 +212,11 @@ func (manager *Manager) syncMemberPlane(ctx context.Context, current *network, w
 			_ = stream.Send(sendCtx, Tag{}, aead.Seal([]byte{0}, nil, body, frameAAD(wireID.RoomID, tag)))
 		}
 		send(memberMessage{Record: record, Time: millis, Rooms: rooms, Proof: ed25519.Sign(current.key, liveProof(wireID, tag, millis, rooms))})
+		if assisted, ok := stream.(*memberHelpStream); ok {
+			assisted.check(plane)
+		} else {
+			plane.requestMemberHelp()
+		}
 		for _, message := range gossip {
 			send(message)
 		}

@@ -38,6 +38,7 @@ type NetworkView struct {
 	Role        MembershipRole    `json:"role,omitempty"`
 	MyRights    []string          `json:"my_rights"`
 	Events      []MembershipEvent `json:"events"`
+	Departure   *MembershipEvent  `json:"departure,omitempty"`
 }
 
 type MemberView struct {
@@ -76,6 +77,7 @@ type Manager struct {
 }
 
 type network struct {
+	helpRoutes                          map[memberHelpRoute]*memberHelpStream
 	packetLink                          *PacketLink
 	rangeConflict                       string
 	joinOfferedSettings                 *MembershipSettings
@@ -272,7 +274,7 @@ func (manager *Manager) List() []NetworkView {
 	views := make([]NetworkView, 0, len(manager.networks))
 	for _, current := range manager.networks {
 		current.mu.Lock()
-		if current.membershipState.Left {
+		if current.membershipState.Left && len(current.membership.Entries()) == 0 {
 			current.mu.Unlock()
 			continue
 		}
@@ -280,6 +282,20 @@ func (manager *Manager) List() []NetworkView {
 		view := NetworkView{ID: current.id.RoomID.String(), Name: config.Name, Enabled: config.Enabled, AllowExit: config.AllowExit, AllowRelay: config.AllowRelay,
 			Exit: config.Exit, Device: current.device, IPv4Prefix: current.id.IPv4, IPv6Prefix: current.id.IPv6, State: "off", Members: []MemberView{}, DERP: append([]string{}, config.DERP...)}
 		view.Public = current.publicEnabledLocked()
+		if entry, departed := current.membership.departure(current.device); departed || current.membershipState.Left {
+			view.State = "left"
+			if departed {
+				if entry.Change.Kind == MembershipRemove {
+					view.State = "removed"
+				}
+				view.Departure = &MembershipEvent{Kind: entry.Change.Kind, Author: entry.Author, Target: current.device, At: entry.Clock.Physical, Valid: true}
+			}
+			view.Enabled, view.AllowExit, view.AllowRelay, view.Public, view.Exit = false, false, false, false, nil
+			view.MyRights, view.Events = []string{}, []MembershipEvent{}
+			current.mu.Unlock()
+			views = append(views, view)
+			continue
+		}
 		view.Quarantined = current.quarantinedLocked()
 		view.Creator, view.Role = current.creator, current.roles[current.device]
 		view.MyRights = MembershipRights(view.Role, len(current.roles))
@@ -329,7 +345,7 @@ func (manager *Manager) List() []NetworkView {
 			} else if plane != nil {
 				member.Online, member.Path = true, "relayed"
 				view.State, view.Reason = "online", ""
-				if path, _, latency := plane.packets.direct(live.tag); path != nil {
+				if latency, direct := plane.packets.outboundDirect(live.tag); direct {
 					ms := latency.Milliseconds()
 					member.Path, member.LatencyMS = "direct", &ms
 				}

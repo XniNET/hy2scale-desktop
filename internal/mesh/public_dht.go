@@ -149,6 +149,10 @@ func (directory *DHTDirectory) usable(addr netip.AddrPort) bool {
 	if !directory.permitPrivate {
 		return usableDHTBootstrap(addr)
 	}
+	return validDHTContact(addr)
+}
+
+func validDHTContact(addr netip.AddrPort) bool {
 	ip := addr.Addr()
 	return addr.Port() != 0 && ip.Is4() && (ip.IsLoopback() || ip.IsGlobalUnicast())
 }

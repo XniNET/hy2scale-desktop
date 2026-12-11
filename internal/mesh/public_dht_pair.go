@@ -63,6 +63,10 @@ func (directory *DHTDirectory) GetPair(ctx context.Context, pair DHTPairScope) (
 		return DHTRecord{}, err
 	}
 	defer clear(key)
+	return directory.getSignedSlot(ctx, scope, sender, key)
+}
+
+func (directory *DHTDirectory) getSignedSlot(ctx context.Context, scope DHTScope, sender ed25519.PublicKey, key ed25519.PrivateKey) (DHTRecord, error) {
 	locator := DHTLocator(key[ed25519.SeedSize:])
 	record, err := directory.getGroup(ctx, scope, locator, func(sequence int64, plain []byte) bool {
 		if len(plain) < ed25519.SignatureSize || len(plain) > DHTMaxValue {
@@ -94,7 +98,11 @@ func (directory *DHTDirectory) PublishPair(ctx context.Context, pair DHTPairScop
 	if len(deviceKey) != ed25519.PrivateKeySize || !bytes.Equal(sender, deviceKey[ed25519.SeedSize:]) {
 		return 0, errors.New("DHT pair sender does not match device key")
 	}
-	sequence := now.UnixMilli()
+	return directory.publishSignedSlot(ctx, scope, key, deviceKey, value)
+}
+
+func (directory *DHTDirectory) publishSignedSlot(ctx context.Context, scope DHTScope, key, deviceKey ed25519.PrivateKey, value []byte) (int, error) {
+	sequence := directory.now().UnixMilli()
 	locator := DHTLocator(key[ed25519.SeedSize:])
 	signed := append(ed25519.Sign(deviceKey, dhtPairSigned(locator, sequence, value)), value...)
 	defer clear(signed)

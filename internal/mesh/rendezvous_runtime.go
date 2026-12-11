@@ -10,6 +10,9 @@ func (current *network) publicEnabledLocked() bool {
 	if current.membership == nil || current.membershipState.Left {
 		return false
 	}
+	if _, departed := current.membership.departure(current.device); departed {
+		return false
+	}
 	if pending := current.membershipState.PendingJoin; pending != nil && pending.Invite.Settings != nil {
 		return !pending.Invite.Settings.PublicDisabled
 	}
