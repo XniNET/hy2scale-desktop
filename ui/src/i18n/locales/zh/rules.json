@@ -134,6 +134,7 @@
   "policy.result.false": "不满足",
   "policy.result.true": "满足",
   "policy.ruleN": "规则 {{n}}",
+  "policy.ruleEnabled": "启用",
   "policy.ruleName": "规则名称（可选）",
   "policy.rules": "规则",
   "policy.saved": "已保存",

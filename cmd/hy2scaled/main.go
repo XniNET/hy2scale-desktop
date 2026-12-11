@@ -4,7 +4,8 @@
 // launchd daemon (macOS) or a Windows service, or in the foreground:
 //
 //	hy2scaled -config hy2scale.yaml
-//	hy2scaled install [hy2scale.yaml]   (as root / administrator)
+//	hy2scaled install [-operator ID]... [hy2scale.yaml]   (as root / administrator)
+//	hy2scaled allow ID                                    (adds an operator)
 //	hy2scaled uninstall
 //	hy2scaled restart
 package main
@@ -29,13 +30,24 @@ import (
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "install": // hy2scaled install [config.yaml]
-			cfg := ""
-			if len(os.Args) > 2 {
-				cfg = os.Args[2]
-			}
-			if err := install(cfg); err != nil {
+		case "install": // hy2scaled install [-operator ID]... [config.yaml]
+			fs := flag.NewFlagSet("install", flag.ExitOnError)
+			var ops operatorFlags
+			fs.Var(&ops, "operator", "an account allowed to use the control socket (repeatable)")
+			fs.Parse(os.Args[2:])
+			if err := install(fs.Arg(0), ops); err != nil {
 				log.Fatalf("install: %v", err)
+			}
+			return
+		case "allow": // hy2scaled allow ID
+			if len(os.Args) != 3 {
+				log.Fatalf("usage: hy2scaled allow ID")
+			}
+			if err := checkOperator(os.Args[2]); err != nil {
+				log.Fatalf("allow: %v", err)
+			}
+			if err := allow(os.Args[2]); err != nil {
+				log.Fatalf("allow: %v", err)
 			}
 			return
 		case "uninstall":
@@ -74,7 +86,11 @@ func runContext(parent context.Context, ready func()) error {
 	every := flag.Duration("status", 30*time.Second, "status file interval")
 	statusFile := flag.String("status-file", "", "write the status as JSON to this file at each interval")
 	sock := flag.String("socket", ipc.DefaultPath(), "control socket (empty: none)")
+	opsFile := flag.String("operators", "", "accounts allowed on the control socket (default: \"operators\" beside the configuration)")
 	flag.Parse()
+	if *opsFile == "" {
+		*opsFile = operatorsPath(*cfgPath)
+	}
 
 	logs := daemon.NewLogBuf()
 	log.SetOutput(io.MultiWriter(os.Stderr, logs))
@@ -115,7 +131,11 @@ func runContext(parent context.Context, ready func()) error {
 		}()
 	}
 	if *sock != "" {
-		srv := &ipc.Server{Path: *sock, Handler: k.Handler(), Logf: log.Printf}
+		ops, err := loadOperators(*opsFile)
+		if err != nil {
+			return fmt.Errorf("operators: %w", err)
+		}
+		srv := &ipc.Server{Path: *sock, Handler: k.Handler(), Logf: log.Printf, Allow: ops}
 		if err := srv.Listen(); err != nil {
 			return fmt.Errorf("control socket: %w", err)
 		}

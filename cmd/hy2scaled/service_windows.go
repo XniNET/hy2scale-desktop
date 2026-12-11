@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -120,12 +121,19 @@ func copyServiceFile(src, dst string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", src)
 	}
+	return publishServiceFile(dst, in, false)
+}
+
+// publishServiceFile writes r to a temporary file beside dst with the
+// protected ACL, then moves it into place (replacing dst only when
+// replace is set).
+func publishServiceFile(dst string, r io.Reader, replace bool) error {
 	out, err := os.CreateTemp(filepath.Dir(dst), ".hy2scaled-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(out.Name())
-	_, err = io.Copy(out, in)
+	_, err = io.Copy(out, r)
 	if err := errors.Join(err, out.Close()); err != nil {
 		return err
 	}
@@ -154,7 +162,47 @@ func copyServiceFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return windows.MoveFileEx(from, to, 0)
+	var flags uint32
+	if replace {
+		flags = windows.MOVEFILE_REPLACE_EXISTING
+	}
+	return windows.MoveFileEx(from, to, flags)
+}
+
+// checkOperator: a Windows SID.
+func checkOperator(id string) error {
+	if _, err := windows.StringToSid(id); err != nil {
+		return fmt.Errorf("operator %q is not a SID: %w", id, err)
+	}
+	return nil
+}
+
+// writeOperators adds ids to the operators file beside the configuration.
+func writeOperators(paths servicePaths, ids []string) error {
+	path := filepath.Join(paths.dataDir, operatorsName)
+	if err := checkServicePath(path, serviceFileACL, false); err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return err
+	}
+	have, err := loadOperators(path)
+	if err != nil {
+		return err
+	}
+	return publishServiceFile(path, bytes.NewReader(formatOperators(addOperators(have, ids...))), true)
+}
+
+// allow adds an operator and restarts the service to apply it.
+func allow(id string) error {
+	paths, err := windowsServicePaths()
+	if err != nil {
+		return err
+	}
+	if err := makeServiceDir(paths.dataDir); err != nil {
+		return err
+	}
+	if err := writeOperators(paths, []string{id}); err != nil {
+		return err
+	}
+	return restart()
 }
 
 func registerServiceLog() error {
@@ -170,7 +218,7 @@ func registerServiceLog() error {
 	)
 }
 
-func install(cfg string) (err error) {
+func install(cfg string, operators []string) (err error) {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("open SCM (requires administrator): %w", err)
@@ -193,6 +241,10 @@ func install(cfg string) (err error) {
 	if err := makeServiceDir(paths.dataDir); err != nil {
 		return err
 	}
+	// A configuration published by this install is taken back if the
+	// install fails, so that a corrected file is used next time; one that
+	// was already there stays.
+	newConfig := false
 	if err := checkServicePath(paths.config, serviceFileACL, false); errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		if cfg == "" {
 			return fmt.Errorf("first install requires a configuration file")
@@ -200,8 +252,20 @@ func install(cfg string) (err error) {
 		if err := copyServiceFile(cfg, paths.config); err != nil {
 			return fmt.Errorf("copy configuration: %w", err)
 		}
+		newConfig = true
 	} else if err != nil {
 		return err
+	}
+	rollbackConfig := true
+	defer func() {
+		if err != nil && newConfig && rollbackConfig {
+			if rmErr := os.Remove(paths.config); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("rollback configuration: %w", rmErr))
+			}
+		}
+	}()
+	if err := writeOperators(paths, operators); err != nil {
+		return fmt.Errorf("operators: %w", err)
 	}
 	if err := makeServiceDir(paths.binDir); err != nil {
 		return err
@@ -236,9 +300,11 @@ func install(cfg string) (err error) {
 		if err != nil {
 			if stopErr := disableAndStopWindowsService(service); stopErr != nil {
 				rollbackFiles = false
+				rollbackConfig = false // the service may still use it
 				err = errors.Join(err, fmt.Errorf("rollback stop: %w", stopErr))
 			} else if deleteErr := service.Delete(); deleteErr != nil {
 				rollbackFiles = false
+				rollbackConfig = false
 				err = errors.Join(err, fmt.Errorf("rollback delete: %w", deleteErr))
 			} else {
 				err = errors.Join(err, removeServiceLog())
@@ -457,10 +523,13 @@ func restart() error {
 		case svc.StartPending, svc.StopPending:
 		default:
 			if !stopSent {
-				if _, err := service.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+				// The state may change between Query and Control: query
+				// again until the deadline instead of failing.
+				if _, err := service.Control(svc.Stop); err == nil {
+					stopSent = true
+				} else if !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) && !errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) {
 					return err
 				}
-				stopSent = true
 			}
 		}
 	}

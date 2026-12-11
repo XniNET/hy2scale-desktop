@@ -32,13 +32,34 @@ func serviceInstalled() (bool, string) {
 	return true, daemonService
 }
 
-// runDaemonElevated runs hy2scaled with args as administrator (the UAC
-// prompt) and waits for it.
-func runDaemonElevated(args ...string) error {
-	bin, err := daemonPath()
+// installedDaemon is the service's program, in Program Files.
+func installedDaemon() string {
+	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
-		return err
+		pf = `C:\Program Files`
 	}
+	return filepath.Join(pf, "hy2scale", "hy2scaled.exe")
+}
+
+// currentAccount is this process's user SID: the account the service is
+// asked to accept.
+func currentAccount() (string, error) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String(), nil
+}
+
+// refused: the socket's ACL turned this account away.
+func refused(err error) bool {
+	var errno syscall.Errno
+	return errors.Is(err, os.ErrPermission) || (errors.As(err, &errno) && errno == windows.WSAEACCES)
+}
+
+// runElevated runs bin with args as administrator (the UAC prompt) and
+// waits for it.
+func runElevated(bin string, args ...string) error {
 	var params []string
 	for _, a := range args {
 		params = append(params, syscall.EscapeArg(a))
@@ -66,7 +87,9 @@ func runDaemonElevated(args ...string) error {
 		return errors.New("start as administrator: no process")
 	}
 	defer windows.CloseHandle(info.process)
-	windows.WaitForSingleObject(info.process, windows.INFINITE)
+	if ev, err := windows.WaitForSingleObject(info.process, windows.INFINITE); err != nil || ev != windows.WAIT_OBJECT_0 {
+		return fmt.Errorf("wait for hy2scaled %s: %v (%#x)", args[0], err, ev)
+	}
 	var code uint32
 	if err := windows.GetExitCodeProcess(info.process, &code); err != nil {
 		return err
@@ -76,8 +99,6 @@ func runDaemonElevated(args ...string) error {
 	}
 	return nil
 }
-
-func restartService() error { return runDaemonElevated("restart") }
 
 func revealConfig() error {
 	pd, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)

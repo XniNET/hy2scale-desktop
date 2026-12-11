@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, toast, IconPower, IconRotateCw } from '@hy2scale/ui';
+import { Button, toast, IconPower, IconRotateCw, IconShield } from '@hy2scale/ui';
 import { getShellInfo, shellAction } from '@/api';
 import { useLive } from '@/store/live';
 import BrandLogo from '@/components/BrandLogo';
@@ -9,7 +9,7 @@ import PrefsMenu from '@/components/PrefsMenu';
 
 /**
  * Shown instead of the app while the daemon cannot be reached: it is
- * not installed (first run), or not running.
+ * not installed (first run), not running, or refusing this account.
  */
 export default function ServiceGate() {
   const { t } = useTranslation();
@@ -17,6 +17,8 @@ export default function ServiceGate() {
   const { data: info, refetch } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, refetchInterval: 3000 });
   const [busy, setBusy] = useState(false);
   const installed = info?.service.installed ?? false;
+  const denied = installed && (info?.service.denied ?? false);
+  const state = denied ? 'denied' : installed ? 'notRunning' : 'notInstalled';
 
   const act = async (action: string) => {
     setBusy(true);
@@ -39,13 +41,13 @@ export default function ServiceGate() {
           <div className="spacer" />
           <PrefsMenu />
         </div>
-        <div className="svc-title">{t(installed ? 'service.notRunning' : 'service.notInstalled')}</div>
-        <div className="svc-msg">{t(installed ? 'service.notRunningHint' : 'service.notInstalledHint')}</div>
-        {err && installed && <div className="svc-err">{err}</div>}
+        <div className="svc-title">{t(`service.${state}`)}</div>
+        <div className="svc-msg">{t(`service.${state}Hint`)}</div>
+        {err && state === 'notRunning' && <div className="svc-err">{err}</div>}
         <div className="svc-actions">
-          {installed
-            ? <Button variant="primary" icon={<IconRotateCw size={14} />} loading={busy} onClick={() => act('restart-service')}>{t('service.start')}</Button>
-            : <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>}
+          {state === 'denied' && <Button variant="primary" icon={<IconShield size={14} />} loading={busy} onClick={() => act('allow-account')}>{t('service.allow')}</Button>}
+          {state === 'notRunning' && <Button variant="primary" icon={<IconRotateCw size={14} />} loading={busy} onClick={() => act('restart-service')}>{t('service.start')}</Button>}
+          {state === 'notInstalled' && <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>}
         </div>
       </div>
     </div>

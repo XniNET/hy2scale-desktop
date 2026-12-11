@@ -134,6 +134,7 @@
   "policy.result.false": "No match",
   "policy.result.true": "Match",
   "policy.ruleN": "Rule {{n}}",
+  "policy.ruleEnabled": "Enabled",
   "policy.ruleName": "Rule name (optional)",
   "policy.rules": "Rules",
   "policy.saved": "Saved",

@@ -271,9 +271,9 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
                   />
                 </div>
                 <div className="punch-sub">{t('gateways.portMap')}</div>
-                <Toggle checked={portMap} onChange={(e) => setPortMap(e.target.checked)} data-testid="punch-port-map" />
+                <Toggle checked={portMap} onChange={(e) => setPortMap(e.target.checked)} aria-label={t('gateways.portMap')} data-testid="punch-port-map" />
                 <div className="punch-sub">{t('nodes.punchBirthday')}</div>
-                <Toggle checked={birthday} onChange={(e) => setBirthday(e.target.checked)} data-testid="punch-birthday" />
+                <Toggle checked={birthday} onChange={(e) => setBirthday(e.target.checked)} aria-label={t('nodes.punchBirthday')} data-testid="punch-birthday" />
                 <Hint className="hint-gap">{t('gateways.punchHint')}</Hint>
               </div>
             ) : (
@@ -309,7 +309,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
             </FormGroup>
             <FormGroup label={t('nodes.skipVerify')}>
               <div style={{ paddingTop: 6 }}>
-                <Toggle checked={insecure} onChange={(e) => setInsecure(e.target.checked)} />
+                <Toggle checked={insecure} onChange={(e) => setInsecure(e.target.checked)} aria-label={t('nodes.skipVerify')} />
               </div>
             </FormGroup>
           </FormGrid>

@@ -3,10 +3,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 )
 
 const (
@@ -28,13 +32,22 @@ func appleQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// runDaemonElevated runs hy2scaled with args as root: macOS asks for an
+// installedDaemon is the daemon's root-owned copy.
+func installedDaemon() string { return "/Library/Application Support/hy2scale/hy2scaled" }
+
+// currentAccount is this process's user ID: the account the daemon is
+// asked to accept.
+func currentAccount() (string, error) { return strconv.Itoa(os.Getuid()), nil }
+
+// refused: the daemon accepted the connection and closed it (it checks
+// the peer's user ID).
+func refused(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
+// runElevated runs bin with args as root: macOS asks for an
 // administrator's password (no signed helper is needed for this).
-func runDaemonElevated(args ...string) error {
-	bin, err := daemonPath()
-	if err != nil {
-		return err
-	}
+func runElevated(bin string, args ...string) error {
 	cmd := shellQuote(bin)
 	for _, a := range args {
 		cmd += " " + shellQuote(a)
@@ -50,8 +63,6 @@ func runDaemonElevated(args ...string) error {
 	}
 	return nil
 }
-
-func restartService() error { return runDaemonElevated("restart") }
 
 func revealConfig() error {
 	return exec.Command("/usr/bin/open", "-R", daemonConf).Run()

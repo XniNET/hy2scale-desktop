@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 )
 
 // The daemon is a launchd LaunchDaemon (root). The user interface runs
@@ -37,9 +38,44 @@ var plistTmpl = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
+// checkOperator: a macOS user ID.
+func checkOperator(id string) error {
+	if _, err := strconv.ParseUint(id, 10, 32); err != nil {
+		return fmt.Errorf("operator %q is not a user ID", id)
+	}
+	return nil
+}
+
+// writeOperators adds ids to the operators file (root, 0644).
+func writeOperators(ids []string) error {
+	path := filepath.Join(installDir, operatorsName)
+	have, err := loadOperators(path)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, formatOperators(addOperators(have, ids...)), 0o644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// allow adds an operator and restarts the daemon to apply it.
+func allow(id string) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("allow needs root")
+	}
+	if err := writeOperators([]string{id}); err != nil {
+		return err
+	}
+	return restart()
+}
+
 // install copies this executable into installDir, writes the LaunchDaemon
-// and starts it. cfg is copied too when given and none is installed yet.
-func install(cfg string) error {
+// and starts it. cfg is copied too when given and none is installed yet;
+// operators are added to the operators file.
+func install(cfg string, operators []string) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("install needs root")
 	}
@@ -59,6 +95,9 @@ func install(cfg string) error {
 		if err := copyFile(cfg, conf, 0o600); err != nil {
 			return err
 		}
+	}
+	if err := writeOperators(operators); err != nil {
+		return fmt.Errorf("operators: %w", err)
 	}
 	exec.Command("launchctl", "bootout", "system/"+label).Run() // a previous version
 	if err := os.WriteFile(plistPath, []byte(fmt.Sprintf(plistTmpl, label, bin, conf)), 0o644); err != nil {

@@ -49,10 +49,12 @@ type Info struct {
 	Service   ServiceInfo `json:"service"`
 }
 
-// ServiceInfo: the daemon is installed as a service, and answers.
+// ServiceInfo: the daemon is installed as a service, and answers; or it
+// runs but refuses this account (Denied: not among its operators).
 type ServiceInfo struct {
 	Installed bool   `json:"installed"`
 	Running   bool   `json:"running"`
+	Denied    bool   `json:"denied,omitempty"`
 	Path      string `json:"path,omitempty"`
 }
 
@@ -64,8 +66,34 @@ func (s *shell) Info() any {
 	inf.Service.Installed, inf.Service.Path = serviceInstalled()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	inf.Service.Running = s.daemon.Do(ctx, "GET", "/v1/status", nil, nil) == nil
+	err := s.daemon.Do(ctx, "GET", "/v1/status", nil, nil)
+	inf.Service.Running = err == nil
+	inf.Service.Denied = err != nil && inf.Service.Installed && refused(err)
 	return inf
+}
+
+// ready waits until the daemon answers, for at most d.
+func (s *shell) ready(ctx context.Context, d time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		c, cancelTry := context.WithTimeout(ctx, time.Second)
+		err := s.daemon.Do(c, "GET", "/v1/status", nil, nil)
+		cancelTry()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			if refused(err) {
+				return errors.New("the service refuses this account")
+			}
+			return fmt.Errorf("the service does not answer: %w", err)
+		case <-tick.C:
+		}
+	}
 }
 
 func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (any, error) {
@@ -94,7 +122,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		setLang(a.Lang)
 		return nil, nil
-	case "install-service", "uninstall-service", "restart-service":
+	case "install-service", "uninstall-service", "restart-service", "allow-account":
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		var err error
@@ -102,23 +130,24 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		case "install-service":
 			err = installService()
 		case "uninstall-service":
-			err = runDaemonElevated("uninstall")
+			err = runInstalledElevated("uninstall")
+		case "allow-account":
+			var id string
+			if id, err = currentAccount(); err == nil {
+				err = runInstalledElevated("allow", id)
+			}
 		default:
-			err = restartService()
+			err = runInstalledElevated("restart")
 		}
 		if err != nil {
 			return nil, err
 		}
-		// the daemon takes a moment to open its socket
-		end := time.Now().Add(15 * time.Second)
-		for name != "uninstall-service" && time.Now().Before(end) {
-			c, cancel := context.WithTimeout(ctx, time.Second)
-			err := s.daemon.Do(c, "GET", "/v1/status", nil, nil)
-			cancel()
-			if err == nil {
-				break
+		if name != "uninstall-service" {
+			// the command succeeded; the daemon takes a moment to
+			// open its socket
+			if err := s.ready(ctx, 20*time.Second); err != nil {
+				return nil, err
 			}
-			time.Sleep(300 * time.Millisecond)
 		}
 		return s.Info(), nil
 	case "reveal-config":
@@ -143,7 +172,9 @@ func (s *shell) showWindow() {
 }
 
 // daemonPath: hy2scaled ships beside the app's executable (Windows) or in
-// the bundle's MacOS folder (macOS: the same directory).
+// the bundle's MacOS folder (macOS: the same directory). Only a first
+// install runs this copy as administrator; later service actions run the
+// installed copy (installedDaemon), which only administrators can change.
 func daemonPath() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -173,18 +204,41 @@ func firstConfig() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
 	_, err = fmt.Fprintf(f, "name: %q\ngateways: []\ntun:\n  name: hy2scale\n  mtu: 1400\nconnect: false\n", host)
-	return f.Name(), err
+	if err = errors.Join(err, f.Close()); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
+// installService installs the bundled daemon with a first configuration
+// and this account as its operator.
 func installService() error {
+	bin, err := daemonPath()
+	if err != nil {
+		return err
+	}
+	id, err := currentAccount()
+	if err != nil {
+		return err
+	}
 	cfg, err := firstConfig()
 	if err != nil {
 		return err
 	}
 	defer os.Remove(cfg)
-	return runDaemonElevated("install", cfg)
+	return runElevated(bin, "install", "-operator", id, cfg)
+}
+
+// runInstalledElevated runs the installed daemon with args as
+// administrator.
+func runInstalledElevated(args ...string) error {
+	bin := installedDaemon()
+	if _, err := os.Stat(bin); err != nil {
+		return fmt.Errorf("the service is not installed: %s", bin)
+	}
+	return runElevated(bin, args...)
 }
 
 // tray labels, in the language the front end last chose (else the

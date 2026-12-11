@@ -6,26 +6,24 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 
 	"golang.org/x/sys/unix"
 )
 
 func defaultPath() string { return "/var/run/hy2scale/hy2scaled.sock" }
 
-// adminGID is the macOS "admin" group.
-const adminGID = 80
-
-// restrict: root:admin 0660.
-func restrict(path string) error {
-	if err := os.Chown(path, 0, adminGID); err != nil {
+// restrict: root-owned, 0666; authorize checks every peer.
+func restrict(path string, _ []string) error {
+	if err := os.Chown(path, 0, 0); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o660)
+	return os.Chmod(path, 0o666)
 }
 
-// Authorize admits root and members of the admin group (by the peer's
-// credentials, LOCAL_PEERCRED).
-func Authorize(c net.Conn) error {
+// authorize admits root and the allowed user IDs, by the peer's
+// credentials (LOCAL_PEERCRED).
+func authorize(c net.Conn, allow []string) error {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
 		return fmt.Errorf("not a unix connection")
@@ -47,10 +45,11 @@ func Authorize(c net.Conn) error {
 	if cred.Uid == 0 {
 		return nil
 	}
-	for _, g := range cred.Groups[:cred.Ngroups] {
-		if g == adminGID {
+	uid := strconv.FormatUint(uint64(cred.Uid), 10)
+	for _, a := range allow {
+		if a == uid {
 			return nil
 		}
 	}
-	return fmt.Errorf("uid %d is not an administrator", cred.Uid)
+	return fmt.Errorf("uid %s is not allowed", uid)
 }

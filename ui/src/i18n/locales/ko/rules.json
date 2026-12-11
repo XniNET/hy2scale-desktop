@@ -134,6 +134,7 @@
   "policy.result.false": "불일치",
   "policy.result.true": "일치",
   "policy.ruleN": "규칙 {{n}}",
+  "policy.ruleEnabled": "사용",
   "policy.ruleName": "규칙 이름 (선택)",
   "policy.rules": "규칙",
   "policy.saved": "저장했습니다",

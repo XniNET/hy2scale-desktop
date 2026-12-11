@@ -284,8 +284,8 @@ export interface ShellInfo {
   arch: string;
   /** the app starts at login */
   autostart: boolean;
-  /** the daemon: installed as a service, and reachable */
-  service: { installed: boolean; running: boolean; path?: string };
+  /** the daemon: installed as a service, reachable, or refusing this account */
+  service: { installed: boolean; running: boolean; denied?: boolean; path?: string };
   /** dev harness: native actions are simulated */
   dev?: boolean;
 }

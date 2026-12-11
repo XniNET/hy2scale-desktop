@@ -12,6 +12,6 @@ import (
 // owner-only.
 func defaultPath() string { return filepath.Join(os.TempDir(), "hy2scaled.sock") }
 
-func restrict(path string) error { return os.Chmod(path, 0o600) }
+func restrict(path string, _ []string) error { return os.Chmod(path, 0o600) }
 
-func Authorize(net.Conn) error { return nil }
+func authorize(net.Conn, []string) error { return nil }

@@ -39,7 +39,7 @@ export default function GeneralTab({ form }: { form: GeneralForm }) {
       <Card title={t('settings.interface')}>
         <FormStack maxWidth={480} gap={18}>
           <FormGroup label={t('settings.autostart')} hint={t('settings.autostartHint')}>
-            <Toggle checked={!!info?.autostart} disabled={!info} onChange={(e) => setAutostart(e.target.checked)} data-testid="settings-autostart" />
+            <Toggle checked={!!info?.autostart} disabled={!info} onChange={(e) => setAutostart(e.target.checked)} aria-label={t('settings.autostart')} data-testid="settings-autostart" />
           </FormGroup>
           <FormGroup label={t('app.language')}>
             <Select value={lang.code} onChange={(e) => i18n.changeLanguage(e.target.value)}

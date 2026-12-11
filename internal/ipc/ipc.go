@@ -26,6 +26,10 @@ type Server struct {
 	Path    string
 	Handler http.Handler
 	Logf    func(format string, args ...any)
+	// Allow lists the accounts that may use the socket besides the
+	// system itself (SYSTEM and Administrators on Windows, root on
+	// macOS): Windows SIDs or macOS user IDs.
+	Allow []string
 
 	srv *http.Server
 	ln  net.Listener
@@ -45,12 +49,12 @@ func (s *Server) Listen() error {
 	if err != nil {
 		return err
 	}
-	if err := restrict(s.Path); err != nil {
+	if err := restrict(s.Path, s.Allow); err != nil {
 		ln.Close()
 		os.Remove(s.Path)
 		return fmt.Errorf("ipc: restrict %s: %w", s.Path, err)
 	}
-	s.ln = &authListener{Listener: ln, logf: s.logf}
+	s.ln = &authListener{Listener: ln, allow: s.Allow, logf: s.logf}
 	return nil
 }
 
@@ -82,10 +86,11 @@ func (s *Server) Close() error {
 	return err
 }
 
-// authListener drops connections whose peer Authorize refuses.
+// authListener drops connections whose peer authorize refuses.
 type authListener struct {
 	net.Listener
-	logf func(format string, args ...any)
+	allow []string
+	logf  func(format string, args ...any)
 }
 
 func (l *authListener) Accept() (net.Conn, error) {
@@ -94,7 +99,7 @@ func (l *authListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := Authorize(c); err != nil {
+		if err := authorize(c, l.allow); err != nil {
 			l.logf("refused a client: %v", err)
 			c.Close()
 			continue
@@ -127,7 +132,9 @@ type Error struct {
 	Message string
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("%d %s: %s", e.Status, http.StatusText(e.Status), e.Message) }
+func (e *Error) Error() string {
+	return fmt.Sprintf("%d %s: %s", e.Status, http.StatusText(e.Status), e.Message)
+}
 
 // Do sends a request; in (when not nil) is sent as JSON, a JSON answer
 // is decoded into out (when not nil). A status of 400 or above is an

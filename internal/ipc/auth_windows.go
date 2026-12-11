@@ -3,6 +3,7 @@
 package ipc
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,10 +20,15 @@ func defaultPath() string {
 }
 
 // restrict gives the socket file a protected ACL: SYSTEM and
-// Administrators full control, interactively logged-on users read and
-// write (the user interface runs as the logged-on user).
-func restrict(path string) error {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFW;;;IU)")
+// Administrators full control, the allowed accounts (the user interface
+// runs as the logged-on user) read and write. Windows does not report a
+// unix socket peer's identity, so the ACL alone decides who connects.
+func restrict(path string, allow []string) error {
+	sddl, err := socketSDDL(allow)
+	if err != nil {
+		return err
+	}
+	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return err
 	}
@@ -34,6 +40,16 @@ func restrict(path string) error {
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
 }
 
-// Authorize: Windows does not report a unix socket peer's identity; the
-// socket's ACL decides who can connect.
-func Authorize(net.Conn) error { return nil }
+func socketSDDL(allow []string) (string, error) {
+	sddl := "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
+	for _, s := range allow {
+		sid, err := windows.StringToSid(s)
+		if err != nil {
+			return "", fmt.Errorf("allowed account %q: %w", s, err)
+		}
+		sddl += "(A;;FRFW;;;" + sid.String() + ")"
+	}
+	return sddl, nil
+}
+
+func authorize(net.Conn, []string) error { return nil }
