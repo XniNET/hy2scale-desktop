@@ -2,18 +2,17 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Badge, Button, Card, FormGroup, FormStack, Input, Modal, Table, Toggle, useConfirm, useToast, type Column,
+  Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Textarea, Toggle, useConfirm, useToast,
 } from '@hy2scale/ui';
 import {
   createNetwork, getNetworkCode, joinNetwork, leaveNetwork, patchNetwork,
   type ClientMember, type ClientNetwork, type ClientNetworkPatch,
 } from '@/api';
-import { useNetworks } from '@/hooks/useNetworks';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PathHops } from '@/components/flows/FlowCells';
 
-/** How a member is reached, as the network page shows it. */
-function MemberPath({ m }: { m: ClientMember }) {
+/** How a member is reached. */
+export function MemberPath({ m }: { m: ClientMember }) {
   const { t } = useTranslation();
   if (!m.online || m.path === 'offline') return <span className="text-muted">{t('net.offline')}</span>;
   if (m.path === 'local') return <span>{t('net.thisDevice')}</span>;
@@ -41,7 +40,7 @@ export function useNetworkActions() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['networks'] });
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
-  const patch = (id: string, p: ClientNetworkPatch) => patchNetwork(id, p).then(refresh).catch(fail);
+  const patch = (id: string, p: ClientNetworkPatch) => patchNetwork(id, p).then(refresh).then(() => true).catch((e) => { fail(e); return false; });
   const open = (d: 'create' | 'join') => { setName(''); setCode(''); setCreated(null); setDialog(d); };
   const submit = async () => {
     if (!name.trim() || (dialog === 'join' && !code.trim())) return;
@@ -100,7 +99,7 @@ export function useNetworkActions() {
 }
 
 /** The switches and buttons of one network. */
-function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActions; extra?: ReactNode }) {
+export function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActions; extra?: ReactNode }) {
   const { t } = useTranslation();
   return <>
     <label className="net-switch">{t('net.enabled')}
@@ -115,77 +114,90 @@ function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActions; ex
   </>;
 }
 
-/** This device's addresses in the network, then its members. */
-function NetworkBody({ n, a }: { n: ClientNetwork; a: NetworkActions }) {
-  const { t } = useTranslation();
-  const columns: Column<ClientMember>[] = [
-    { key: 'name', title: t('net.member'), render: (m) => (
-      <span className="net-member"><span className={m.online ? 'net-dot on' : 'net-dot'} /><b>{m.path === 'local' ? m.name : `@${m.name}`}</b></span>
-    ), sortValue: (m) => m.name },
-    { key: 'ipv4', title: 'IPv4', render: (m) => <code className="net-addr" onClick={() => a.copy(m.ipv4)}>{m.ipv4}</code>, sortValue: (m) => m.ipv4 },
-    { key: 'ipv6', title: 'IPv6', render: (m) => <code className="net-addr" onClick={() => a.copy(m.ipv6)}>{m.ipv6}</code>, defaultHidden: true },
-    { key: 'path', title: t('net.path'), render: (m) => <MemberPath m={m} /> },
-    { key: 'latency', title: t('net.latency'), render: (m) => (m.online && m.latency_ms != null && m.path !== 'local' ? <span className="mono">{m.latency_ms} ms</span> : '—'),
-      sortValue: (m) => m.latency_ms ?? Infinity },
-    { key: 'exit', title: t('net.exit'), render: (m) => (m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
-  ];
-  return <>
-    <div className="net-info">
-      <span>{t('net.thisDevice')}</span>
-      <code className="net-addr" onClick={() => a.copy(n.ipv4)}>{n.ipv4}</code>
-      <code className="net-addr" onClick={() => a.copy(n.ipv6)}>{n.ipv6}</code>
-      <span className="text-muted">{n.ipv4_prefix} · {n.ipv6_prefix}</span>
-    </div>
-    <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
-      data={[...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local'))} />
-  </>;
-}
-
-function NetworkTitle({ n }: { n: ClientNetwork }) {
+export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const { t } = useTranslation();
   return <span className="net-title">{n.name}
     <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}>{t(n.enabled ? `net.state.${n.state}` : 'net.disabled', { defaultValue: n.state })}</Badge></span>;
 }
 
-/** One network in a dialog (the console layout opens it from the panel). */
-export function NetworkModal({ id, onClose, a }: { id: string | null; onClose: () => void; a: NetworkActions }) {
-  const { data: nets = [] } = useNetworks();
-  const n = nets.find((x) => x.id === id);
+/** Members other than this device. */
+export const others = (n: ClientNetwork) => n.members.filter((m) => m.path !== 'local' && m.device !== n.device);
+export const onlineCount = (n: ClientNetwork) => others(n).filter((m) => m.online).length;
+
+/** What the network's exit through a member is set to, in a few words. */
+export function exitSummary(n: ClientNetwork, t: (k: string, o?: Record<string, unknown>) => string): string {
+  if (!n.exit) return t('net.exitNone');
+  const m = n.members.find((x) => x.device === n.exit!.device);
+  const who = m ? `@${m.name}` : n.exit.device.slice(0, 8);
+  return `${who} · ${n.exit.all ? t('net.exitAll') : t('net.exitPrefixes', { count: n.exit.prefixes?.length ?? 0 })}`;
+}
+
+/**
+ * The network's exit through a member: all traffic, or only some ranges,
+ * leaves through one member that allows it.
+ */
+export function ExitModal({ n, onClose, a }: { n: ClientNetwork | null; onClose: () => void; a: NetworkActions }) {
+  const { t } = useTranslation();
+  const [device, setDevice] = useState('');
+  const [scope, setScope] = useState<'all' | 'prefixes'>('all');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  // load the current setting each time the dialog opens
+  if (n && opened !== n.id) {
+    setOpened(n.id);
+    setDevice(n.exit?.device ?? '');
+    setScope(n.exit && !n.exit.all ? 'prefixes' : 'all');
+    setText((n.exit?.prefixes || []).join('\n'));
+  }
+  if (!n && opened !== null) setOpened(null);
+  const choices = n ? others(n).filter((m) => m.allow_exit || m.device === n.exit?.device) : [];
+  const save = async () => {
+    if (!n) return;
+    setBusy(true);
+    const prefixes = text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+    const ok = await a.patch(n.id, { exit: device ? { device, all: scope === 'all', prefixes: scope === 'all' ? null : prefixes } : null });
+    setBusy(false);
+    if (ok) onClose();
+  };
   return (
-    <Modal open={!!n} onClose={onClose} wide title={n ? <NetworkTitle n={n} /> : ''}
-      footer={n ? <div className="net-modal-tools"><NetworkTools n={n} a={{ ...a, leave: (x) => a.leave(x).then((ok) => { if (ok) onClose(); return ok; }) }} /></div> : undefined}>
-      {n && <div className="net-modal-body"><NetworkBody n={n} a={a} /></div>}
+    <Modal open={!!n} onClose={onClose} title={n ? `${t('net.exitVia')} · ${n.name}` : ''}
+      footer={<>
+        <Button onClick={onClose}>{t('app.cancel')}</Button>
+        <Button variant="primary" loading={busy} onClick={save}>{t('app.save')}</Button>
+      </>}>
+      <FormStack gap={16}>
+        <FormGroup label={t('net.member')} hint={t('net.exitChoicesHint')}>
+          <Select value={device} onChange={(e) => setDevice(e.target.value)}
+            options={[{ value: '', label: t('net.exitNone') }, ...choices.map((m) => ({ value: m.device, label: `@${m.name}` }))]} />
+        </FormGroup>
+        {device && (
+          <FormGroup label={t('net.exitScope')}>
+            <SegmentedControl value={scope} onChange={setScope}
+              items={[{ key: 'all', label: t('net.exitAll') }, { key: 'prefixes', label: t('net.exitScopePrefixes') }]} />
+          </FormGroup>
+        )}
+        {device && scope === 'prefixes' && (
+          <FormGroup label={t('net.exitScopePrefixes')} hint={t('net.exitPrefixesHint')}>
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className="mono" />
+          </FormGroup>
+        )}
+      </FormStack>
     </Modal>
   );
 }
 
-/**
- * The client networks this device has joined: one panel each, with its
- * members (devices that hold the same code). Members are reached as @name
- * in paths, like nodes.
- */
-export default function NetworksSection({ a }: { a: NetworkActions }) {
-  const { t } = useTranslation();
-  const { data: nets = [] } = useNetworks();
-  const addButtons = <>
-    <Button size="sm" onClick={a.join}>{t('net.join')}</Button>
-    <Button size="sm" onClick={a.create}>{t('net.create')}</Button>
-  </>;
-  return (
-    <>
-      {nets.length === 0 && (
-        <Card title={t('net.title')} actions={addButtons}>
-          <div className="net-empty">{t('net.none')}</div>
-        </Card>
-      )}
-      {nets.map((n, i) => (
-        <div key={n.id} id={`net-${n.id}`} className="net-anchor">
-          <Card title={<NetworkTitle n={n} />} count={n.members.length} noPadding
-            actions={<NetworkTools n={n} a={a} extra={i === 0 ? addButtons : undefined} />}>
-            <NetworkBody n={n} a={a} />
-          </Card>
-        </div>
-      ))}
-    </>
-  );
+/** One member's details. */
+export function memberFields(m: ClientMember, t: (k: string) => string, copy: (s: string) => void) {
+  const addr = (v: string) => <code className="net-addr" onClick={() => copy(v)}>{v}</code>;
+  return [
+    { key: 'path', label: t('net.path'), value: <MemberPath m={m} /> },
+    { key: 'lat', label: t('net.latency'), value: m.online && m.latency_ms != null && m.path !== 'local' ? `${m.latency_ms} ms` : '—' },
+    { key: 'v4', label: 'IPv4', value: addr(m.ipv4) },
+    { key: 'v6', label: 'IPv6', value: addr(m.ipv6) },
+    { key: 'exit', label: t('net.exit'), value: m.allow_exit ? t('net.exitAllowed') : '—' },
+    { key: 'relay', label: t('net.relay'), value: m.allow_relay ? t('net.exitAllowed') : '—' },
+    { key: 'seen', label: t('net.lastSeen'), value: m.last_seen ? new Date(m.last_seen).toLocaleString() : '—' },
+    { key: 'dev', label: t('net.device'), value: <code className="net-addr" title={m.device} onClick={() => copy(m.device)}>{m.device.slice(0, 16)}</code> },
+  ];
 }

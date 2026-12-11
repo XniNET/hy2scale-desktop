@@ -345,6 +345,8 @@ export interface ClientMember {
   ipv6: string;
   /** the member lets others use it as exit */
   allow_exit: boolean;
+  /** the member lets others reach each other through it */
+  allow_relay: boolean;
   online: boolean;
   /** how it is reached: direct, relay path, or offline */
   path: string;

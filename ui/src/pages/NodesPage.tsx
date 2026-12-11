@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Card, Button, Badge, ExpandButton, IconChevronRight, IconKey, IconLink, IconPlus, Toggle, TreeTable, TreeCell,
+  Card, Button, Badge, ExpandButton, IconChevronRight, IconLink, IconPlus, TreeTable, TreeCell,
   useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
@@ -17,16 +17,12 @@ import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } fr
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
-import NetworksSection, { NetworkModal, useNetworkActions } from '@/components/network/NetworksSection';
 import GatewayModal from '@/components/gateways/GatewayModal';
 import GatewayImportModal from '@/components/gateways/GatewayImportModal';
 import GatewayDetailModal from '@/components/gateways/GatewayDetailModal';
 import { dropPaths, lastError, pathRoot, type GatewayRow } from '@/components/gateways/rows';
-import { useNetworks } from '@/hooks/useNetworks';
-import { memberEntries } from '@/components/network/members';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
-import { patchNetwork, retryGateway, type Gateway } from '@/api';
-import { useQueryClient } from '@tanstack/react-query';
+import { retryGateway, type Gateway } from '@/api';
 
 const SYNC_MS = 3000;
 
@@ -52,10 +48,7 @@ export default function NodesPage() {
   const confirm = useConfirm();
 
   const { self, roots } = useMemo(() => buildNodeTree(status, tree, cfg), [status, tree, cfg]);
-  // Client network members are reached as @name: in the topology they
-  // hang off this device beside the gateways.
-  const { data: nets } = useNetworks();
-  const topology = useMemo(() => [self, ...roots, ...memberEntries(nets)], [self, roots, nets]);
+  const topology = useMemo(() => [self, ...roots], [self, roots]);
 
   // Nested toggles in flight: the row says "syncing" for a moment.
   const [syncingKeys, setSyncingKeys] = useState<Set<string>>(new Set());
@@ -108,9 +101,7 @@ export default function NodesPage() {
     walk(treeNodes);
     return out;
   }, [treeNodes]);
-  // members (@name) can be selected on the canvas too
-  const memberKeys = useMemo(() => memberEntries(nets).map((m) => m.key), [nets]);
-  const selection = useSelection(useMemo(() => [...selectableKeys, ...memberKeys], [selectableKeys, memberKeys]));
+  const selection = useSelection(selectableKeys);
   // other pages ask for gateways by their configured name
   const cfgToKey = useMemo(() => new Map(roots.filter((r) => r.gw).map((r) => [r.gw!.cfg.name, r.key])), [roots]);
   useNavSelect([...selectableKeys, ...cfgToKey.keys()], { selectKeys: (ks) => selection.selectKeys(ks.map((k) => cfgToKey.get(k) ?? k)) });
@@ -181,8 +172,6 @@ export default function NodesPage() {
       toast.success(`${t('gateways.retry')}: ${list.length}`);
     } catch (e) { fail(e); }
   };
-  const net = useNetworkActions();
-  const [netOpen, setNetOpen] = useState<string | null>(null);
 
   // ---------------------------------------------------------------- columns
   const columns: TreeColumn<NodeEntry>[] = [
@@ -337,10 +326,9 @@ export default function NodesPage() {
   const reach = useCallback((qp: string) => reachableAt(roots, qp), [roots]);
   const empty = boldMarkup(t('nodes.noGateways'));
 
-  // console layout: the panel is the list (gateways with their trees, the
-  // client networks with their members); the page is the canvas. A click
-  // selects on the canvas, a double click opens the details.
-  const qc = useQueryClient();
+  // console layout: the panel is the list (gateways with their node
+  // trees); the page is the canvas. A click selects on the canvas, a double
+  // click opens the details.
   const nodeItems: AreaItem[] = [];
   const walk = (n: NodeEntry, depth: number) => {
     const gw = n.gw;
@@ -359,47 +347,13 @@ export default function NodesPage() {
     (n.children || []).forEach((c) => walk(c, depth + 1));
   };
   roots.forEach((r) => walk(r, 0));
-  const netItems: AreaItem[] = [];
-  for (const n of nets || []) {
-    netItems.push({
-      key: `net:${n.id}`,
-      label: n.name,
-      lead: <Dot tone={n.enabled && n.state === 'online' ? 'green' : 'gray'} />,
-      meta: `${n.members.filter((m) => m.online && m.path !== 'local').length}/${n.members.filter((m) => m.path !== 'local').length}`,
-      end: <Toggle size="sm" checked={n.enabled} aria-label={n.name}
-        onChange={(e) => patchNetwork(n.id, { enabled: e.target.checked }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {})} />,
-      onClick: () => setNetOpen(n.id),
-    });
-    for (const m of n.members) {
-      if (m.path === 'local') continue;
-      const key = `@${m.name}`;
-      netItems.push({
-        key: `${n.id}:${key}`,
-        label: key,
-        depth: 1,
-        lead: <Dot tone={m.online ? 'green' : 'gray'} />,
-        meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : '') : t('net.offline'),
-        muted: !m.online,
-        active: selection.selected.has(key),
-        onClick: () => { selection.clear(); selection.toggle(key); },
-        onOpen: () => setNetOpen(n.id),
-      });
-    }
-  }
   const panel = (
     <AreaList title={t('nav.network')}
       tools={<>
         <button type="button" className="wb-icon" title={t('gateways.add')} onClick={(e) => edit.show({ editing: null, prefill: null }, e)}><IconPlus size={15} /></button>
         <button type="button" className="wb-icon" title={t('gateways.importTitle')} onClick={(e) => importer.show(undefined, e)}><IconLink size={15} /></button>
       </>}
-      groups={[
-        { key: 'nodes', label: t('nav.gateways'), items: nodeItems },
-        { key: 'nets', label: t('net.title'), items: netItems,
-          tools: <>
-            <button type="button" className="wb-icon" title={t('net.create')} onClick={net.create}><IconPlus size={14} /></button>
-            <button type="button" className="wb-icon" title={t('net.join')} onClick={net.join}><IconKey size={14} /></button>
-          </> },
-      ]} />
+      groups={[{ key: 'nodes', items: nodeItems }]} />
   );
 
   return (
@@ -436,7 +390,6 @@ export default function NodesPage() {
             />
           </Card>
         )}
-        {view !== 'topo' && <NetworksSection a={net} />}
       </div>
 
       <NodeDetailModal
@@ -457,8 +410,6 @@ export default function NodesPage() {
         onRetry={(r) => retry([r])}
         onEdit={(r, anchor) => { gwDetail.close(); openEdit(r, anchor); }}
       />
-      <NetworkModal id={netOpen} onClose={() => setNetOpen(null)} a={net} />
-      {net.dialogs}
     </div>
   );
 }

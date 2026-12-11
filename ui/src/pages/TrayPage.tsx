@@ -79,15 +79,16 @@ export default function TrayPage() {
             <span className="tray-meta">{g.connected ? (g.latency_ms !== undefined ? `${g.latency_ms} ms` : '') : t('overview.offline')}</span>
           </button>
         ))}
-        {(nets || []).length > 0 && <div className="tray-label">{t('nav.network')}</div>}
+        {(nets || []).length > 0 && <div className="tray-label">{t('nav.members')}</div>}
         {(nets || []).map((n) => {
-          const on = n.members.filter((m) => m.online).length;
+          const rest = n.members.filter((m) => m.path !== 'local');
+          const on = rest.filter((m) => m.online).length;
           return (
-            <div key={n.id} className="tray-row static">
+            <div key={n.id} className="tray-row" role="button" tabIndex={0} onClick={() => open('/members')}>
               <span className={clsx('tray-dot', n.enabled && n.state === 'online' ? 'green' : 'gray')} />
               <span className="tray-name" title={n.ipv4}>{n.name}</span>
-              <span className="tray-meta">{on}/{n.members.length}</span>
-              <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} />
+              <span className="tray-meta">{on}/{rest.length}</span>
+              <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} /></span>
             </div>
           );
         })}
