@@ -1,0 +1,237 @@
+//go:build windows || darwin
+
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninets/hy2scale-desktop/internal/uiserver"
+)
+
+var (
+	//go:embed icons/appicon.png
+	appIcon []byte
+	//go:embed icons/tray.png
+	trayIcon []byte
+	//go:embed icons/tray-template.png
+	trayIconTemplate []byte
+)
+
+// shell carries out the front end's native actions (uiserver.Shell).
+type shell struct {
+	app    *application.App
+	win    *application.WebviewWindow
+	srv    *uiserver.Server
+	daemon *ipc.Client
+
+	mu sync.Mutex // one service action at a time
+}
+
+// Info is the shell's state for the front end.
+type Info struct {
+	Version   string      `json:"version"`
+	OS        string      `json:"os"`
+	Arch      string      `json:"arch"`
+	Autostart bool        `json:"autostart"`
+	Service   ServiceInfo `json:"service"`
+}
+
+// ServiceInfo: the daemon is installed as a service, and answers.
+type ServiceInfo struct {
+	Installed bool   `json:"installed"`
+	Running   bool   `json:"running"`
+	Path      string `json:"path,omitempty"`
+}
+
+func (s *shell) Info() any {
+	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	if s.app != nil {
+		inf.Autostart, _ = autostartEnabled(s.app)
+	}
+	inf.Service.Installed, inf.Service.Path = serviceInstalled()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	inf.Service.Running = s.daemon.Do(ctx, "GET", "/v1/status", nil, nil) == nil
+	return inf
+}
+
+func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (any, error) {
+	switch name {
+	case "open-url":
+		var a struct{ URL string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, err
+		}
+		u, err := url.Parse(a.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			return nil, errors.New("only http and https links open")
+		}
+		return nil, s.app.Browser.OpenURL(u.String())
+	case "autostart":
+		var a struct{ Enabled bool }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, err
+		}
+		err := setAutostart(s.app, a.Enabled)
+		return s.Info(), err
+	case "set-language":
+		var a struct{ Lang string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, err
+		}
+		setLang(a.Lang)
+		return nil, nil
+	case "install-service", "uninstall-service", "restart-service":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var err error
+		switch name {
+		case "install-service":
+			err = installService()
+		case "uninstall-service":
+			err = runDaemonElevated("uninstall")
+		default:
+			err = restartService()
+		}
+		if err != nil {
+			return nil, err
+		}
+		// the daemon takes a moment to open its socket
+		end := time.Now().Add(15 * time.Second)
+		for name != "uninstall-service" && time.Now().Before(end) {
+			c, cancel := context.WithTimeout(ctx, time.Second)
+			err := s.daemon.Do(c, "GET", "/v1/status", nil, nil)
+			cancel()
+			if err == nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		return s.Info(), nil
+	case "reveal-config":
+		return nil, revealConfig()
+	case "hide":
+		s.win.Hide()
+		return nil, nil
+	case "quit":
+		go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
+		return nil, nil
+	}
+	return nil, fmt.Errorf("unknown action %q", name)
+}
+
+func (s *shell) showWindow() {
+	if s.win == nil {
+		return
+	}
+	s.win.Show()
+	s.win.UnMinimise()
+	s.win.Focus()
+}
+
+// daemonPath: hy2scaled ships beside the app's executable (Windows) or in
+// the bundle's MacOS folder (macOS: the same directory).
+func daemonPath() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	name := "hy2scaled"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	p := filepath.Join(filepath.Dir(self), name)
+	if _, err := os.Stat(p); err != nil {
+		return "", fmt.Errorf("the service program is missing: %s", p)
+	}
+	return p, nil
+}
+
+// firstConfig writes the configuration a fresh install starts with: this
+// device's name, no gateways, the system's resolvers. The daemon copies it
+// to its own place; the temporary file is removed after.
+func firstConfig() (string, error) {
+	host, _ := os.Hostname()
+	host = strings.TrimSuffix(host, ".local")
+	if host == "" {
+		host = "desktop"
+	}
+	f, err := os.CreateTemp("", "hy2scale-*.yaml")
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	_, err = fmt.Fprintf(f, "name: %q\ngateways: []\ntun:\n  name: hy2scale\n  mtu: 1400\nconnect: false\n", host)
+	return f.Name(), err
+}
+
+func installService() error {
+	cfg, err := firstConfig()
+	if err != nil {
+		return err
+	}
+	defer os.Remove(cfg)
+	return runDaemonElevated("install", cfg)
+}
+
+// tray labels, in the language the front end last chose (else the
+// system's)
+var (
+	langMu sync.Mutex
+	lang   = systemLang()
+)
+
+func setLang(l string) {
+	langMu.Lock()
+	defer langMu.Unlock()
+	if _, ok := trayWords[l]; ok {
+		lang = l
+	}
+}
+
+var trayWords = map[string]map[string]string{
+	"en": {"connect": "Connect", "disconnect": "Disconnect", "open": "Open hy2scale", "quit": "Quit",
+		"connected": "Connected", "off": "Off", "serviceDown": "Service not running"},
+	"zh": {"connect": "连接", "disconnect": "断开", "open": "打开 hy2scale", "quit": "退出",
+		"connected": "已连接", "off": "未开启", "serviceDown": "服务未运行"},
+	"ko": {"connect": "연결", "disconnect": "연결 해제", "open": "hy2scale 열기", "quit": "종료",
+		"connected": "연결됨", "off": "꺼짐", "serviceDown": "서비스 중지됨"},
+}
+
+func tr(key string) string {
+	langMu.Lock()
+	l := lang
+	langMu.Unlock()
+	if w, ok := trayWords[l][key]; ok {
+		return w
+	}
+	return trayWords["en"][key]
+}
+
+func systemLang() string {
+	for _, v := range []string{os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")} {
+		v = strings.ToLower(v)
+		switch {
+		case strings.HasPrefix(v, "zh"):
+			return "zh"
+		case strings.HasPrefix(v, "ko"):
+			return "ko"
+		case v != "":
+			return "en"
+		}
+	}
+	return platformLang()
+}

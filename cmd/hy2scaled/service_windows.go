@@ -430,3 +430,57 @@ func (daemonService) Execute(_ []string, requests <-chan svc.ChangeRequest, upda
 		}
 	}
 }
+
+// restart stops the installed service (waiting for its cleanup) and
+// starts it again.
+func restart() error {
+	manager, err := mgr.Connect()
+	if err != nil {
+		return fmt.Errorf("open SCM (requires administrator): %w", err)
+	}
+	defer manager.Disconnect()
+	service, err := manager.OpenService(serviceName)
+	if err != nil {
+		return err
+	}
+	defer service.Close()
+	stopSent := false
+	stopped := false
+	for deadline := time.Now().Add(serviceTimeout); !stopped && time.Now().Before(deadline); time.Sleep(servicePoll) {
+		status, err := service.Query()
+		if err != nil {
+			return err
+		}
+		switch status.State {
+		case svc.Stopped:
+			stopped = true
+		case svc.StartPending, svc.StopPending:
+		default:
+			if !stopSent {
+				if _, err := service.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+					return err
+				}
+				stopSent = true
+			}
+		}
+	}
+	if !stopped {
+		return fmt.Errorf("timed out waiting for %s to stop", serviceName)
+	}
+	if err := service.Start(); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(serviceTimeout); time.Now().Before(deadline); time.Sleep(servicePoll) {
+		status, err := service.Query()
+		if err != nil {
+			return err
+		}
+		switch status.State {
+		case svc.Running:
+			return nil
+		case svc.Stopped:
+			return fmt.Errorf("service stopped during startup (Win32 exit %d, service exit %d); see the Application event log", status.Win32ExitCode, status.ServiceSpecificExitCode)
+		}
+	}
+	return fmt.Errorf("timed out waiting for %s to start", serviceName)
+}

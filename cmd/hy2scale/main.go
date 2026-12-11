@@ -1,0 +1,181 @@
+//go:build windows || darwin
+
+// hy2scale is the client's user interface: a window showing the front end
+// (ui/) and a tray (menu bar) icon. It runs as the user, without rights;
+// everything privileged is the daemon's (hy2scaled), reached over its
+// control socket. The window loads the front end from a loopback server
+// (internal/uiserver) that also proxies the daemon's API and carries the
+// app's native actions.
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/xninets/hy2scale-desktop/internal/api"
+	"github.com/xninets/hy2scale-desktop/internal/daemon"
+	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninets/hy2scale-desktop/internal/uiserver"
+	"github.com/xninets/hy2scale-desktop/ui"
+)
+
+// Version of the app; set at build time (-ldflags -X main.Version=).
+var Version = daemon.Version
+
+func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dc := ipc.NewClient(ipc.DefaultPath())
+	sh := &shell{daemon: dc}
+	srv := &uiserver.Server{Assets: ui.FS(), Daemon: dc, Shell: sh, Logf: log.Printf}
+	if err := srv.Start(ctx); err != nil {
+		log.Fatalf("ui server: %v", err)
+	}
+	sh.srv = srv
+
+	app := application.New(application.Options{
+		Name:        "hy2scale",
+		Description: "hy2scale client",
+		Icon:        appIcon,
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "io.github.xninets.hy2scale",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				sh.showWindow()
+			},
+		},
+		OnShutdown: cancel,
+	})
+	sh.app = app
+
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "hy2scale",
+		Width:            1180,
+		Height:           760,
+		MinWidth:         900,
+		MinHeight:        600,
+		URL:              srv.URL(),
+		BackgroundColour: application.NewRGB(0xf5, 0xf6, 0xfa),
+		Hidden:           startHidden(),
+	})
+	sh.win = win
+	// Closing the window keeps the app (and the tray) running.
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+
+	tray := app.SystemTray.New()
+	if runtime.GOOS == "darwin" {
+		tray.SetTemplateIcon(trayIconTemplate)
+	} else {
+		tray.SetIcon(trayIcon)
+	}
+	tray.SetTooltip("hy2scale")
+	t := newTrayMenu(app, sh)
+	tray.SetMenu(t.menu)
+	if runtime.GOOS != "darwin" {
+		tray.OnClick(sh.showWindow)
+	}
+	go t.follow(ctx, dc)
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// startHidden: started at login (by the autostart entry), the app shows
+// only its tray icon.
+func startHidden() bool {
+	for _, a := range os.Args[1:] {
+		if a == "--hidden" || a == "-hidden" {
+			return true
+		}
+	}
+	return false
+}
+
+// trayMenu is the tray's menu, kept in step with the daemon's state.
+type trayMenu struct {
+	menu   *application.Menu
+	state  *application.MenuItem
+	toggle *application.MenuItem
+	sh     *shell
+
+	mu sync.Mutex
+	on bool
+	up bool
+}
+
+func newTrayMenu(app *application.App, sh *shell) *trayMenu {
+	t := &trayMenu{menu: application.NewMenu(), sh: sh}
+	t.state = t.menu.Add("hy2scale").SetEnabled(false)
+	t.menu.AddSeparator()
+	t.toggle = t.menu.Add(tr("connect")).OnClick(func(*application.Context) { t.flip() })
+	t.menu.Add(tr("open")).OnClick(func(*application.Context) { sh.showWindow() })
+	t.menu.AddSeparator()
+	t.menu.Add(tr("quit")).OnClick(func(*application.Context) { app.Quit() })
+	return t
+}
+
+func (t *trayMenu) flip() {
+	t.mu.Lock()
+	on, up := t.on, t.up
+	t.mu.Unlock()
+	if !up {
+		t.sh.showWindow()
+		return
+	}
+	path := "/v1/connect"
+	if on {
+		path = "/v1/disconnect"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := t.sh.daemon.Do(ctx, "POST", path, nil, nil); err != nil {
+		log.Printf("tray: %s: %v", path, err)
+	}
+}
+
+// follow polls the daemon's status for the menu (the tray does not need
+// the event stream's detail).
+func (t *trayMenu) follow(ctx context.Context, dc *ipc.Client) {
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		var st api.Status
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := dc.Do(c, "GET", "/v1/status", nil, &st)
+		cancel()
+		t.mu.Lock()
+		t.up = err == nil
+		t.on = err == nil && (st.State.State == "on" || st.State.State == "connecting")
+		on, up := t.on, t.up
+		t.mu.Unlock()
+		switch {
+		case !up:
+			t.state.SetLabel(tr("serviceDown"))
+			t.toggle.SetLabel(tr("connect")).SetEnabled(false)
+		case on:
+			t.state.SetLabel(tr("connected"))
+			t.toggle.SetLabel(tr("disconnect")).SetEnabled(true)
+		default:
+			t.state.SetLabel(tr("off"))
+			t.toggle.SetLabel(tr("connect")).SetEnabled(true)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

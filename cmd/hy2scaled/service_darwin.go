@@ -104,3 +104,14 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	}
 	return os.Rename(tmp, dst)
 }
+
+// restart restarts the installed daemon.
+func restart() error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("restart needs root")
+	}
+	if out, err := exec.Command("launchctl", "kickstart", "-k", "system/"+label).CombinedOutput(); err != nil {
+		return fmt.Errorf("launchctl kickstart: %v: %s", err, out)
+	}
+	return nil
+}

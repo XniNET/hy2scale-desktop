@@ -6,6 +6,7 @@
 //	hy2scaled -config hy2scale.yaml
 //	hy2scaled install [hy2scale.yaml]   (as root / administrator)
 //	hy2scaled uninstall
+//	hy2scaled restart
 package main
 
 import (
@@ -40,6 +41,11 @@ func main() {
 		case "uninstall":
 			if err := uninstall(); err != nil {
 				log.Fatalf("uninstall: %v", err)
+			}
+			return
+		case "restart": // restart the installed service
+			if err := restart(); err != nil {
+				log.Fatalf("restart: %v", err)
 			}
 			return
 		}
