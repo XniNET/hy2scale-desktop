@@ -51,7 +51,7 @@ func pf(input string, args ...string) (string, error) {
 	return strings.TrimSpace(string(stdout)), nil
 }
 
-// Accept only the inactive stock policy. Existing states can bypass new rules,
+// Accept only the stock policy. Existing states can bypass new rules,
 // and foreign quick rules can bypass the anchor. Never flush either globally.
 func checkGuardAttach() error {
 	type check struct{ anchor, view, want string }
@@ -68,7 +68,6 @@ func checkGuardAttach() error {
 		{captureAnchor, "Anchors", ""},
 		{captureAnchor, "Tables", ""},
 		{"", "states", ""},
-		{"", "References", "No pf starter references held"},
 	}
 	for _, anchor := range []string{"com.apple", "com.apple/200.AirDrop", "com.apple/250.ApplicationFirewall"} {
 		checks = append(checks, check{anchor, "nat", ""}, check{anchor, "dummynet", ""})
@@ -92,22 +91,15 @@ func checkGuardAttach() error {
 			}), "\n")
 		}
 		if strings.Join(strings.Fields(out), " ") != strings.Join(strings.Fields(entry.want), " ") {
-			return fmt.Errorf("capture guard: unsupported PF layout (%s)", strings.Join(args, " "))
+			return fmt.Errorf("capture guard: unsupported PF layout (%s); set protection to Allow in Settings", strings.Join(args, " "))
 		}
-	}
-	status, err := pf("", "-si")
-	if err != nil {
-		return err
-	}
-	if !strings.HasPrefix(status, "Status: Disabled ") {
-		return errors.New("capture guard: PF is already enabled")
 	}
 	interfaces, err := pf("", "-v", "-s", "Interfaces")
 	if err != nil {
 		return err
 	}
 	if strings.Contains(interfaces, "(") {
-		return errors.New("capture guard: PF interface flags are set")
+		return errors.New("capture guard: PF interface flags are set; set protection to Allow in Settings")
 	}
 	return nil
 }
