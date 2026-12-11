@@ -58,6 +58,8 @@
   "policy.and": "and",
   "policy.any": "Any",
   "policy.cap.fullBy": "Caused by",
+  "policy.cap.fullConfirm": "These rules decide without the destination, so all {{family}} traffic will go through this app: {{rules}}.",
+  "policy.cap.fullConfirmTitle": "Capture all traffic?",
   "policy.cap.hostRoutes": "Host routes",
   "policy.cap.prefixes": "Prefixes",
   "policy.cap.reason.budget": "Analysis limit",

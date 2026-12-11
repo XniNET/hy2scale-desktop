@@ -4,9 +4,11 @@
 // document is fetched again and the caller is told.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { toast } from '@hy2scale/ui';
+import { toast, useConfirm } from '@hy2scale/ui';
 import i18n from '@/i18n';
-import { ApiError, getConfig, putConfig, type Config, type ConfigDoc } from '@/api';
+import { ApiError, getConfig, previewCapture, putConfig, type Cause, type Config, type ConfigDoc } from '@/api';
+import { useLive } from '@/store/live';
+import { causeText } from '@/components/policy/CaptureStrip';
 
 export const configKey = ['config'] as const;
 
@@ -17,17 +19,47 @@ export function useConfig() {
 /** Deep copy (the editors mutate their draft freely). */
 export const cloneConfig = (c: Config): Config => JSON.parse(JSON.stringify(c));
 
+/** The user declined to save (nothing to report). */
+export class SaveCancelled extends Error {
+  constructor() { super('cancelled'); }
+}
+export const isSaveCancelled = (e: unknown): boolean => e instanceof SaveCancelled;
+
+const causeKey = (c: Cause) => `${c.policy}|${c.path}|${c.reason}`;
+
 /**
  * Returns save(update): applies update to a copy of the current
  * configuration and writes it. Resolves to the new document; rejects with
  * the daemon's message (shown by the caller) — a 409 refreshes first.
+ * With checkCapture, a change that makes rules capture a whole family
+ * (they decide without the destination) is confirmed first; declining
+ * rejects with SaveCancelled.
  */
-export function useSaveConfig() {
+export function useSaveConfig(opts?: { checkCapture?: boolean }) {
   const qc = useQueryClient();
+  const confirm = useConfirm();
+  const check = !!opts?.checkCapture;
   return useCallback(async (update: (c: Config) => Config | void): Promise<ConfigDoc> => {
     const doc: ConfigDoc = qc.getQueryData<ConfigDoc>(configKey) ?? await qc.fetchQuery<ConfigDoc>({ queryKey: configKey, queryFn: getConfig });
     const draft = cloneConfig(doc.config);
     const next = update(draft) || draft;
+    if (check) {
+      let added: Cause[] = [];
+      let fam = '';
+      try {
+        const pre = await previewCapture(next);
+        const now = new Set((useLive.getState().status?.capture?.full_by || []).map(causeKey));
+        const seen = new Set<string>();
+        added = (pre.full_by || []).filter((c) => !now.has(causeKey(c)) && !seen.has(causeKey(c)) && !!seen.add(causeKey(c)));
+        fam = pre.full4 && pre.full6 ? 'IPv4 / IPv6' : pre.full4 ? 'IPv4' : pre.full6 ? 'IPv6' : '';
+      } catch {
+        // an older service without the preview: save as before
+      }
+      if (added.length && !await confirm({
+        title: i18n.t('policy.cap.fullConfirmTitle'),
+        message: i18n.t('policy.cap.fullConfirm', { family: fam, rules: added.map((c) => causeText(c, next.policy, i18n.t)).join(', ') }),
+      })) throw new SaveCancelled();
+    }
     try {
       const saved = await putConfig(next, doc.revision);
       qc.setQueryData(configKey, saved);
@@ -39,5 +71,5 @@ export function useSaveConfig() {
       }
       throw e;
     }
-  }, [qc]);
+  }, [qc, check, confirm]);
 }

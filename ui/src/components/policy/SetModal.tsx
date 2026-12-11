@@ -4,7 +4,7 @@ import { Button, FormGroup, Input, Modal, Tabs, useConfirm, useToast } from '@hy
 import { ApiError } from '@/api';
 import type { End, PolicyConfig, Rule } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
-import { useSaveConfig } from '@/hooks/useConfig';
+import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit';
 import FlowEditor from './FlowEditor';
 import { emptyPolicy, newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
@@ -53,7 +53,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
   const { t } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
-  const save = useSaveConfig();
+  const save = useSaveConfig({ checkCapture: true });
   const topo = useExitTopology();
   const [name, setName] = useState('');
   const [rules, setRules] = useState<Rule[]>([]);
@@ -141,7 +141,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
       toast.success(t('policy.saved'));
       onClose();
     } catch (e: unknown) {
-      if (e instanceof ApiError && e.status === 409) return; // reloaded; the caller was told
+      if (isSaveCancelled(e) || (e instanceof ApiError && e.status === 409)) return; // declined, or reloaded (the caller was told)
       const raw = String((e as Error)?.message || e);
       const at = setError(raw, kind, index);
       const msg = at?.msg ?? raw;

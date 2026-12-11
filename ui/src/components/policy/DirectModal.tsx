@@ -4,7 +4,7 @@ import { Button, FormGrid, FormGroup, Input, Modal, Select, useToast } from '@hy
 import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
-import { useSaveConfig } from '@/hooks/useConfig';
+import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 
 const DEFAULT_DEPTH = 16;
 
@@ -17,7 +17,7 @@ export default function DirectModal({ open, onClose, animateFrom, policy }: {
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const save = useSaveConfig();
+  const save = useSaveConfig({ checkCapture: true });
   const [direct, setDirect] = useState('');
   const [depth, setDepth] = useState(String(DEFAULT_DEPTH));
   const [saving, setSaving] = useState(false);
@@ -42,7 +42,7 @@ export default function DirectModal({ open, onClose, animateFrom, policy }: {
       toast.success(t('policy.saved'));
       onClose();
     } catch (e: unknown) {
-      if (!(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
+      if (!isSaveCancelled(e) && !(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
     } finally {
       setSaving(false);
     }

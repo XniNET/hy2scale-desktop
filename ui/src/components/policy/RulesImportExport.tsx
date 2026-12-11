@@ -5,7 +5,7 @@ import {
 } from '@hy2scale/ui';
 import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
-import { useSaveConfig } from '@/hooks/useConfig';
+import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 import { downloadBlob } from '@/utils/download';
 import { copyToClipboard } from '@/utils/clipboard';
 
@@ -21,7 +21,7 @@ const loadFile = () => import('./rulesFile');
 export function useRulesImportExport(policy: PolicyConfig | null | undefined): { actions: ExpandAction[]; modal: ReactNode } {
   const { t } = useTranslation();
   const toast = useToast();
-  const save = useSaveConfig();
+  const save = useSaveConfig({ checkCapture: true });
   const fileRef = useRef<HTMLInputElement>(null);
   const imp = useModalState();
   const exp = useModalState();
@@ -82,7 +82,7 @@ export function useRulesImportExport(policy: PolicyConfig | null | undefined): {
       });
       if (changed) toast.success(t('policy.saved'));
     } catch (ex: unknown) {
-      if (!(ex instanceof ApiError && ex.status === 409)) {
+      if (!isSaveCancelled(ex) && !(ex instanceof ApiError && ex.status === 409)) {
         const msg = String((ex as Error)?.message || ex);
         setError(`${t('policy.io.failed')}: ${msg}`);
         toast.error(msg);

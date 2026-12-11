@@ -6,6 +6,11 @@ import type { PolicyConfig, PolicySet } from '@/api/policy';
 import { useLive } from '@/store/live';
 import { ruleAt, ruleById, ruleLabel } from './shared';
 
+/** A cause as text ("Work › Rule 2.1"). */
+export function causeText(c: Cause, policy: PolicyConfig | null | undefined, t: (k: string, o?: Record<string, unknown>) => string): string {
+  return resolveCause(c, policy, t as ReturnType<typeof useTranslation>['t']).text;
+}
+
 /** A cause's set and rule as names ("Work › Rule 2.1"); the set when known. */
 function resolveCause(c: Cause, policy: PolicyConfig | null | undefined, t: ReturnType<typeof useTranslation>['t']): { set?: PolicySet; text: string } {
   if (!c.policy) return { text: t(`policy.cap.reason.${c.reason}`, { defaultValue: c.reason }) };

@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  Capture, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, CaptureSummary, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -20,6 +20,8 @@ export const closeAllFlows = () => daemon.del<{ closed: number }>('/flows');
 export const getLogs = (after = 0) => daemon.get<LogEntry[]>(`/logs?after=${after}`);
 export const getTraffic = () => daemon.get<TrafficSample[]>('/traffic');
 export const getCapture = () => daemon.get<Capture>('/capture');
+/** What a configuration would capture, without applying it. */
+export const previewCapture = (config: Config) => daemon.post<CaptureSummary>('/capture/preview', { config });
 export const explain = (x: Explain) => daemon.post<Decision>('/explain', x);
 export const retryGateway = (name: string) => daemon.post<void>(`/gateways/${encodeURIComponent(name)}/retry`);
 export const flushDNS = () => daemon.post<void>('/dns/flush');

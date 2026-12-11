@@ -58,6 +58,8 @@
   "policy.and": "그리고",
   "policy.any": "하나 이상",
   "policy.cap.fullBy": "원인",
+  "policy.cap.fullConfirm": "다음 규칙은 목적지 없이 결정되므로 모든 {{family}} 트래픽이 이 앱을 거칩니다: {{rules}}.",
+  "policy.cap.fullConfirmTitle": "모든 트래픽을 가져올까요?",
   "policy.cap.hostRoutes": "호스트 경로",
   "policy.cap.prefixes": "프리픽스",
   "policy.cap.reason.budget": "분석 한도",
