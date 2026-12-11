@@ -1,17 +1,20 @@
-import { useEffect, useMemo, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, ExpandButton, IconLayers, IconPlus, IconSplit, Table, useModalState, type Column } from '@hy2scale/ui';
+import {
+  Badge, Button, Card, ExpandButton, IconDownload, IconLayers, IconPlay, IconPlus, IconRoute, IconSplit, IconUpload, Table,
+  useModalState, type Column,
+} from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { useConfig } from '@/hooks/useConfig';
-import SetModal from '@/components/policy/SetModal';
-import DirectModal from '@/components/policy/DirectModal';
+import SetModal, { SetPane } from '@/components/policy/SetModal';
+import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import TestModal from '@/components/policy/TestModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { refsText } from '@/components/policy/RefsLine';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
-import { AreaList } from '@/shell/area';
+import { AreaList, useLayout } from '@/shell/area';
 
 /**
  * Rules: one list of policy sets (where connections go, or whether they
@@ -85,28 +88,63 @@ export default function RulesPage() {
   );
   const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set }, e);
 
-  // console layout: the sets beside the page; a click opens one
+  // console layout: direct entry and the sets are the panel's list, the
+  // page edits the one picked (direct entry first)
+  const console_ = useLayout() === 'console';
+  type Pick = { kind: 'direct' } | { kind: SetKind; id: string | null };
+  const [pick, setPick] = useState<Pick>({ kind: 'direct' });
+  const pickedSet = pick.kind === 'direct' || !pick.id ? null
+    : ((pick.kind === 'policy' ? policy?.policies : policy?.conditions) || []).find((x) => x.id === pick.id) ?? null;
+  useEffect(() => { // a deleted set falls back to direct entry
+    if (pick.kind !== 'direct' && pick.id && data && !pickedSet) setPick({ kind: 'direct' });
+  }, [pick, pickedSet, data]);
+  const isPicked = (kind: SetKind, id: string) => pick.kind === kind && 'id' in pick && pick.id === id;
   const setItem = (kind: SetKind) => (set: PolicySet | ConditionSet) => ({
     key: set.id,
     label: set.name,
     lead: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
-    meta: policy?.direct === set.id ? t('policy.directEntryBadge') : String(set.rules.length),
-    active: edit.modalProps.open && edit.data?.set?.id === set.id,
-    onClick: (el: HTMLElement) => edit.show({ kind, set }, el),
+    meta: String(set.rules.length),
+    active: isPicked(kind, set.id),
+    onClick: () => setPick({ kind, id: set.id }),
   });
+  const io0 = io.actions.find((a) => a.key === 'import');
+  const io1 = io.actions.find((a) => a.key === 'export');
   const panel = (
-    <AreaList title={t('policy.sets')} count={rows.length}
-      tools={<button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={newPolicy}><IconPlus size={15} /></button>}
-      empty={t('policy.noSets')}
+    <AreaList title={t('nav.rules')}
+      tools={<>
+        <button type="button" className="wb-icon" title={t('policy.test')} onClick={(e) => test.show(undefined, e)}><IconPlay size={15} /></button>
+        {io0 && <button type="button" className="wb-icon" title={String(io0.label)} onClick={(e) => io0.onClick(e)}><IconUpload size={15} /></button>}
+        {io1 && <button type="button" className="wb-icon" title={String(io1.label)} onClick={(e) => io1.onClick(e)}><IconDownload size={15} /></button>}
+      </>}
       groups={[
-        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('policy')) },
-        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('condition')) },
+        { key: 'entry', items: [{
+          key: 'direct', label: t('policy.directEntry'), lead: <IconRoute size={14} />,
+          meta: directName ?? t('policy.directNone'), active: pick.kind === 'direct', onClick: () => setPick({ kind: 'direct' }),
+        }] },
+        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('policy')),
+          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null })}><IconPlus size={14} /></button> },
+        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('condition')),
+          tools: <button type="button" className="wb-icon" title={t('policy.newCondition')} onClick={() => setPick({ kind: 'condition', id: null })}><IconPlus size={14} /></button> },
       ]} />
   );
 
+  if (console_) {
+    return (
+      <div className="hy-page rules-page" data-testid="rules-page">
+        {panel}
+        <CaptureStrip policy={policy} onOpen={(set) => setPick({ kind: 'policy', id: set.id })} />
+        {pick.kind === 'direct'
+          ? <DirectPane policy={policy} />
+          : <SetPane key={`${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} policy={policy} geo={geo}
+              onDone={(id) => setPick(id ? { kind: pick.kind, id } : { kind: 'direct' })} />}
+        <TestModal {...test.modalProps} policy={policy} />
+        {io.modal}
+      </div>
+    );
+  }
+
   return (
     <div className="hy-page rules-page" data-testid="rules-page">
-      {panel}
       <CaptureStrip policy={policy} onOpen={openFromStrip} />
       {data && !policy ? (
         <Card title={t('policy.sets')}>

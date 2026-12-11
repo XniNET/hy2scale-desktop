@@ -167,12 +167,13 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .win-bare{flex:1;min-height:0;overflow:auto}
 .win-bare .svc-gate,.win-bare .app-boot{min-height:100%}
 /* The rail: hy2scale's collapsed sidebar, narrower, without its logo. */
-.win-body .hy-sidebar.collapsed{width:56px}
-.win-body .hy-sidebar.collapsed .hy-sidebar-item:not(.hy-sidebar-toggle){padding:10px 0;gap:0;justify-content:center}
+.win-body .hy-sidebar.collapsed{width:48px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-nav,.win-body .hy-sidebar.collapsed .hy-sidebar-bottom{padding:6px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-item:not(.hy-sidebar-toggle){padding:9px 0;gap:0;justify-content:center}
 .win-body .hy-sidebar.collapsed .hy-sidebar-section{height:14px;padding-top:6px}
 .win-body .hy-sidebar.collapsed .hy-sidebar-section::after{top:6px}
 .win-body .hy-sidebar.collapsed .hy-sidebar-label{display:none}
-.win-body .hy-sidebar.collapsed .hy-sidebar-item::before{left:-8px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-item::before{left:-6px}
 .tool-anchor,.net-anchor{scroll-margin-top:16px;display:flex;flex-direction:column}
 .net-modal-body{margin:-4px 0 -8px}
 .net-modal-body .net-info{padding:0 0 12px}

@@ -141,6 +141,7 @@
   "policy.refKind.policy": "策略集",
   "policy.result.false": "不满足",
   "policy.result.true": "满足",
+  "policy.revert": "还原",
   "policy.ruleEnabled": "启用",
   "policy.ruleN": "规则 {{n}}",
   "policy.ruleName": "规则名称（可选）",

@@ -141,6 +141,7 @@
   "policy.refKind.policy": "정책 세트",
   "policy.result.false": "불일치",
   "policy.result.true": "일치",
+  "policy.revert": "되돌리기",
   "policy.ruleEnabled": "사용",
   "policy.ruleN": "규칙 {{n}}",
   "policy.ruleName": "규칙 이름 (선택)",

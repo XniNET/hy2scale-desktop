@@ -141,6 +141,7 @@
   "policy.refKind.policy": "Policy set",
   "policy.result.false": "No match",
   "policy.result.true": "Match",
+  "policy.revert": "Revert",
   "policy.ruleEnabled": "Enabled",
   "policy.ruleN": "Rule {{n}}",
   "policy.ruleName": "Rule name (optional)",

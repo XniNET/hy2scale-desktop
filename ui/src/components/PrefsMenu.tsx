@@ -2,23 +2,28 @@ import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Menu, MenuRadioItem, MenuSub, useDismiss, IconChevronDown, IconLanguages, IconSunMoon, IconSlidersHorizontal,
+  Menu, MenuRadioItem, MenuSub, useDismiss, IconChevronDown, IconLanguages, IconSunMoon, IconSlidersHorizontal, IconLayoutGrid,
 } from '@hy2scale/ui';
 import i18n from '@/i18n';
 import { languages, currentLanguage } from '@/components/PrefSwitcher';
 import { useTheme, setThemePref, themePrefs, themeLabelKey } from '@/theme';
+import { useLayoutStore } from '@/store/layout';
+import type { Layout } from '@/shell/area';
 
-/** Top bar: language and theme (the client has no account to sign out of). */
+const layoutLabel: Record<Layout, string> = { tabs: 'settings.layoutTabs', console: 'settings.layoutConsole' };
+
+/** Title bar: language, theme and window layout (the client has no account to sign out of). */
 export default function PrefsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [sub, setSub] = useState<'lang' | 'theme' | null>(null);
+  const [sub, setSub] = useState<'lang' | 'theme' | 'layout' | null>(null);
+  const { layout, setLayout } = useLayoutStore();
   const { pref } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => { setOpen(false); setSub(null); }, []);
   useDismiss(ref, close, { enabled: open });
   const lang = currentLanguage();
-  const toggleSub = (s: 'lang' | 'theme') => setSub((v) => (v === s ? null : s));
+  const toggleSub = (s: 'lang' | 'theme' | 'layout') => setSub((v) => (v === s ? null : s));
 
   return (
     <div ref={ref} className="hy-user-menu">
@@ -40,6 +45,13 @@ export default function PrefsMenu() {
           {themePrefs.map((p) => (
             <MenuRadioItem key={p} checked={p === pref} testId={`prefs-theme-${p}`}
               onClick={() => { setThemePref(p); close(); }}>{t(themeLabelKey[p])}</MenuRadioItem>
+          ))}
+        </MenuSub>
+        <MenuSub icon={IconLayoutGrid} label={t('settings.layout')} meta={t(layoutLabel[layout])}
+          open={sub === 'layout'} onToggle={() => toggleSub('layout')} testId="prefs-layout">
+          {(['tabs', 'console'] as const).map((l) => (
+            <MenuRadioItem key={l} checked={l === layout} testId={`prefs-layout-${l}`}
+              onClick={() => { setLayout(l); close(); }}>{t(layoutLabel[l])}</MenuRadioItem>
           ))}
         </MenuSub>
       </Menu>

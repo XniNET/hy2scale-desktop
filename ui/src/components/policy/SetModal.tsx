@@ -1,6 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FormGroup, Input, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
+import { Button, Card, FormGroup, Input, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
 import { ApiError } from '@/api';
 import type { End, PolicyConfig, Rule } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
@@ -40,16 +40,22 @@ function setError(msg: string, kind: SetKind, index: number): { path: string; ms
   return { path: m[3], msg: m[4] };
 }
 
-/**
- * Dialog of one condition set or policy set: its name, and its rules
- * either as a flow (form) or in config mode (YAML). Leaving config mode
- * and saving from it both require the text to parse. Saving writes the
- * whole configuration; an invalid set keeps the dialog open.
- */
-export default function SetModal({ open, onClose, animateFrom, kind, editing, policy, geo }: {
-  open: boolean; onClose: () => void; animateFrom?: { x: number; y: number };
+interface EditorProps {
+  /** (re)loads the set when it opens or another set is given */
+  open: boolean;
   kind: SetKind; editing: AnySet | null; policy?: PolicyConfig | null; geo: boolean;
-}) {
+  /** after a save (with the set's id) or a delete (null) */
+  onDone: (id: string | null) => void;
+}
+
+/**
+ * One condition set or policy set: its name, and its rules either as a
+ * flow (form) or in config mode (YAML). Leaving config mode and saving
+ * from it both require the text to parse. Saving writes the whole
+ * configuration; an invalid set stays open with the error shown. Used by
+ * the dialog (tabs layout) and the rules page itself (console layout).
+ */
+function useSetEditor({ open, kind, editing, policy, geo, onDone }: EditorProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
@@ -64,7 +70,8 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
   const [text, setText] = useState('');
   const [diags, setDiags] = useState<Diag[]>([]);
 
-  useDialogInit(open, `${kind}:${editing?.id ?? ''}`, () => {
+  const [loaded, setLoaded] = useState(0); // bumped to drop edits
+  useDialogInit(open, `${kind}:${editing?.id ?? ''}:${loaded}`, () => {
     setName(editing?.name ?? '');
     setRules(editing ? editing.rules.map((r) => ({ ...r })) : []);
     setDef(editing?.default);
@@ -124,6 +131,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
     setSaving(true);
     setErrorState(null);
     let index = -1;
+    let savedId = '';
     try {
       await save((c) => {
         const p = c.policy ?? (c.policy = emptyPolicy());
@@ -132,6 +140,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
         const list = isPolicy ? p.policies : p.conditions;
         const firstPolicy = isPolicy && !p.policies.length && !p.direct;
         const set: AnySet = { id: editing?.id ?? newSetId(kind), name: nm, rules: body.rules, ...(body.default ? { default: body.default } : {}) };
+        savedId = set.id;
         index = editing ? list.findIndex((s) => s.id === editing.id) : -1;
         if (index >= 0) list[index] = set;
         else { list.push(set); index = list.length - 1; }
@@ -139,7 +148,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
         if (!editing && firstPolicy) p.direct = set.id;
       });
       toast.success(t('policy.saved'));
-      onClose();
+      onDone(savedId);
     } catch (e: unknown) {
       if (isSaveCancelled(e) || (e instanceof ApiError && e.status === 409)) return; // declined, or reloaded (the caller was told)
       const raw = String((e as Error)?.message || e);
@@ -174,7 +183,7 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
         else p.conditions = (p.conditions || []).filter((s) => s.id !== editing.id);
       });
       toast.success(t('policy.deleted'));
-      onClose();
+      onDone(null);
     } catch (e: unknown) {
       if (!(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
     }
@@ -184,41 +193,60 @@ export default function SetModal({ open, onClose, animateFrom, kind, editing, po
     ? t(isPolicy ? 'policy.editPolicy' : 'policy.editCondition', { name: editing.name })
     : t(isPolicy ? 'policy.newPolicy' : 'policy.newCondition');
 
-  return (
-    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={title}
-      footer={(
-        <>
-          {editing && <Button variant="danger" onClick={remove} data-testid="set-delete">{t('app.delete')}</Button>}
-          <span className="spacer" />
-          <Button onClick={onClose}>{t('app.cancel')}</Button>
-          <Button variant="primary" onClick={submit} loading={saving} data-testid="set-save">{t('app.save')}</Button>
-        </>
-      )}>
-      <div className="pset" data-testid="set-modal">
-        <FormGroup label={t('policy.name')} required>
-          <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="set-name" />
-        </FormGroup>
-        {refs.length > 0 && <RefsLine refs={refs} />}
+  const body = (
+    <div className="pset" data-testid="set-modal">
+      <FormGroup label={t('policy.name')} required>
+        <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="set-name" />
+      </FormGroup>
+      {refs.length > 0 && <RefsLine refs={refs} />}
 
-        <div className="pset-tabs" data-testid="set-tabs">
-          <Tabs variant="underline" activeKey={tab} onChange={switchTab}
-            items={[{ key: 'flow', label: t('policy.tabFlow') }, { key: 'config', label: t('policy.tabConfig') }]} />
-        </div>
-        {tab === 'flow' ? (
-          <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef}
-            ctx={{ kind, cond: { conditions, geo }, policies: callable, recent }} />
-        ) : (
-          <Suspense fallback={<div className="config-editor" />}>
-            <ConfigEditor value={text} onChange={(v) => { setText(v); setErrorState(null); }} extra={diags}
-              data={{ kind, conditions, policies: callable, exitPaths: Array.from(new Set([...recent, ...topo.paths])) }} />
-          </Suspense>
-        )}
-        {error && (
-          <div className="pset-error" data-testid="set-error">
-            {error.msg}{error.path && <span className="mono"> · {error.path}</span>}
-          </div>
-        )}
+      <div className="pset-tabs" data-testid="set-tabs">
+        <Tabs variant="underline" activeKey={tab} onChange={switchTab}
+          items={[{ key: 'flow', label: t('policy.tabFlow') }, { key: 'config', label: t('policy.tabConfig') }]} />
       </div>
+      {tab === 'flow' ? (
+        <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef}
+          ctx={{ kind, cond: { conditions, geo }, policies: callable, recent }} />
+      ) : (
+        <Suspense fallback={<div className="config-editor" />}>
+          <ConfigEditor value={text} onChange={(v) => { setText(v); setErrorState(null); }} extra={diags}
+            data={{ kind, conditions, policies: callable, exitPaths: Array.from(new Set([...recent, ...topo.paths])) }} />
+        </Suspense>
+      )}
+      {error && (
+        <div className="pset-error" data-testid="set-error">
+          {error.msg}{error.path && <span className="mono"> · {error.path}</span>}
+        </div>
+      )}
+    </div>
+  );
+  const del = editing ? <Button variant="danger" onClick={remove} data-testid="set-delete">{t('app.delete')}</Button> : null;
+  const saveBtn = <Button variant="primary" onClick={submit} loading={saving} data-testid="set-save">{t('app.save')}</Button>;
+  const revert = () => setLoaded((n) => n + 1);
+  return { title, body, del, saveBtn, revert };
+}
+
+/** The set in a dialog (tabs layout). */
+export default function SetModal({ open, onClose, animateFrom, ...rest }: Omit<EditorProps, 'onDone'> & {
+  onClose: () => void; animateFrom?: { x: number; y: number };
+}) {
+  const { t } = useTranslation();
+  const ed = useSetEditor({ ...rest, open, onDone: onClose });
+  return (
+    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={ed.title}
+      footer={<>{ed.del}<span className="spacer" /><Button onClick={onClose}>{t('app.cancel')}</Button>{ed.saveBtn}</>}>
+      {ed.body}
     </Modal>
+  );
+}
+
+/** The set on the page itself (console layout): Revert drops the edits. */
+export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: ReactNode }) {
+  const { t } = useTranslation();
+  const ed = useSetEditor({ ...rest, open: true });
+  return (
+    <Card title={ed.title} actions={<div className="button-row">{head}{ed.del}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
+      {ed.body}
+    </Card>
   );
 }
