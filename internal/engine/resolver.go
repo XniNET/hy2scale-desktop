@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FrankoonG/hy2scale/core/policy"
 )
 
 // resolver resolves names on this device through upstream servers reached
@@ -57,6 +59,10 @@ var ErrNoUpstream = errors.New("no DNS upstream: configure one or let the daemon
 // dial ignores the server Go picked from the system configuration and
 // dials an upstream over the uplink, rotating on each call.
 func (rs *resolver) dial(ctx context.Context, network, _ string) (net.Conn, error) {
+	return rs.dialUpstream(ctx, network, nil)
+}
+
+func (rs *resolver) dialUpstream(ctx context.Context, network string, cfg *Config) (net.Conn, error) {
 	ups := rs.upstreams()
 	if len(ups) == 0 {
 		return nil, ErrNoUpstream
@@ -65,6 +71,10 @@ func (rs *resolver) dial(ctx context.Context, network, _ string) (net.Conn, erro
 	i := rs.next % len(ups)
 	rs.next++
 	rs.mu.Unlock()
+	if cfg != nil && cfg.Capture.Mode == CaptureGlobal {
+		conn, _, err := rs.e.dialExit(policy.WithDecided(ctx), globalDecision(cfg), network, ups[i], 0)
+		return conn, err
+	}
 	d := net.Dialer{Control: rs.e.opts.Bypass, Timeout: 5 * time.Second}
 	return d.DialContext(ctx, network, ups[i])
 }
@@ -132,23 +142,22 @@ func (n *Names) Expire() {
 	}
 }
 
-// DialDNS opens a connection to a DNS upstream over the uplink (the
-// client's DNS server forwards through it).
+// DialDNS opens a connection to a DNS upstream for the client's DNS server.
 func (e *Engine) DialDNS(ctx context.Context, network string) (net.Conn, error) {
-	return e.res.dial(ctx, network, "")
+	return e.res.dialUpstream(ctx, network, e.cfg.Load())
 }
 
-// LookupHost resolves host with the engine's resolver (over the uplink).
+// LookupHost resolves host with the client's DNS routing mode.
 func (e *Engine) LookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
-	ips, err := e.res.lookup(ctx, host)
-	if err != nil {
-		return nil, err
+	resolver := e.res.r
+	if cfg := e.cfg.Load(); cfg.Capture.Mode == CaptureGlobal {
+		resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return e.res.dialUpstream(ctx, "tcp", cfg)
+		}}
 	}
-	out := make([]netip.Addr, 0, len(ips))
-	for _, ip := range ips {
-		if a, ok := netip.AddrFromSlice(ip); ok {
-			out = append(out, a.Unmap())
-		}
+	addresses, err := resolver.LookupNetIP(ctx, "ip", host)
+	for index := range addresses {
+		addresses[index] = addresses[index].Unmap()
 	}
-	return out, nil
+	return addresses, err
 }

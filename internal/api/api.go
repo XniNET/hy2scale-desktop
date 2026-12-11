@@ -40,11 +40,11 @@ type Status struct {
 	Name        string    `json:"name"`
 	Started     time.Time `json:"started"`
 
-	State    client.State           `json:"state"`
-	Capture  CaptureSummary         `json:"capture"`
-	Gateways []engine.GatewayStatus `json:"gateways"`
+	State        client.State               `json:"state"`
+	Capture      CaptureSummary             `json:"capture"`
+	Gateways     []engine.GatewayStatus     `json:"gateways"`
 	PacketRoutes []client.PacketRouteStatus `json:"packet_routes"`
-	Traffic  TrafficNow             `json:"traffic"`
+	Traffic      TrafficNow                 `json:"traffic"`
 	// Reconcile: how the client keeps the system state.
 	Reconcile client.Stats `json:"reconcile"`
 }
@@ -58,6 +58,8 @@ const (
 // CaptureSummary is the size of the capture set.
 type CaptureSummary struct {
 	Mode           string `json:"mode"`
+	CaptureMode    string `json:"capture_mode"`
+	Scope          string `json:"scope,omitempty"`
 	Full4          bool   `json:"full4,omitempty"`
 	Full6          bool   `json:"full6,omitempty"`
 	Prefixes       int    `json:"prefixes"`
@@ -118,6 +120,12 @@ type System struct {
 // Tree is the node tree: for every path whose children the client knows,
 // those children (paths start at a gateway's node name).
 type Tree map[string][]node.TreePeer
+
+type MemberPathStatus struct {
+	Path   string `json:"path"`
+	Usable bool   `json:"usable"`
+	Reason string `json:"reason,omitempty"`
+}
 
 // ConfigDoc is the configuration with its revision (for PUT).
 type ConfigDoc struct {
@@ -186,8 +194,9 @@ type Decision struct {
 	Fields     map[string]string `json:"fields,omitempty"`
 	// Captured: whether the address would reach the client at all (with
 	// a name: true when the name's answers would get host routes).
-	Captured bool   `json:"captured"`
-	Error    string `json:"error,omitempty"`
+	Captured    bool               `json:"captured"`
+	Error       string             `json:"error,omitempty"`
+	MemberPaths []MemberPathStatus `json:"member_paths,omitempty"`
 }
 
 // GeoQuery asks the GeoIP databases about addresses (at most 512).

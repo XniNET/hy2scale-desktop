@@ -109,7 +109,7 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		conn.Reset()
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil {
+	if manager := h.client.overlay.Load(); manager != nil && h.client.eng.Config().Capture.Mode != engine.CaptureGlobal {
 		if upstream, selected, err := manager.DialConfiguredExit(rules.ctx, "tcp", src.Port(), dst); selected {
 			if err != nil {
 				conn.Reset()
@@ -249,7 +249,7 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		h.stack.Unreachable(src, dst, 17)
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil {
+	if manager := h.client.overlay.Load(); manager != nil && h.client.eng.Config().Capture.Mode != engine.CaptureGlobal {
 		if upstream, selected, err := manager.DialConfiguredExit(rules.ctx, "udp", src.Port(), dst); selected {
 			if err != nil {
 				h.stack.Unreachable(src, dst, 17)
@@ -303,7 +303,7 @@ func (h *handler) HandleEcho(e *netstack.Echo) {
 	if rules == nil {
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil && manager.SelectsExit(e.Dst) {
+	if manager := h.client.overlay.Load(); manager != nil && h.client.eng.Config().Capture.Mode != engine.CaptureGlobal && manager.SelectsExit(e.Dst) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(rules.ctx, 5*time.Second)

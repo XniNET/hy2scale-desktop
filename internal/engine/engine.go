@@ -29,6 +29,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
 
 // Control is a socket control function (net.Dialer.Control).
@@ -49,8 +50,9 @@ type Options struct {
 
 // Engine is one running client.
 type Engine struct {
-	opts Options
-	cfg  atomic.Pointer[Config]
+	members atomic.Pointer[overlay.Manager]
+	opts    Options
+	cfg     atomic.Pointer[Config]
 
 	node  *node.Node
 	tree  *node.Tree

@@ -20,6 +20,7 @@ type NetworkView struct {
 	Name       string       `json:"name"`
 	Enabled    bool         `json:"enabled"`
 	AllowExit  bool         `json:"allow_exit"`
+	AllowRelay bool         `json:"allow_relay"`
 	Exit       *ExitConfig  `json:"exit"`
 	State      string       `json:"state"`
 	Device     DeviceID     `json:"device"`
@@ -31,15 +32,16 @@ type NetworkView struct {
 }
 
 type MemberView struct {
-	Device    DeviceID   `json:"device"`
-	Name      string     `json:"name"`
-	IPv4      netip.Addr `json:"ipv4"`
-	IPv6      netip.Addr `json:"ipv6"`
-	AllowExit bool       `json:"allow_exit"`
-	Online    bool       `json:"online"`
-	Path      string     `json:"path"`
-	LatencyMS *int64     `json:"latency_ms"`
-	LastSeen  *time.Time `json:"last_seen"`
+	Device     DeviceID   `json:"device"`
+	Name       string     `json:"name"`
+	IPv4       netip.Addr `json:"ipv4"`
+	IPv6       netip.Addr `json:"ipv6"`
+	AllowExit  bool       `json:"allow_exit"`
+	AllowRelay bool       `json:"allow_relay"`
+	Online     bool       `json:"online"`
+	Path       string     `json:"path"`
+	LatencyMS  *int64     `json:"latency_ms"`
+	LastSeen   *time.Time `json:"last_seen"`
 }
 
 type Manager struct {
@@ -56,22 +58,24 @@ type Manager struct {
 }
 
 type network struct {
-	mu       sync.Mutex
-	id       Identity
-	key      ed25519.PrivateKey
-	device   DeviceID
-	cfg      NetworkConfig
-	cancel   context.CancelFunc
-	ctx      context.Context
-	exitCtx  context.Context
-	stopExit context.CancelFunc
-	joined   bool
-	relay    *relay
-	clock    Stamp
-	records  map[DeviceID]Record
-	presence map[DeviceID]presence
-	revision uint64
-	saved    uint64
+	mu        sync.Mutex
+	id        Identity
+	key       ed25519.PrivateKey
+	device    DeviceID
+	cfg       NetworkConfig
+	cancel    context.CancelFunc
+	ctx       context.Context
+	exitCtx   context.Context
+	stopExit  context.CancelFunc
+	relayCtx  context.Context
+	stopRelay context.CancelFunc
+	joined    bool
+	relay     *relay
+	clock     Stamp
+	records   map[DeviceID]Record
+	presence  map[DeviceID]presence
+	revision  uint64
+	saved     uint64
 }
 
 type presence struct {
@@ -161,10 +165,18 @@ func (manager *Manager) Apply(cfg Config) error {
 			current.stopExit()
 			current.exitCtx, current.stopExit = nil, nil
 		}
+		if config.Enabled && config.AllowRelay {
+			if current.relayCtx == nil {
+				current.relayCtx, current.stopRelay = context.WithCancel(current.ctx)
+			}
+		} else if current.relayCtx != nil {
+			current.stopRelay()
+			current.relayCtx, current.stopRelay = nil, nil
+		}
 		current.cfg = config
 		current.cfg.Code, current.cfg.Members = "", nil
 		current.clock = current.clock.Tick(now, Stamp{})
-		current.mergeLocked(id.selfRecord(key, current.records[device], name, config.AllowExit, current.clock))
+		current.mergeLocked(id.selfRecord(key, current.records[device], name, config.AllowExit, config.AllowRelay, current.clock))
 		current.mu.Unlock()
 		next[id.RoomID] = current
 		if start {
@@ -194,7 +206,7 @@ func (current *network) mergeLocked(record Record) {
 		current.records[record.Device] = merged
 		current.revision++
 	}
-	for _, field := range []Field{record.Name, record.IPv4, record.Exit} {
+	for _, field := range []Field{record.Name, record.IPv4, record.Exit, record.Relay} {
 		if current.clock.Compare(field.Stamp) < 0 {
 			current.clock = field.Stamp
 		}
@@ -218,7 +230,7 @@ func (manager *Manager) List() []NetworkView {
 	for _, current := range manager.networks {
 		current.mu.Lock()
 		config := current.cfg
-		view := NetworkView{ID: current.id.RoomID.String(), Name: config.Name, Enabled: config.Enabled, AllowExit: config.AllowExit,
+		view := NetworkView{ID: current.id.RoomID.String(), Name: config.Name, Enabled: config.Enabled, AllowExit: config.AllowExit, AllowRelay: config.AllowRelay,
 			Exit: config.Exit, Device: current.device, IPv4Prefix: current.id.IPv4, IPv6Prefix: current.id.IPv6, State: "off", Members: []MemberView{}}
 		if config.Exit != nil {
 			exit := *config.Exit
@@ -237,7 +249,7 @@ func (manager *Manager) List() []NetworkView {
 		for _, record := range records {
 			live := current.presence[record.Device]
 			member := MemberView{Device: record.Device, Name: record.Name.Value, IPv4: addresses[record.Device],
-				IPv6: current.id.DeviceIPv6(record.Device), AllowExit: record.Exit.Value == "true", Path: "offline"}
+				IPv6: current.id.DeviceIPv6(record.Device), AllowExit: record.Exit.Value == "true", AllowRelay: record.Relay.Value == "true", Path: "offline"}
 			if latest := max(record.LastSeen, live.seen.UnixMilli()); latest > 0 {
 				seen := time.UnixMilli(latest).UTC()
 				member.LastSeen = &seen

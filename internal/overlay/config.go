@@ -14,12 +14,13 @@ type Config struct {
 }
 
 type NetworkConfig struct {
-	Code      string      `yaml:"code" json:"-"`
-	Name      string      `yaml:"name" json:"name"`
-	Enabled   bool        `yaml:"enabled" json:"enabled"`
-	AllowExit bool        `yaml:"allow_exit,omitempty" json:"allow_exit"`
-	Exit      *ExitConfig `yaml:"exit,omitempty" json:"exit"`
-	Members   []Record    `yaml:"members,omitempty" json:"-"`
+	Code       string      `yaml:"code" json:"-"`
+	Name       string      `yaml:"name" json:"name"`
+	Enabled    bool        `yaml:"enabled" json:"enabled"`
+	AllowExit  bool        `yaml:"allow_exit,omitempty" json:"allow_exit"`
+	AllowRelay bool        `yaml:"allow_relay,omitempty" json:"allow_relay"`
+	Exit       *ExitConfig `yaml:"exit,omitempty" json:"exit"`
+	Members    []Record    `yaml:"members,omitempty" json:"-"`
 }
 
 type ExitConfig struct {

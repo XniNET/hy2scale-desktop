@@ -23,13 +23,14 @@ import (
 )
 
 const (
-	relayALPN        = "hy2scale-overlay/1"
-	protocolTCP      = 1
-	protocolUDP      = 2
-	protocolEcho     = 3
-	protocolExitTCP  = 4
-	protocolExitUDP  = 5
-	flowSetupTimeout = 8 * time.Second
+	relayALPN           = "hy2scale-overlay/1"
+	protocolTCP         = 1
+	protocolUDP         = 2
+	protocolEcho        = 3
+	protocolExitTCP     = 4
+	protocolExitUDP     = 5
+	protocolMemberRelay = 6
+	flowSetupTimeout    = 8 * time.Second
 )
 
 var ErrUnreachable = errors.New("overlay peer is unavailable")
@@ -155,6 +156,16 @@ func (plane *relay) serveFlow(ctx context.Context, stream *quic.Stream, device D
 	if _, err := io.ReadFull(stream, request[:]); err != nil {
 		return
 	}
+	if request[0] == protocolMemberRelay {
+		if request == ([37]byte{protocolMemberRelay}) {
+			plane.serveMemberRelay(ctx, plane.memberRelayStream(stream, tag), device, tag)
+		}
+		return
+	}
+	plane.serveFlowRequest(ctx, &relayFlow{Stream: stream}, device, tag, request)
+}
+
+func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device DeviceID, tag Tag, request [37]byte) {
 	source, target := readEndpoint(request[1:19]), readEndpoint(request[19:37])
 	isExit := request[0] == protocolExitTCP || request[0] == protocolExitUDP
 	current := plane.current
@@ -168,11 +179,11 @@ func (plane *relay) serveFlow(ctx context.Context, stream *quic.Stream, device D
 	allowed := current.validPeerLocked(device, tag) && current.ownsLocked(device, source.Addr(), ipv4) && targetAllowed && source.Addr().BitLen() == target.Addr().BitLen()
 	current.mu.Unlock()
 	if !allowed || (isExit && plane.manager.Covers(target.Addr())) {
-		stream.Write([]byte{0})
+		wire.Write([]byte{0})
 		return
 	}
 	if request[0] == protocolEcho && source.Port() == 0 && target.Port() == 0 {
-		stream.Write([]byte{1})
+		wire.Write([]byte{1})
 		return
 	}
 	var protocol string
@@ -182,11 +193,11 @@ func (plane *relay) serveFlow(ctx context.Context, stream *quic.Stream, device D
 	case protocolUDP, protocolExitUDP:
 		protocol = "udp"
 	default:
-		stream.Write([]byte{0})
+		wire.Write([]byte{0})
 		return
 	}
 	if source.Port() == 0 || target.Port() == 0 {
-		stream.Write([]byte{0})
+		wire.Write([]byte{0})
 		return
 	}
 	plane.manager.inboundMu.RLock()
@@ -204,22 +215,28 @@ func (plane *relay) serveFlow(ctx context.Context, stream *quic.Stream, device D
 		}
 	}
 	if dial == nil {
-		stream.Write([]byte{0})
+		wire.Write([]byte{0})
 		return
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, flowSetupTimeout)
 	local, err := dial(dialCtx, protocol, source, target)
 	cancel()
 	if err != nil || local == nil {
-		stream.Write([]byte{0})
+		wire.Write([]byte{0})
 		return
 	}
 	defer local.Close()
-	if _, err := stream.Write([]byte{1}); err != nil {
+	if _, err := wire.Write([]byte{1}); err != nil {
 		return
 	}
-	stream.SetDeadline(time.Time{})
-	remote := &relayFlow{Stream: stream, source: source, target: target, udp: protocol == "udp"}
+	wire.SetDeadline(time.Time{})
+	remote := wire
+	switch flow := wire.(type) {
+	case *relayFlow:
+		flow.source, flow.target, flow.udp = source, target, protocol == "udp"
+	case *memberRelayWire:
+		remote = newMemberRelayFlow(flow, source, target, protocol == "udp")
+	}
 	Bridge(ctx, local, remote, protocol == "udp")
 }
 

@@ -51,6 +51,7 @@ type Record struct {
 	Name     Field    `json:"name" yaml:"name"`
 	IPv4     Field    `json:"ipv4" yaml:"ipv4"`
 	Exit     Field    `json:"exit" yaml:"exit"`
+	Relay    Field    `json:"relay,omitzero" yaml:"relay,omitempty"`
 	LastSeen int64    `json:"-" yaml:"last_seen_ms,omitempty"`
 }
 
@@ -78,7 +79,14 @@ func (id Identity) VerifyRecord(record Record, now time.Time) bool {
 	if err != nil || !id.IPv4.Contains(addr) || addr == id.hostIPv4(0) || addr == id.hostIPv4(255) {
 		return false
 	}
-	for label, field := range map[string]Field{"name": record.Name, "ipv4": record.IPv4, "exit": record.Exit} {
+	fields := map[string]Field{"name": record.Name, "ipv4": record.IPv4, "exit": record.Exit}
+	if record.Relay != (Field{}) {
+		if record.Relay.Value != "true" && record.Relay.Value != "false" {
+			return false
+		}
+		fields["relay"] = record.Relay
+	}
+	for label, field := range fields {
 		if field.Stamp.Millis <= 0 || field.Stamp.Millis > now.Add(maxSkew).UnixMilli() || len(field.Sig) != 128 {
 			return false
 		}
@@ -106,10 +114,11 @@ func MergeRecord(left, right Record) Record {
 	if left.Device != right.Device {
 		return left
 	}
-	return Record{left.Device, newest(left.Name, right.Name), newest(left.IPv4, right.IPv4), newest(left.Exit, right.Exit), max(left.LastSeen, right.LastSeen)}
+	return Record{Device: left.Device, Name: newest(left.Name, right.Name), IPv4: newest(left.IPv4, right.IPv4),
+		Exit: newest(left.Exit, right.Exit), Relay: newest(left.Relay, right.Relay), LastSeen: max(left.LastSeen, right.LastSeen)}
 }
 
-func (id Identity) selfRecord(key ed25519.PrivateKey, local Record, name string, allowExit bool, stamp Stamp) Record {
+func (id Identity) selfRecord(key ed25519.PrivateKey, local Record, name string, allowExit, allowRelay bool, stamp Stamp) Record {
 	if local.Device == "" {
 		local.Device = hex.EncodeToString(key.Public().(ed25519.PublicKey))
 		local.IPv4 = signField(id.RoomID, key, "ipv4", id.preferredIPv4(local.Device).String(), stamp)
@@ -119,6 +128,9 @@ func (id Identity) selfRecord(key ed25519.PrivateKey, local Record, name string,
 	}
 	if value := strconv.FormatBool(allowExit); local.Exit.Value != value {
 		local.Exit = signField(id.RoomID, key, "exit", value, stamp)
+	}
+	if value := strconv.FormatBool(allowRelay); local.Relay.Value != value {
+		local.Relay = signField(id.RoomID, key, "relay", value, stamp)
 	}
 	return local
 }

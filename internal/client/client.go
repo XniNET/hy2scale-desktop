@@ -256,6 +256,11 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	if err != nil {
 		return nil, nil, err
 	}
+	if cfg.Capture.Full() {
+		return an, &capture.Set{Full4: true, Full6: true, Prefixes: []netip.Prefix{
+			netip.PrefixFrom(netip.IPv4Unspecified(), 0), netip.PrefixFrom(netip.IPv6Unspecified(), 0),
+		}}, nil
+	}
 	set, err := an.Set()
 	if err != nil {
 		return nil, nil, err
@@ -275,7 +280,7 @@ func (c *Client) wantLocked() platform.Config {
 		Addrs: []netip.Prefix{netip.PrefixFrom(TunAddr4, 32), netip.PrefixFrom(TunAddr6, 128)},
 	}
 	if c.rules.Load() != nil {
-		want.Routes = c.ruleRoutesLocked()
+		want.Routes = splitDefaultRoutes(c.ruleRoutesLocked())
 		want.DNS = []netip.Addr{DNSAddr4, DNSAddr6}
 		want.BlockOtherDNS = c.plat.Capabilities().BlockOtherDNS
 	}
@@ -346,7 +351,7 @@ func (c *Client) applySystemLocked(report *platform.Report) error {
 		*report, err = c.plat.Apply(c.tun, want)
 		return err
 	}
-	excluded := c.overlayPrefixes()
+	excluded := append(c.overlayPrefixes(), c.eng.Config().Capture.LANBypass()...)
 	next := excludeGuardPrefixes(c.ruleRoutesLocked(), excluded)
 	union := excludeGuardPrefixes(guardSet(c.guarded, next), excluded)
 	if err := c.syncGuardLocked(union); err != nil {

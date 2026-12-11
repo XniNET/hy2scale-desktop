@@ -49,8 +49,9 @@ type Config struct {
 	// identity in the node tree (the self of the nested rules). It never
 	// appears in paths. (The device id a gateway counts is core's own
 	// per-process instance, sent in the hello.)
-	Instance string    `yaml:"instance" json:"instance"`
-	Gateways []Gateway `yaml:"gateways" json:"gateways"`
+	Instance string        `yaml:"instance" json:"instance"`
+	Gateways []Gateway     `yaml:"gateways" json:"gateways"`
+	Capture  CaptureConfig `yaml:"capture" json:"capture"`
 	// Nested: peer paths whose children are discovered ("a", "a/b"); the
 	// nested rules of hy2scale apply (a path's children are shown and
 	// routed only when every hop down to it is nested-enabled).
@@ -66,9 +67,9 @@ type Config struct {
 	GeoIP []string `yaml:"geoip,omitempty" json:"geoip,omitempty"`
 	// DNSUpstreams: resolvers the exit engine uses for names resolved on
 	// this device ("" = its defaults).
-	DNSUpstreams string       `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`
-	DNS          *DNSConfig   `yaml:"dns,omitempty" json:"dns,omitempty"`
-	Proxy        *ProxyConfig `yaml:"proxy,omitempty" json:"proxy,omitempty"`
+	DNSUpstreams string        `yaml:"dns_upstreams,omitempty" json:"dns_upstreams,omitempty"`
+	DNS          *DNSConfig    `yaml:"dns,omitempty" json:"dns,omitempty"`
+	Proxy        *ProxyConfig  `yaml:"proxy,omitempty" json:"proxy,omitempty"`
 	PacketRoutes []PacketRoute `yaml:"packet_routes,omitempty" json:"packet_routes,omitempty"`
 }
 
@@ -101,6 +102,9 @@ func (c *DNSConfig) BlockDoHEnabled() bool {
 
 // Validate checks what the engine relies on.
 func (c *Config) Validate() error {
+	if err := c.Capture.Validate(); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	if listen := c.Proxy.Address(); listen != "" {
 		endpoint, err := netip.ParseAddrPort(listen)
 		if err != nil || endpoint.Port() == 0 || endpoint.Addr().Zone() != "" || !endpoint.Addr().Unmap().IsLoopback() {
@@ -155,6 +159,11 @@ func (c *Config) Validate() error {
 	if c.Policy != nil {
 		if err := c.Policy.Validate(); err != nil {
 			return fmt.Errorf("config: policy: %w", err)
+		}
+		for _, set := range c.Policy.Policies {
+			if err := validateMemberTerminals(set.Rules, set.Default); err != nil {
+				return fmt.Errorf("config: policy %q: %w", set.ID, err)
+			}
 		}
 	}
 	return nil

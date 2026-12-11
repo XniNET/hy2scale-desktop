@@ -91,6 +91,10 @@ func (t *packetTun) offer(packet []byte) bool {
 	if client.rejectDoH(netip.AddrPortFrom(dst, 443)) {
 		return false
 	}
+	cfg := client.eng.Config()
+	if cfg.Capture.Mode == engine.CaptureGlobal {
+		return false
+	}
 	if hold := client.packetHold.Load(); hold != nil {
 		for _, route := range *hold {
 			if route.Prefix.Contains(dst) {
@@ -98,7 +102,6 @@ func (t *packetTun) offer(packet []byte) bool {
 			}
 		}
 	}
-	cfg := client.eng.Config()
 	var selected *engine.PacketRoute
 	for index := range cfg.PacketRoutes {
 		route := &cfg.PacketRoutes[index]

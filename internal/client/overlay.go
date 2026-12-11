@@ -59,6 +59,7 @@ func (c *Client) enableRulesLocked(name string, mtu int, mode string) (err error
 func (c *Client) SetOverlay(manager *overlay.Manager) error {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
+	c.eng.SetMemberManager(manager)
 	if previous := c.overlay.Swap(manager); previous != nil && previous != manager {
 		previous.SetInboundDial(nil)
 		c.bindOverlayDiscovery(previous, nil)
@@ -162,8 +163,12 @@ func (c *Client) bindOverlayDiscovery(manager *overlay.Manager, sess *session) {
 }
 
 func overlayExitRoutes(manager *overlay.Manager) []netip.Prefix {
+	return splitDefaultRoutes(manager.ExitPrefixes())
+}
+
+func splitDefaultRoutes(prefixes []netip.Prefix) []netip.Prefix {
 	var routes []netip.Prefix
-	for _, prefix := range manager.ExitPrefixes() {
+	for _, prefix := range prefixes {
 		switch {
 		case prefix.Bits() != 0:
 			routes = append(routes, prefix)

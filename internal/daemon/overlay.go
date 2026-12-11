@@ -184,10 +184,11 @@ type joinNetwork struct {
 }
 
 type patchNetwork struct {
-	Name      *string         `json:"name"`
-	Enabled   *bool           `json:"enabled"`
-	AllowExit *bool           `json:"allow_exit"`
-	Exit      json.RawMessage `json:"exit"`
+	Name       *string         `json:"name"`
+	Enabled    *bool           `json:"enabled"`
+	AllowExit  *bool           `json:"allow_exit"`
+	AllowRelay *bool           `json:"allow_relay"`
+	Exit       json.RawMessage `json:"exit"`
 }
 
 type networkResult struct {
@@ -320,6 +321,9 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.AllowExit != nil {
 			network.AllowExit = *req.AllowExit
+		}
+		if req.AllowRelay != nil {
+			network.AllowRelay = *req.AllowRelay
 		}
 		if req.Exit != nil {
 			network.Exit = exit

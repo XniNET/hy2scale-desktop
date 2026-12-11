@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/xninets/hy2scale-desktop/internal/api"
 	"github.com/xninets/hy2scale-desktop/internal/capture"
@@ -61,6 +62,10 @@ func Load(path string) (*File, error) {
 	}
 	var f File
 	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, err
+	}
+	f.Capture = f.Capture.Defaults()
+	if err := f.Capture.Validate(); err != nil {
 		return nil, err
 	}
 	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
@@ -140,7 +145,10 @@ func (k *Control) Status() api.Status {
 		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
 	s.Name = k.c.Engine().Config().Name
 	s.PacketRoutes = k.c.PacketRoutes()
-	s.Capture = summarize(k.c.Capture(), k.c.Engine().Config().Policy)
+	s.Capture = summarize(k.c.Capture(), k.c.Engine().Config())
+	if s.State.State == client.StateOff {
+		s.Capture.CaptureMode = "off"
+	}
 	s.Capture.HostRoutes = len(k.c.HostRoutes())
 	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
 	k.tmu.Lock()
@@ -178,7 +186,52 @@ func (k *Control) tree() api.Tree {
 		}
 		walk(name, 1)
 	}
+	for _, status := range k.memberPaths() {
+		out[""] = append(out[""], node.TreePeer{Name: status.Path, ExitNode: status.Usable, Disabled: !status.Usable})
+	}
 	return out
+}
+
+func (k *Control) memberPathStatus(path string) api.MemberPathStatus {
+	status := api.MemberPathStatus{Path: path, Usable: true}
+	if err := k.c.Engine().MemberPathHealth(path); err != nil {
+		status.Usable, status.Reason = false, err.Error()
+	}
+	return status
+}
+
+func (k *Control) memberPaths() []api.MemberPathStatus {
+	paths := make([]api.MemberPathStatus, 0)
+	k.overlay.mu.Lock()
+	manager := k.overlay.manager
+	k.overlay.mu.Unlock()
+	if manager == nil {
+		return paths
+	}
+	networks := manager.List()
+	counts := make(map[string]int)
+	for _, network := range networks {
+		for _, member := range network.Members {
+			counts[member.Name]++
+		}
+	}
+	seen := make(map[string]bool)
+	for _, network := range networks {
+		for _, member := range network.Members {
+			if member.Device == network.Device {
+				continue
+			}
+			path := "@" + member.Name
+			if counts[member.Name] > 1 {
+				path += "." + network.Name
+			}
+			if !seen[path] {
+				paths = append(paths, k.memberPathStatus(path))
+				seen[path] = true
+			}
+		}
+	}
+	return paths
 }
 
 func (k *Control) system() api.System {
@@ -212,7 +265,9 @@ func (k *Control) configDoc() (api.ConfigDoc, error) {
 }
 
 func (k *Control) doc(file *File) (api.ConfigDoc, error) {
-	b, err := json.Marshal(file)
+	copy := *file
+	copy.Capture = copy.Capture.Defaults()
+	b, err := json.Marshal(&copy)
 	if err != nil {
 		return api.ConfigDoc{}, err
 	}
@@ -237,8 +292,11 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if p.Revision != "" {
-		cur, _ := json.Marshal(k.file)
-		if revision(cur) != p.Revision {
+		cur, err := k.doc(k.file)
+		if err != nil {
+			return api.ConfigDoc{}, err
+		}
+		if cur.Revision != p.Revision {
 			return api.ConfigDoc{}, errStale
 		}
 	}
@@ -247,6 +305,7 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	}
 	f.Connect = k.file.Connect // the switch sets it, not the editor
 	f.Overlay = k.file.Overlay
+	f.Capture = f.Capture.Defaults()
 	doc, err := k.doc(&f)
 	if err != nil {
 		return api.ConfigDoc{}, err
@@ -324,8 +383,14 @@ func (k *Control) setConnect(on bool) (client.State, error) {
 // look at the destination; when an earlier rule did look, a full set may
 // have no such rule, and the rules that decide without the destination
 // themselves (by their own condition, p) are named instead.
-func summarize(set *capture.Set, p *policy.Config) api.CaptureSummary {
+func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
+	p := cfg.Policy
+	mode := cfg.Capture.Defaults()
 	s := api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6, Prefixes: len(set.Prefixes)}
+	s.CaptureMode = mode.Mode
+	if mode.Mode == engine.CaptureRule {
+		s.Scope = mode.Scope
+	}
 	if !set.Full4 && !set.Full6 {
 		return s
 	}
@@ -416,7 +481,7 @@ func (k *Control) previewCapture(p api.ConfigPut) (api.CaptureSummary, error) {
 	if err != nil {
 		return api.CaptureSummary{}, err
 	}
-	return summarize(set, f.Config.Policy), nil
+	return summarize(set, &f.Config), nil
 }
 
 func (k *Control) capture() api.Capture {
@@ -474,6 +539,11 @@ func (k *Control) explain(ctx context.Context, x api.Explain) api.Decision {
 	switch d.Terminal.Type {
 	case policy.TermExit:
 		out.Action, out.Paths, out.Mode = client.ActionExit, d.Terminal.Paths, d.Terminal.Mode
+		for _, path := range out.Paths {
+			if overlay.IsMemberPath(path) {
+				out.MemberPaths = append(out.MemberPaths, k.memberPathStatus(path))
+			}
+		}
 	case policy.TermDeny:
 		out.Action = client.ActionDeny
 		if d.Terminal.Reject {
@@ -499,6 +569,7 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.Status()) })
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
 	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
+	mux.HandleFunc("GET /v1/member-paths", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.memberPaths()) })
 	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
 		doc, err := k.configDoc()
 		if err != nil {

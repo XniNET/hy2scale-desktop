@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/msess"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
 
 // Flow is one connection of this device handed to the engine.
@@ -43,7 +45,70 @@ func (e *Engine) conn(f Flow) *policy.Conn {
 
 // Decide evaluates the policy for c, starting at the direct entry.
 func (e *Engine) Decide(ctx context.Context, c *policy.Conn) policy.Decision {
+	return e.decide(ctx, c, e.cfg.Load())
+}
+
+func (e *Engine) decide(ctx context.Context, c *policy.Conn, cfg *Config) policy.Decision {
+	if manager := e.members.Load(); manager != nil && manager.Covers(c.DstIP) {
+		return policy.Decision{Reason: reasonOverlay}
+	}
+	if cfg.Capture.Mode == CaptureGlobal {
+		if e.globalBypass(c.DstIP, cfg) {
+			return policy.Decision{Terminal: policy.Terminal{Type: policy.TermDefault}, Reason: policy.ReasonDirect}
+		}
+		return globalDecision(cfg)
+	}
 	return e.pol.Evaluate(ctx, c, policy.Direct)
+}
+
+const (
+	reasonGlobal  = "global"
+	reasonOverlay = "overlay"
+)
+
+func (e *Engine) dialOverlay(ctx context.Context, flow Flow) (net.Conn, error) {
+	manager := e.members.Load()
+	if manager == nil {
+		return nil, overlay.ErrUnreachable
+	}
+	target := netip.AddrPortFrom(flow.Dst.Addr().Unmap(), flow.Dst.Port())
+	return manager.Dial(ctx, flow.Network, netip.AddrPortFrom(manager.Source(target.Addr()), flow.Src.Port()), target)
+}
+
+func globalDecision(cfg *Config) policy.Decision {
+	return policy.Decision{Terminal: policy.Terminal{Type: policy.TermExit, Paths: cfg.Capture.Exit}, Reason: reasonGlobal}
+}
+
+func (e *Engine) dialExit(ctx context.Context, decision policy.Decision, network, target string, sourcePort uint16) (net.Conn, []string, error) {
+	dial := func(single policy.Decision) (net.Conn, []string, error) {
+		if overlay.IsMemberPath(single.Terminal.Paths[0]) {
+			path := single.Terminal.Paths[0]
+			conn, err := e.dialMemberPath(ctx, path, network, target, sourcePort)
+			if err != nil {
+				return nil, nil, err
+			}
+			return conn, []string{path}, nil
+		}
+		conn, err := e.exit.Dial(ctx, routeOf(single), network, target)
+		return conn, e.dialVia(conn, single), err
+	}
+	if decision.Reason != reasonGlobal {
+		return dial(decision)
+	}
+	var failures []error
+	for _, path := range decision.Terminal.Paths {
+		single := decision
+		single.Terminal.Paths = []string{path}
+		conn, via, err := dial(single)
+		if err == nil {
+			return conn, via, nil
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", path, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, nil, fmt.Errorf("no usable global exit: %w", errors.Join(failures...))
 }
 
 // routeOf turns an exit decision into an exit route (as hy2scale does).
@@ -88,6 +153,22 @@ func (e *Engine) dialHere(ctx context.Context, t policy.Terminal, network, addr 
 func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.Conn, peeked []byte, d policy.Decision, via []string, err error) {
 	c := e.conn(f)
 	dst := f.Dst.String()
+	cfg := e.cfg.Load()
+	if manager := e.members.Load(); manager != nil && manager.Covers(c.DstIP) {
+		up, err = e.dialOverlay(ctx, f)
+		return up, nil, policy.Decision{Reason: reasonOverlay}, nil, err
+	}
+	if cfg.Capture.Mode == CaptureGlobal {
+		d = e.decide(ctx, c, cfg)
+		if d.Terminal.Type == policy.TermExit {
+			up, via, err = e.dialExit(policy.WithDecided(ctx), d, "tcp", dst, f.Src.Port())
+		} else if d.Reason == reasonOverlay {
+			up, err = e.dialOverlay(ctx, f)
+		} else {
+			up, err = e.dialHere(ctx, d.Terminal, "tcp", dst)
+		}
+		return up, nil, d, via, err
+	}
 	waited := false
 	if exit.WantSniff(dst) {
 		peeked, waited = exit.PeekHello(client, nil)
@@ -95,7 +176,7 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 	decided := false
 	decide := func() policy.Decision {
 		if !decided {
-			d, decided = e.Decide(ctx, c), true
+			d, decided = e.decide(ctx, c, cfg), true
 		}
 		return d
 	}
@@ -109,16 +190,29 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 		case policy.TermDeny:
 			return exit.Route{}, deny(d)
 		case policy.TermExit:
+			if overlay.IsMemberPath(d.Terminal.Paths[0]) {
+				return exit.Route{}, nil
+			}
 			return routeOf(d), nil
 		}
 		return exit.Route{}, nil
 	}
 	here := func(ctx context.Context, addr string) (net.Conn, error) {
-		return e.dialHere(ctx, decide().Terminal, "tcp", addr)
+		decision := decide()
+		if decision.Reason == reasonOverlay {
+			return e.dialOverlay(ctx, f)
+		}
+		if decision.Terminal.Type == policy.TermExit {
+			var conn net.Conn
+			var err error
+			conn, via, err = e.dialExit(ctx, decision, "tcp", addr, f.Src.Port())
+			return conn, err
+		}
+		return e.dialHere(ctx, decision.Terminal, "tcp", addr)
 	}
 	up, err = e.exit.DialSniffed(policy.WithDecided(ctx), route, here, dst, peeked, waited, true)
 	d = decide()
-	if err == nil {
+	if err == nil && len(via) == 0 {
 		via = e.dialVia(up, d)
 	}
 	return up, peeked, d, via, err
@@ -127,17 +221,18 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 // DialUDP dials the UDP flow f (one Write = one datagram).
 func (e *Engine) DialUDP(ctx context.Context, f Flow) (net.Conn, policy.Decision, []string, error) {
 	d := e.Decide(ctx, e.conn(f))
+	if d.Reason == reasonOverlay {
+		conn, err := e.dialOverlay(ctx, f)
+		return conn, d, nil, err
+	}
 	ctx = policy.WithDecided(ctx)
 	dst := f.Dst.String()
 	switch d.Terminal.Type {
 	case policy.TermDeny:
 		return nil, d, nil, deny(d)
 	case policy.TermExit:
-		conn, err := e.exit.Dial(ctx, routeOf(d), "udp", dst)
-		if err != nil {
-			return conn, d, nil, err
-		}
-		return conn, d, e.dialVia(conn, d), nil
+		conn, via, err := e.dialExit(ctx, d, "udp", dst, f.Src.Port())
+		return conn, d, via, err
 	}
 	conn, err := e.dialHere(ctx, d.Terminal, "udp", dst)
 	return conn, d, nil, err
@@ -199,7 +294,7 @@ func (e *Engine) DialEcho(ctx context.Context, src, dst netip.Addr) (net.Conn, p
 		return nil, d, deny(d)
 	case policy.TermExit:
 		target := echoTarget(dst)
-		conn, err := e.exit.Dial(policy.WithDecided(ctx), routeOf(d), "udp", target)
+		conn, _, err := e.dialExit(policy.WithDecided(ctx), d, "udp", target, 0)
 		return conn, d, err
 	}
 	return nil, d, nil
