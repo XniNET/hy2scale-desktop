@@ -2,6 +2,8 @@
   "iface.unavailable": "사용 불가",
   "net.allowExit": "구성원 출구",
   "net.allowExitHint": "구성원이 이 기기를 통해 나갈 수 있습니다.",
+  "net.allowRelay": "구성원 중계",
+  "net.allowRelayHint": "구성원이 이 기기를 거쳐 서로 연결할 수 있습니다.",
   "net.code": "코드",
   "net.codeHint": "다른 기기는 이 코드로 참여합니다.",
   "net.copied": "복사됨",

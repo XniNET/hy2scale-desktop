@@ -358,6 +358,8 @@ export interface ClientNetwork {
   name: string;
   enabled: boolean;
   allow_exit: boolean;
+  /** members may reach others through this device (@this/@other) */
+  allow_relay: boolean;
   exit: ClientNetworkExit | null;
   /** online, waiting_for_room ... */
   state: string;
@@ -373,6 +375,7 @@ export interface ClientNetworkPatch {
   name?: string;
   enabled?: boolean;
   allow_exit?: boolean;
+  allow_relay?: boolean;
   exit?: ClientNetworkExit | null;
 }
 

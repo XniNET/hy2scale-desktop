@@ -2,6 +2,8 @@
   "iface.unavailable": "Unavailable",
   "net.allowExit": "Exit for members",
   "net.allowExitHint": "Members may send traffic out through this device.",
+  "net.allowRelay": "Relay for members",
+  "net.allowRelayHint": "Members may reach each other through this device.",
   "net.code": "Code",
   "net.codeHint": "Devices join with this code.",
   "net.copied": "Copied",

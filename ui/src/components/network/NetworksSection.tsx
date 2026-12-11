@@ -107,6 +107,8 @@ function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActions; ex
       <Toggle size="sm" checked={n.enabled} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} aria-label={t('net.enabled')} /></label>
     <label className="net-switch" title={t('net.allowExitHint')}>{t('net.allowExit')}
       <Toggle size="sm" checked={n.allow_exit} onChange={(e) => a.patch(n.id, { allow_exit: e.target.checked })} aria-label={t('net.allowExit')} /></label>
+    <label className="net-switch" title={t('net.allowRelayHint')}>{t('net.allowRelay')}
+      <Toggle size="sm" checked={!!n.allow_relay} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} aria-label={t('net.allowRelay')} /></label>
     {extra}
     <Button size="sm" onClick={() => a.invite(n)}>{t('net.invite')}</Button>
     <Button size="sm" variant="danger" onClick={() => a.leave(n)}>{t('net.leave')}</Button>

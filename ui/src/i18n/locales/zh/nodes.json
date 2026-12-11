@@ -2,6 +2,8 @@
   "iface.unavailable": "不可用",
   "net.allowExit": "作为成员出口",
   "net.allowExitHint": "允许成员经本机出站。",
+  "net.allowRelay": "为成员中继",
+  "net.allowRelayHint": "允许成员经本机互相访问。",
   "net.code": "暗号",
   "net.codeHint": "其他设备用此暗号加入。",
   "net.copied": "已复制",
