@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -140,7 +141,32 @@ func New(cfg *Config, opts Options) (*Engine, error) {
 		return nil, err
 	}
 	e.tree = node.NewTree(e.node, e.treeConfig)
+	e.syncNested(nil, cfg)
 	return e, nil
+}
+
+// syncNested mirrors the nested setting of direct peers (the gateways)
+// into the node's own flags. core reads nested from two places: the tree
+// from TreeConfig, the latency prober from these flags; a gateway missing
+// here would have its cached peer list dropped by every probe, and paths
+// through it would fail now and then. (Asked of core to keep one source.)
+func (e *Engine) syncNested(old, cfg *Config) {
+	want := map[string]bool{}
+	for _, p := range cfg.Nested {
+		if !strings.Contains(p, "/") {
+			want[p] = true
+		}
+	}
+	if old != nil {
+		for _, p := range old.Nested {
+			if !strings.Contains(p, "/") && !want[p] {
+				e.node.SetNestedDiscovery(p, false)
+			}
+		}
+	}
+	for p := range want {
+		e.node.SetNestedDiscovery(p, true)
+	}
 }
 
 func (e *Engine) logf(format string, args ...any) { e.opts.Logf("[engine] "+format, args...) }
@@ -205,6 +231,7 @@ func (e *Engine) Reload(cfg *Config) error {
 		return err
 	}
 	old := e.cfg.Swap(cfg)
+	e.syncNested(old, cfg)
 	e.loadPolicy(cfg)
 	e.tree.Kick()
 	if old != nil {
