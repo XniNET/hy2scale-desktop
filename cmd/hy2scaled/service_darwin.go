@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/xninets/hy2scale-desktop/internal/platform/darwin"
 )
@@ -105,12 +106,32 @@ func install(cfg string, operators []string) error {
 	if err := writeOperators(operators); err != nil {
 		return fmt.Errorf("operators: %w", err)
 	}
-	exec.Command("launchctl", "bootout", "system/"+label).Run() // a previous version
 	if err := os.WriteFile(plistPath, []byte(fmt.Sprintf(plistTmpl, label, bin, conf, darwin.CaptureGuardGroup)), 0o644); err != nil {
+		return err
+	}
+	if err := unloadService(); err != nil {
 		return err
 	}
 	if out, err := exec.Command("launchctl", "bootstrap", "system", plistPath).CombinedOutput(); err != nil {
 		return fmt.Errorf("launchctl bootstrap: %v: %s", err, out)
+	}
+	return nil
+}
+
+func unloadService() error {
+	job := "system/" + label
+	if exec.Command("launchctl", "print", job).Run() != nil {
+		return nil
+	}
+	if out, err := exec.Command("launchctl", "bootout", job).CombinedOutput(); err != nil {
+		return fmt.Errorf("launchctl bootout: %v: %s", err, out)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for exec.Command("launchctl", "print", job).Run() == nil {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("launchctl bootout: timed out waiting for %s to unload", job)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	return nil
 }
@@ -120,7 +141,9 @@ func uninstall() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("uninstall needs root")
 	}
-	exec.Command("launchctl", "bootout", "system/"+label).Run()
+	if err := unloadService(); err != nil {
+		return err
+	}
 	if err := darwin.CleanupStaleCaptureGuard(); err != nil {
 		return err
 	}
