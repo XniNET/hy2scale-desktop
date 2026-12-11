@@ -20,6 +20,7 @@
   "gateways.next": "다음",
   "gateways.nextRetry": "다음 재시도",
   "gateways.nodeName": "노드 이름",
+  "gateways.none": "게이트웨이 없음",
   "gateways.port": "포트",
   "gateways.portMap": "라우터 포트 매핑",
   "gateways.punchHint": "홀 펀칭에는 시그널링 게이트웨이의 전체 접속이 필요합니다.",

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
-  Card, Button, Badge, IconChevronRight, TreeTable, TreeCell, useToast, useSelection, useModalState,
+  Card, Button, Badge, IconChevronRight, Toggle, TreeTable, TreeCell, useToast, useSelection, useModalState,
   type TreeNode, type TreeColumn,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
@@ -21,6 +21,9 @@ import NodesGraphView from '@/components/nodes/NodesGraphView';
 import NetworksSection from '@/components/network/NetworksSection';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberEntries } from '@/components/network/members';
+import { AreaList, Dot, type AreaItem } from '@/shell/area';
+import { patchNetwork } from '@/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 const SYNC_MS = 3000;
 
@@ -249,8 +252,63 @@ export default function NodesPage() {
   const reach = useCallback((qp: string) => reachableAt(roots, qp), [roots]);
   const empty = boldMarkup(t('nodes.noGateways'));
 
+  // console layout: the node tree and the client networks beside the page
+  const qc = useQueryClient();
+  const nodeItems: AreaItem[] = [];
+  const walk = (n: NodeEntry, depth: number) => {
+    nodeItems.push({
+      key: n.key,
+      label: n.name,
+      depth,
+      lead: <Dot tone={n.is_self ? 'green' : n.disabled ? 'gray' : n.connected ? 'green' : 'red'} />,
+      meta: n.is_self ? undefined : n.latency_ms > 0 ? `${n.latency_ms} ms` : n.latency_ms < 0 ? t('nodes.offline') : '',
+      muted: n.disabled,
+      active: selection.count === 1 && selection.selected.has(n.key),
+      onClick: (el) => { selection.clear(); selection.toggle(n.key); if (view !== 'topo') detail.show(n.key, el); },
+    });
+    (n.children || []).forEach((c) => walk(c, depth + 1));
+  };
+  roots.forEach((r) => walk(r, 0));
+  const netItems: AreaItem[] = [];
+  for (const n of nets || []) {
+    netItems.push({
+      key: `net:${n.id}`,
+      label: n.name,
+      lead: <Dot tone={n.enabled && n.state === 'online' ? 'green' : 'gray'} />,
+      meta: `${n.members.filter((m) => m.online).length}/${n.members.length}`,
+      end: <Toggle size="sm" checked={n.enabled} aria-label={n.name}
+        onChange={(e) => patchNetwork(n.id, { enabled: e.target.checked }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {})} />,
+      onClick: () => document.getElementById(`net-${n.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    });
+    for (const m of n.members) {
+      if (m.path === 'local') continue;
+      const key = `@${m.name}`;
+      netItems.push({
+        key: `${n.id}:${key}`,
+        label: key,
+        depth: 1,
+        lead: <Dot tone={m.online ? 'green' : 'gray'} />,
+        meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : '') : t('net.offline'),
+        muted: !m.online,
+        active: selection.count === 1 && selection.selected.has(key),
+        onClick: () => {
+          selection.clear(); selection.toggle(key);
+          if (view !== 'topo') document.getElementById(`net-${n.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        },
+      });
+    }
+  }
+  const panel = (
+    <AreaList title={t('nav.network')}
+      groups={[
+        { key: 'nodes', label: t('nodes.title'), items: nodeItems },
+        { key: 'nets', label: t('net.title'), items: netItems },
+      ]} />
+  );
+
   return (
     <div className={view === 'topo' ? 'hy-topo-full' : 'hy-page'}>
+      {panel}
       <div ref={listScopeRef} style={{ display: 'contents' }}>
         {view === 'topo' ? (
           <NodesGraphView

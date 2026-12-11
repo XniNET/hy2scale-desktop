@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Tabs, TabPanel } from '@hy2scale/ui';
+import { AreaList, useLayout } from '@/shell/area';
 
 export interface PageTab {
   key: string;
@@ -10,7 +11,9 @@ export interface PageTab {
 }
 
 /** A page made of sub-pages under a tab strip; panels slide by tab order. */
-export default function TabbedPage({ tabs, initial }: { tabs: PageTab[]; initial?: string }) {
+/** In the console layout the sub-pages are the area panel's items, not a tab strip. */
+export default function TabbedPage({ tabs, initial, title }: { tabs: PageTab[]; initial?: string; title?: string }) {
+  const console_ = useLayout() === 'console';
   // another page may open a given sub-page (state: { tab })
   const location = useLocation();
   const asked = (location.state as { tab?: string } | null)?.tab;
@@ -19,7 +22,11 @@ export default function TabbedPage({ tabs, initial }: { tabs: PageTab[]; initial
   const active = tabs.find((x) => x.key === tab) ?? tabs[0];
   return (
     <div className="hy-page">
-      <Tabs items={tabs} activeKey={active.key} onChange={setTab} />
+      {console_
+        ? <AreaList title={title || ''} groups={[{ key: 'tabs', items: tabs.map((x) => ({
+          key: x.key, label: x.label, active: x.key === active.key, muted: x.disabled,
+          onClick: x.disabled ? undefined : () => setTab(x.key) })) }]} />
+        : <Tabs items={tabs} activeKey={active.key} onChange={setTab} />}
       <TabPanel fill activeKey={active.key} keys={tabs.map((x) => x.key)}>
         {active.render()}
       </TabPanel>

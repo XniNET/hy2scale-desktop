@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const general = useGeneralForm(q);
   const network = useNetworkForm(q);
   return (
-    <TabbedPage tabs={[
+    <TabbedPage title={t('nav.settings')} tabs={[
       { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} /> },
       { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} /> },
       { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },

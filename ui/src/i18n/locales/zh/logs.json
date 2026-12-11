@@ -12,5 +12,6 @@
   "logs.newLines": "{{count}} 条新日志",
   "logs.olderDropped": "更早的日志已不再保留",
   "logs.search": "搜索",
+  "logs.sources": "来源",
   "logs.wrap": "自动换行"
 }

@@ -1,9 +1,11 @@
-// The console layout (F) gives each area a panel beside the page: the
-// objects of the area (gateways, sets, sources ...). A page puts its panel
-// content in <AreaPanel>; in the tabs layout (D) the panel is not shown and
-// the page keeps its own inline controls (useLayout tells which).
+// The console layout (F) has two navigation columns: the icon rail picks
+// the area, the area panel lists the area's objects (gateways, sets,
+// apps, sources ...). A page puts its panel in <AreaPanel>; in the tabs
+// layout (D) nothing is shown and the page keeps its inline controls
+// (useLayout tells which).
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import clsx from 'clsx';
 
 export type Layout = 'tabs' | 'console';
 
@@ -17,3 +19,63 @@ export function AreaPanel({ children }: { children: ReactNode }) {
   if (layout !== 'console' || !panel) return null;
   return createPortal(children, panel);
 }
+
+export interface AreaItem {
+  key: string;
+  label: ReactNode;
+  /** status dot, icon or avatar before the label */
+  lead?: ReactNode;
+  /** right-hand detail (count, latency ...) */
+  meta?: ReactNode;
+  /** a control at the end (a switch); its clicks do not select the item */
+  end?: ReactNode;
+  active?: boolean;
+  /** tree depth (node paths, members under their network) */
+  depth?: number;
+  muted?: boolean;
+  /** gets the item's element (a dialog can open from it) */
+  onClick?: (el: HTMLElement) => void;
+  testId?: string;
+}
+
+export interface AreaGroup { key: string; label?: string; items: AreaItem[] }
+
+/** The usual panel: a head (title, count, actions) and grouped items. */
+export function AreaList({ title, count, tools, groups, empty }: {
+  title: string; count?: number; tools?: ReactNode; groups: AreaGroup[]; empty?: ReactNode;
+}) {
+  const none = groups.every((g) => g.items.length === 0);
+  return (
+    <AreaPanel>
+      <div className="area-panel-head">
+        <span>{title}</span>
+        {count !== undefined && <span className="area-panel-count">{count}</span>}
+        <span className="spacer" />
+        {tools}
+      </div>
+      <div className="area-panel-list">
+        {none && empty && <div className="area-panel-empty">{empty}</div>}
+        {groups.map((g) => g.items.length > 0 && (
+          <div key={g.key} className="area-panel-group">
+            {g.label && <div className="area-panel-label">{g.label}</div>}
+            {g.items.map((it) => (
+              <div key={it.key} role="button" tabIndex={0} data-testid={it.testId}
+                className={clsx('area-panel-item', it.active && 'active', it.muted && 'muted', !it.onClick && 'static')}
+                style={it.depth ? { paddingLeft: 10 + it.depth * 14 } : undefined}
+                onClick={(e) => it.onClick?.(e.currentTarget)}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && it.onClick) { e.preventDefault(); it.onClick(e.currentTarget); } }}>
+                {it.lead}
+                <span className="area-panel-name">{it.label}</span>
+                {it.meta !== undefined && <span className="meta">{it.meta}</span>}
+                {it.end && <span className="area-panel-end" onClick={(e) => e.stopPropagation()}>{it.end}</span>}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </AreaPanel>
+  );
+}
+
+/** A status dot for panel items. */
+export const Dot = ({ tone }: { tone: 'green' | 'red' | 'orange' | 'gray' }) => <span className={clsx('area-dot', tone)} />;

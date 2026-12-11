@@ -84,7 +84,7 @@ export default function NetworksSection() {
         </Card>
       )}
       {nets.map((n, i) => (
-        <Card key={n.id} title={<span className="net-title">{n.name}
+        <div key={n.id} id={`net-${n.id}`} className="net-anchor"><Card title={<span className="net-title">{n.name}
           <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}>{t(n.enabled ? `net.state.${n.state}` : 'net.disabled', { defaultValue: n.state })}</Badge></span>}
           count={n.members.length} noPadding
           actions={<>
@@ -107,7 +107,7 @@ export default function NetworksSection() {
           </div>
           <Table id={`net-${n.id}`} columns={columns} data={[...n.members].sort((a, b) => Number(b.path === 'local') - Number(a.path === 'local'))} rowKey={(m) => m.device} paginate={false}
             emptyText={t('net.noMembers')} />
-        </Card>
+        </Card></div>
       ))}
 
       <Modal open={dialog !== null} onClose={() => setDialog(null)} title={dialog === 'invite' ? `${t('net.invite')} · ${name}` : t(dialog === 'join' ? 'net.join' : 'net.create')}

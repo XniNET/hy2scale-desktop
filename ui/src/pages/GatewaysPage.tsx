@@ -1,7 +1,7 @@
 import { useMemo, useRef, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Card, Button, Badge, Tooltip, Table, ExpandButton, IconLink, useToast, useConfirm, useSelection, useModalState,
+  Card, Button, Badge, Tooltip, Table, ExpandButton, IconLink, IconPlus, useToast, useConfirm, useSelection, useModalState,
   type Column,
 } from '@hy2scale/ui';
 import { retryGateway, type Gateway } from '@/api';
@@ -13,6 +13,7 @@ import { useDeselectOnBlankClick } from '@/hooks/useDeselectOnBlankClick';
 import { boldMarkup } from '@/utils/richText';
 import { fmtSince } from '@/utils/time';
 import ResponsiveActions from '@/components/ResponsiveActions';
+import { AreaList, Dot } from '@/shell/area';
 import { EgressCell } from '@/components/nodes/cells';
 import { BulkButtons, EditSelectedButton, pickSelected } from '@/components/SelectionActions';
 import GatewayModal from '@/components/gateways/GatewayModal';
@@ -193,8 +194,26 @@ export default function GatewaysPage() {
     </ResponsiveActions>
   );
 
+  // console layout: the gateways beside the page; a click opens one
+  const panel = (
+    <AreaList title={t('gateways.title')} count={rows.length}
+      tools={<button type="button" className="wb-icon" title={t('panel.add')} onClick={(e) => edit.show({ editing: null, prefill: null }, e)}><IconPlus size={15} /></button>}
+      empty={t('gateways.none')}
+      groups={[{ key: 'gw', items: rows.map((r) => ({
+        key: r.cfg.name,
+        label: r.cfg.name,
+        lead: <Dot tone={r.cfg.disabled ? 'gray' : isConnected(r) ? 'green' : r.st?.phase === 'connecting' ? 'orange' : 'red'} />,
+        meta: r.cfg.disabled ? t('gateways.disabled') : isConnected(r) ? (r.st?.latency_ms !== undefined ? `${r.st.latency_ms} ms` : '') : t('overview.offline'),
+        muted: r.cfg.disabled,
+        active: detail.modalProps.open && detail.data === r.cfg.name,
+        onClick: (el) => detail.show(r.cfg.name, el),
+        testId: `panel-gw-${r.cfg.name}`,
+      })) }]} />
+  );
+
   return (
     <div className="hy-page">
+      {panel}
       <Card fill={1} title={t('gateways.title')} count={rows.length} actions={actions} noPadding>
         <div ref={scopeRef} className="list-scope gw-table">
           <Table

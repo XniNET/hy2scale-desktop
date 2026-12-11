@@ -14,15 +14,29 @@
    then the area panel. */
 .win-body .hy-sidebar{position:relative;top:auto;left:auto;height:auto;z-index:auto}
 .win-body .hy-sidebar-logo{display:none}
-.win-panel{width:260px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);overflow:auto;display:flex;flex-direction:column}
+.win-panel{width:248px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);overflow:auto;display:flex;flex-direction:column}
 .win-panel:empty{display:none}
-.area-panel-head{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px 0 16px;border-bottom:1px solid var(--border-light);font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted)}
+.area-panel-head{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px 0 16px;border-bottom:1px solid var(--border-light);font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted);position:sticky;top:0;background:var(--surface);z-index:1}
 .area-panel-head .spacer{flex:1}
+.area-panel-count{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--type-bg);color:var(--text-secondary);letter-spacing:0}
+.area-panel-head .wb-icon{width:28px;height:28px}
 .area-panel-list{display:flex;flex-direction:column;gap:2px;padding:8px}
-.area-panel-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);font-size:13px;border:none;background:none;text-align:left;width:100%}
-.area-panel-item:hover{background:var(--surface-hover);color:var(--text)}
+.area-panel-group{display:flex;flex-direction:column;gap:2px}
+.area-panel-group+.area-panel-group{margin-top:6px}
+.area-panel-label{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted)}
+.area-panel-item{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 10px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text);font-size:13px;position:relative;outline:none}
+.area-panel-item:hover,.area-panel-item:focus-visible{background:var(--surface-hover)}
+.area-panel-item.static{cursor:default}
 .area-panel-item.active{background:var(--primary-light);color:var(--primary);font-weight:600}
-.area-panel-item .meta{margin-left:auto;font-size:11px;color:var(--text-muted);font-weight:400}
+.area-panel-item.active::before{content:'';position:absolute;left:0;top:25%;height:50%;width:3px;border-radius:2px;background:var(--primary)}
+.area-panel-item.muted{color:var(--text-muted)}
+.area-panel-item>svg{flex-shrink:0;opacity:.75}
+.area-panel-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.area-panel-item .meta{font-family:var(--mono);font-size:11.5px;color:var(--text-muted);font-weight:400;flex-shrink:0}
+.area-panel-end{display:flex;align-items:center;flex-shrink:0}
+.area-panel-empty{padding:16px 10px;color:var(--text-muted);font-size:12.5px}
+.area-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--dot-off)}
+.area-dot.green{background:var(--green)}.area-dot.red{background:var(--red)}.area-dot.orange{background:var(--orange)}
 
 /* ====== Title bar ====== */
 .wb{height:44px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--surface);border-bottom:1px solid var(--border);user-select:none;-webkit-user-select:none;position:relative;z-index:60}
@@ -152,3 +166,11 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .net-empty{padding:12px 0;color:var(--text-muted);font-size:13px}
 .win-bare{flex:1;min-height:0;overflow:auto}
 .win-bare .svc-gate,.win-bare .app-boot{min-height:100%}
+/* The rail: hy2scale's collapsed sidebar, narrower, without its logo. */
+.win-body .hy-sidebar.collapsed{width:56px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-item:not(.hy-sidebar-toggle){padding-left:0;justify-content:center}
+.win-body .hy-sidebar.collapsed .hy-sidebar-section{height:14px;padding-top:6px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-section::after{top:6px}
+.win-body .hy-sidebar.collapsed .hy-sidebar-label{display:none}
+.win-body .hy-sidebar.collapsed .hy-sidebar-item::before{left:-8px}
+.tool-anchor,.net-anchor{scroll-margin-top:16px;display:flex;flex-direction:column}

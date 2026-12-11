@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Sidebar, useStoredState, boolCodec } from '@hy2scale/ui';
+import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
 import { useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
@@ -22,15 +22,14 @@ const navGroups: { key: string; label?: string; items: string[] }[] = [
 /**
  * The window: a title bar of our own (mode, tabs or search, window
  * controls) over the page. Two layouts, chosen in Settings: tabs (D) puts
- * the areas in the title bar; console (F) keeps hy2scale's sidebar, with a
- * panel of the area's objects beside the page.
+ * the areas in the title bar; console (F) has two navigation columns, the
+ * icon rail for the areas and the area's panel of objects, beside the page.
  */
 export default function MainLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const layout = useLayoutStore((s) => s.layout);
-  const [collapsed, setCollapsed] = useStoredState('hy-sidebar-collapsed', false, boolCodec);
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const keys = Object.keys(navPaths);
@@ -73,9 +72,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         ) : (
           <div className="win-body">
             <Sidebar sections={navGroups.map((g) => ({ key: g.key, label: g.label ? t(g.label) : undefined, items: g.items.map(item) }))}
-              bottomItems={endNav.map(item)} activeKey={active} onSelect={go}
-              collapsed={collapsed} onToggleCollapse={() => setCollapsed((v) => !v)}
-              toggleLabel={t(collapsed ? 'app.expandNav' : 'app.collapseNav')} />
+              bottomItems={endNav.map(item)} activeKey={active} onSelect={go} collapsed />
             <aside className="win-panel" ref={setPanel} data-testid="area-panel" />
             <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
           </div>

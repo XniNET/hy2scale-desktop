@@ -11,6 +11,7 @@ import ResponsiveActions from '@/components/ResponsiveActions';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { dayOf, fmtDay, fmtTime, highlight, stamp, toText, tsOf } from '@/components/logs/logUtils';
+import { AreaList, useLayout } from '@/shell/area';
 
 type Level = 'all' | 'info' | 'warn' | 'error';
 
@@ -135,8 +136,24 @@ export default function LogsPage() {
     rows.push(<LogLine key={e.seq} e={e} q={q} label={t(`logs.lvl.${e.level}`)} />);
   }
 
+  // console layout: the sources beside the page pick the source filter
+  const console_ = useLayout() === 'console';
+  const srcCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of live) m.set(e.source, (m.get(e.source) || 0) + 1);
+    return m;
+  }, [live]);
+  const panel = (
+    <AreaList title={t('logs.sources')} count={sources.length}
+      groups={[{ key: 'src', items: [
+        { key: '', label: t('logs.allSources'), meta: String(live.length), active: !src, onClick: () => setSrc('') },
+        ...sources.map((s) => ({ key: s, label: s, meta: String(srcCount.get(s) || 0), active: src === s, onClick: () => setSrc(src === s ? '' : s) })),
+      ] }]} />
+  );
+
   return (
     <div className="hy-page logs-page">
+      {panel}
       <Card
         className="logs-card"
         title={t('nav.logs')}
@@ -147,12 +164,12 @@ export default function LogsPage() {
             more={<MenuCheck checked={wrap} onChange={setWrap} testId="logs-wrap">{t('logs.wrap')}</MenuCheck>}
           >
             <SegmentedControl items={levelTabs} value={level} onChange={setLevel} />
-            <Select
+            {!console_ && <Select
               className="logs-src-select"
               value={src}
               onChange={(e) => setSrc(e.target.value)}
               options={[{ value: '', label: t('logs.allSources') }, ...sources.map((s) => ({ value: s, label: s }))]}
-            />
+            />}
             <Input className="logs-search" value={query} placeholder={t('logs.search')} onChange={(e) => setQuery(e.target.value)} data-testid="logs-search" />
             <Button size="sm" onClick={clear} disabled={!live.length} data-testid="logs-clear">{t('logs.clear')}</Button>
             <Button size="sm" onClick={copy} disabled={!pageRows.length} data-testid="logs-copy">{t('logs.copy')}</Button>

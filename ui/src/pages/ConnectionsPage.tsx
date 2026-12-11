@@ -15,6 +15,7 @@ import { AppCell, DestCell, ProtoBadge, RouteCell, RuleCell } from '@/components
 import {
   byNewest, durSec, flowKind, flowMatches, ruleText, startMs, type FlowKind,
 } from '@/components/flows/flowUtils';
+import { AreaList, useLayout } from '@/shell/area';
 
 type View = 'live' | 'ended';
 type Filter = 'all' | FlowKind;
@@ -139,8 +140,24 @@ export default function ConnectionsPage() {
   const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all' || app)
     ? t('app.noResults') : view === 'live' ? t('flows.empty.live') : t('flows.empty.ended');
 
+  // console layout: the apps beside the page pick the app filter
+  const console_ = useLayout() === 'console';
+  const appCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of flows.live) if (f.process) m.set(f.process, (m.get(f.process) || 0) + 1);
+    return m;
+  }, [flows]);
+  const panel = (
+    <AreaList title={t('flows.col.app')} count={apps.length}
+      groups={[{ key: 'apps', items: [
+        { key: '', label: t('flows.allApps'), meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
+        ...apps.map((a) => ({ key: a, label: a, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
+      ] }]} />
+  );
+
   return (
     <div className="hy-page flows-page">
+      {panel}
       <Card
         noPadding
         title={t('nav.connections')}
@@ -159,8 +176,8 @@ export default function ConnectionsPage() {
         <div className="flows-bar">
           <SegmentedControl items={viewTabs} value={view} onChange={setView} />
           <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
-          <Select className="flows-app" value={app} onChange={(e) => setApp(e.target.value)}
-            options={[{ value: '', label: t('flows.allApps') }, ...apps.map((a) => ({ value: a, label: a }))]} />
+          {!console_ && <Select className="flows-app" value={app} onChange={(e) => setApp(e.target.value)}
+            options={[{ value: '', label: t('flows.allApps') }, ...apps.map((a) => ({ value: a, label: a }))]} />}
           <Input className="flows-search" value={query} placeholder={t('app.search')} onChange={(e) => setQuery(e.target.value)} data-testid="flows-search" />
           {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
         </div>

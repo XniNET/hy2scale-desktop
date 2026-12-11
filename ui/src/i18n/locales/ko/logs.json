@@ -12,5 +12,6 @@
   "logs.newLines": "새 로그 {{count}}개",
   "logs.olderDropped": "이전 로그는 보관되지 않음",
   "logs.search": "검색",
+  "logs.sources": "출처",
   "logs.wrap": "줄 바꿈"
 }

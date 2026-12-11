@@ -12,5 +12,6 @@
   "logs.newLines": "{{count}} new",
   "logs.olderDropped": "Earlier lines are no longer kept",
   "logs.search": "Search",
+  "logs.sources": "Sources",
   "logs.wrap": "Wrap lines"
 }

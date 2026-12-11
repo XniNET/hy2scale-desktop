@@ -20,6 +20,7 @@
   "gateways.next": "下一步",
   "gateways.nextRetry": "下次重试",
   "gateways.nodeName": "节点名称",
+  "gateways.none": "暂无网关",
   "gateways.port": "端口",
   "gateways.portMap": "路由器端口映射",
   "gateways.punchHint": "打洞需要信令网关授予完整接入。",

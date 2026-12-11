@@ -20,6 +20,7 @@
   "gateways.next": "Next",
   "gateways.nextRetry": "Next retry",
   "gateways.nodeName": "Node name",
+  "gateways.none": "No gateways",
   "gateways.port": "Port",
   "gateways.portMap": "Router port mapping",
   "gateways.punchHint": "Punching needs full access on the signalling gateway.",

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, ExpandButton, Table, useModalState, type Column } from '@hy2scale/ui';
+import { Badge, Button, Card, ExpandButton, IconLayers, IconPlus, IconSplit, Table, useModalState, type Column } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { useConfig } from '@/hooks/useConfig';
 import SetModal from '@/components/policy/SetModal';
@@ -11,6 +11,7 @@ import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { refsText } from '@/components/policy/RefsLine';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
+import { AreaList } from '@/shell/area';
 
 /**
  * Rules: one list of policy sets (where connections go, or whether they
@@ -84,8 +85,28 @@ export default function RulesPage() {
   );
   const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set }, e);
 
+  // console layout: the sets beside the page; a click opens one
+  const setItem = (kind: SetKind) => (set: PolicySet | ConditionSet) => ({
+    key: set.id,
+    label: set.name,
+    lead: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
+    meta: policy?.direct === set.id ? t('policy.directEntryBadge') : String(set.rules.length),
+    active: edit.modalProps.open && edit.data?.set?.id === set.id,
+    onClick: (el: HTMLElement) => edit.show({ kind, set }, el),
+  });
+  const panel = (
+    <AreaList title={t('policy.sets')} count={rows.length}
+      tools={<button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={newPolicy}><IconPlus size={15} /></button>}
+      empty={t('policy.noSets')}
+      groups={[
+        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('policy')) },
+        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('condition')) },
+      ]} />
+  );
+
   return (
     <div className="hy-page rules-page" data-testid="rules-page">
+      {panel}
       <CaptureStrip policy={policy} onOpen={openFromStrip} />
       {data && !policy ? (
         <Card title={t('policy.sets')}>
