@@ -90,7 +90,7 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		h.dns.ServeTCP(h.ctx, conn)
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(dst.Addr()) {
+	if manager := h.client.overlay.Load(); manager != nil && manager.ClaimsDestination(dst.Addr()) {
 		upstream, err := manager.Dial(h.ctx, "tcp", h.overlaySource(manager, src, dst), dst)
 		if err != nil {
 			conn.Reset()
@@ -229,7 +229,7 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		h.dns.ServeUDP(h.ctx, conn)
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(dst.Addr()) {
+	if manager := h.client.overlay.Load(); manager != nil && manager.ClaimsDestination(dst.Addr()) {
 		upstream, err := manager.Dial(h.ctx, "udp", h.overlaySource(manager, src, dst), dst)
 		if err != nil {
 			conn.Close()
@@ -290,7 +290,7 @@ func (h *handler) HandleEcho(e *netstack.Echo) {
 		e.Reply(nil)
 		return
 	}
-	if manager := h.client.overlay.Load(); manager != nil && manager.Covers(e.Dst) {
+	if manager := h.client.overlay.Load(); manager != nil && manager.ClaimsDestination(e.Dst) {
 		ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
 		defer cancel()
 		source := h.overlaySource(manager, netip.AddrPortFrom(e.Src, 0), netip.AddrPortFrom(e.Dst, 0))

@@ -243,7 +243,7 @@ func (plane *relay) receivePunch(frame Frame) {
 	}
 	local := plane.packets.stream.Tag()
 	aad := plane.punchAAD(frame.Sender, local)
-	body, err := memberCipher(plane.current.id).Open(nil, nil, frame.Body[1:], aad)
+	body, err := memberCipher(plane.wireID).Open(nil, nil, frame.Body[1:], aad)
 	if err != nil || len(body) <= punchHeaderSize+ed25519.SignatureSize {
 		return
 	}
@@ -348,7 +348,7 @@ func (plane *relay) sendPunch(ctx context.Context, device DeviceID, tag Tag, kin
 	if err != nil {
 		return err
 	}
-	aead := memberCipher(plane.current.id)
+	aead := memberCipher(plane.wireID)
 	if 1+punchHeaderSize+len(payload)+ed25519.SignatureSize+aead.Overhead() > punchMaxFrame {
 		return ErrRoomFrameTooLarge
 	}
@@ -362,14 +362,14 @@ func (plane *relay) sendPunch(ctx context.Context, device DeviceID, tag Tag, kin
 }
 
 func (plane *relay) punchAAD(sender, recipient Tag) []byte {
-	data := append([]byte(domain+"punch/signal/1/"), plane.current.id.RoomID[:]...)
+	data := append([]byte(domain+"punch/signal/1/"), plane.wireID.RoomID[:]...)
 	return append(append(data, sender[:]...), recipient[:]...)
 }
 
 func (plane *relay) punchPathKey(initiator, target Tag, id, token [16]byte) [32]byte {
-	info := append([]byte(domain+"punch/path/1/"), plane.current.id.RoomID[:]...)
+	info := append([]byte(domain+"punch/path/1/"), plane.wireID.RoomID[:]...)
 	info = append(append(append(info, initiator[:]...), target[:]...), id[:]...)
-	key, err := hkdf.Key(sha256.New, plane.current.id.frame[:], token[:], string(info), 32)
+	key, err := hkdf.Key(sha256.New, plane.wireID.frame[:], token[:], string(info), 32)
 	if err != nil {
 		panic(err)
 	}

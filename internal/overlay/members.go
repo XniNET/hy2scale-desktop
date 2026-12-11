@@ -76,7 +76,7 @@ func (id Identity) VerifyRecord(record Record, now time.Time) bool {
 		return false
 	}
 	addr, err := netip.ParseAddr(record.IPv4.Value)
-	if err != nil || !id.IPv4.Contains(addr) || addr == id.hostIPv4(0) || addr == id.hostIPv4(255) {
+	if err != nil || !addr.Is4() {
 		return false
 	}
 	fields := map[string]Field{"name": record.Name, "ipv4": record.IPv4, "exit": record.Exit}
@@ -135,6 +135,25 @@ func (id Identity) selfRecord(key ed25519.PrivateKey, local Record, name string,
 	return local
 }
 
+func (current *network) refreshSelfIPv4Locked(wanted netip.Addr) {
+	record := current.records[current.device]
+	if record.Device == "" || !current.id.IPv4.IsValid() {
+		return
+	}
+	if !current.id.usableMemberIPv4(wanted) {
+		wanted = current.id.preferredIPv4(current.device)
+	}
+	if record.IPv4.Value != wanted.String() {
+		current.clock = current.clock.Tick(time.Now(), record.IPv4.Stamp)
+		record.IPv4 = signField(current.id.RoomID, current.key, "ipv4", wanted.String(), current.clock)
+		current.mergeLocked(record)
+	}
+}
+
+func (id Identity) usableMemberIPv4(addr netip.Addr) bool {
+	return id.IPv4.Contains(addr) && addr != id.IPv4.Addr() && addr != discoveryBroadcast(id.IPv4)
+}
+
 // AllocateIPv4 separates preferred claims from effective addresses. Winners
 // reserve their preferred address before any loser probes for a free slot.
 func (id Identity) AllocateIPv4(records []Record) map[DeviceID]netip.Addr {
@@ -144,31 +163,32 @@ func (id Identity) AllocateIPv4(records []Record) map[DeviceID]netip.Addr {
 	}
 	ordered := slices.Clone(records)
 	slices.SortFunc(ordered, func(left, right Record) int { return cmp.Compare(left.Device, right.Device) })
-	var occupied [256]bool
+	occupied := make(map[netip.Addr]bool)
 	var collisions []Record
 	seen := make(map[DeviceID]bool)
 	for _, record := range ordered {
 		addr, err := netip.ParseAddr(record.IPv4.Value)
-		if err != nil || !id.IPv4.Contains(addr) || seen[record.Device] {
+		if err != nil || seen[record.Device] {
 			continue
 		}
-		slot := addr.As4()[3]
-		if slot == 0 || slot == 255 {
-			continue
+		if !id.usableMemberIPv4(addr) {
+			addr = id.preferredIPv4(record.Device)
+			record.IPv4.Value = addr.String()
 		}
 		seen[record.Device] = true
-		if occupied[slot] {
+		if occupied[addr] {
 			collisions = append(collisions, record)
 			continue
 		}
-		occupied[slot], result[record.Device] = true, addr
+		occupied[addr], result[record.Device] = true, addr
 	}
 	for _, record := range collisions {
 		addr := netip.MustParseAddr(record.IPv4.Value)
-		for offset := 1; offset < maxMembers; offset++ {
-			slot := 1 + (int(addr.As4()[3])-1+offset)%maxMembers
-			if !occupied[slot] {
-				occupied[slot], result[record.Device] = true, id.hostIPv4(slot)
+		for offset := uint64(1); offset <= uint64(len(occupied)) && offset < id.memberIPv4Capacity(); offset++ {
+			slot := 1 + (id.ipv4Host(addr)-1+offset)%id.memberIPv4Capacity()
+			candidate := id.hostIPv4(slot)
+			if !occupied[candidate] {
+				occupied[candidate], result[record.Device] = true, candidate
 				break
 			}
 		}

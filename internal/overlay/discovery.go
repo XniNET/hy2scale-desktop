@@ -43,11 +43,11 @@ func discoveryBroadcast(prefix netip.Prefix) netip.Addr {
 	return netip.AddrFrom4(addr)
 }
 
-func (current *network) discoveryTarget(dst netip.AddrPort, multicast bool) bool {
+func (current *network) discoveryTargetLocked(dst netip.AddrPort, multicast bool) bool {
 	if dst.Port() == 0 {
 		return false
 	}
-	if dst.Addr() == discoveryBroadcast(current.id.IPv4) {
+	if current.id.IPv4.IsValid() && dst.Addr() == discoveryBroadcast(current.id.IPv4) {
 		return true
 	}
 	if multicast {
@@ -64,7 +64,10 @@ func (manager *Manager) MatchesDiscovery(dst netip.AddrPort, multicast bool) boo
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	for _, current := range manager.networks {
-		if current.cfg.Enabled && current.discoveryTarget(dst, multicast) {
+		current.mu.Lock()
+		matches := current.cfg.Enabled && current.discoveryTargetLocked(dst, multicast)
+		current.mu.Unlock()
+		if matches {
 			return true
 		}
 	}
@@ -120,14 +123,16 @@ func (manager *Manager) ForwardDiscovery(datagram DiscoveryDatagram, multicast, 
 	var source netip.Addr
 	matched := false
 	for _, current := range manager.networks {
-		if !current.cfg.Enabled || !current.discoveryTarget(datagram.Destination, multicast) {
+		current.mu.Lock()
+		if !current.cfg.Enabled || !current.discoveryTargetLocked(datagram.Destination, multicast) {
+			current.mu.Unlock()
 			continue
 		}
 		matched = true
 		if !validDiscovery(datagram) {
+			current.mu.Unlock()
 			break
 		}
-		current.mu.Lock()
 		address := current.id.DeviceIPv6(current.device)
 		if datagram.Source.Addr().Is4() {
 			address = current.id.AllocateIPv4(current.snapshotLocked())[current.device]
@@ -170,9 +175,9 @@ func discoveryAAD(room RoomID, tag Tag) []byte {
 }
 
 func (manager *Manager) startDiscovery(ctx context.Context, room *relay) *discoveryPlane {
-	plane := &discoveryPlane{ctx: ctx, stream: room.packets.stream, aead: memberCipher(room.current.id),
+	plane := &discoveryPlane{ctx: ctx, stream: room.packets.stream, aead: memberCipher(room.wireID),
 		send: make(chan discoverySend, discoveryDepth), recv: make(chan Frame, discoveryDepth)}
-	go plane.sendLoop(room.current)
+	go plane.sendLoop(room.current, room.wireID.RoomID)
 	go plane.receiveLoop(manager, room)
 	return plane
 }
@@ -189,8 +194,8 @@ func (plane *discoveryPlane) offer(frame Frame) {
 	}
 }
 
-func (plane *discoveryPlane) sendLoop(current *network) {
-	aad := discoveryAAD(current.id.RoomID, plane.stream.Tag())
+func (plane *discoveryPlane) sendLoop(current *network, roomID RoomID) {
+	aad := discoveryAAD(roomID, plane.stream.Tag())
 	public := current.key.Public().(ed25519.PublicKey)
 	var sequence uint64
 	for plane.ctx.Err() == nil {
@@ -228,7 +233,7 @@ func (plane *discoveryPlane) receiveLoop(manager *Manager, room *relay) {
 		case <-plane.ctx.Done():
 			return
 		case frame := <-plane.recv:
-			aad := discoveryAAD(current.id.RoomID, frame.Sender)
+			aad := discoveryAAD(room.wireID.RoomID, frame.Sender)
 			body, err := plane.aead.Open(nil, nil, frame.Body[1:], aad)
 			if err != nil {
 				continue
@@ -245,7 +250,7 @@ func (plane *discoveryPlane) receiveLoop(manager *Manager, room *relay) {
 				Destination: netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[56:72])).Unmap(), binary.BigEndian.Uint16(body[74:76])),
 				Payload:     body[discoveryHeader:],
 			}
-			if !validDiscovery(datagram) || !current.discoveryTarget(datagram.Destination, true) || !room.validPeer(device, frame.Sender) ||
+			if !validDiscovery(datagram) || !room.validPeer(device, frame.Sender) ||
 				!ed25519.Verify(public, append(aad, body...), signature) {
 				continue
 			}
@@ -254,7 +259,7 @@ func (plane *discoveryPlane) receiveLoop(manager *Manager, room *relay) {
 			if datagram.Source.Addr().Is4() {
 				ipv4 = current.id.AllocateIPv4(current.snapshotLocked())
 			}
-			valid := room.validPeerLocked(device, frame.Sender) && current.ownsLocked(device, datagram.Source.Addr(), ipv4)
+			valid := current.discoveryTargetLocked(datagram.Destination, true) && room.validPeerLocked(device, frame.Sender) && current.ownsLocked(device, datagram.Source.Addr(), ipv4)
 			current.mu.Unlock()
 			if !valid || plane.ctx.Err() != nil {
 				continue

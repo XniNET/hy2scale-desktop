@@ -71,13 +71,13 @@ func (manager *Manager) persist(current *network) {
 	}
 }
 
-func (manager *Manager) syncMembers(ctx context.Context, current *network, stream MemberStream, target RoomTarget) {
+func (manager *Manager) syncMembers(ctx context.Context, current *network, wireID Identity, stream MemberStream, target RoomTarget) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	ctx, cancel := context.WithCancel(ctx)
 	defer stream.Close()
 	defer cancel()
-	plane, err := newRelay(ctx, manager, current, stream)
+	plane, err := newRelay(ctx, manager, current, wireID, stream)
 	if err != nil {
 		return
 	}
@@ -86,6 +86,10 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, strea
 	plane.presence = make(map[DeviceID]presence)
 	plane.discovery = manager.startDiscovery(ctx, plane)
 	current.mu.Lock()
+	if ctx.Err() != nil || current.dataRoomLocked().RoomID != wireID.RoomID || !current.memberLocked(current.device) {
+		current.mu.Unlock()
+		return
+	}
 	current.rooms[target.NodeID] = plane
 	current.mu.Unlock()
 	defer func() {
@@ -95,7 +99,7 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, strea
 		}
 		current.mu.Unlock()
 	}()
-	aead := memberCipher(current.id)
+	aead := memberCipher(wireID)
 	go plane.serve()
 	go func() {
 		defer cancel()
@@ -174,9 +178,9 @@ func (manager *Manager) syncMembers(ctx context.Context, current *network, strea
 			}
 			sendCtx, stop := context.WithTimeout(ctx, 150*time.Millisecond)
 			defer stop()
-			_ = stream.Send(sendCtx, Tag{}, aead.Seal([]byte{0}, nil, body, frameAAD(current.id.RoomID, tag)))
+			_ = stream.Send(sendCtx, Tag{}, aead.Seal([]byte{0}, nil, body, frameAAD(wireID.RoomID, tag)))
 		}
-		send(memberMessage{Record: record, Time: millis, Rooms: rooms, Proof: ed25519.Sign(current.key, liveProof(current.id, tag, millis, rooms))})
+		send(memberMessage{Record: record, Time: millis, Rooms: rooms, Proof: ed25519.Sign(current.key, liveProof(wireID, tag, millis, rooms))})
 		for _, message := range gossip {
 			send(message)
 		}
@@ -193,12 +197,12 @@ func (plane *relay) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) 
 	if frame.Sender == (Tag{}) || len(frame.Body) > maxMemberFrame {
 		return
 	}
-	body, err := aead.Open(nil, nil, frame.Body, frameAAD(current.id.RoomID, frame.Sender))
+	body, err := aead.Open(nil, nil, frame.Body, frameAAD(plane.wireID.RoomID, frame.Sender))
 	if err != nil {
 		return
 	}
 	var message memberMessage
-	if json.Unmarshal(body, &message) != nil || message.Record.Device == current.device || !current.id.VerifyRecord(message.Record, now) {
+	if json.Unmarshal(body, &message) != nil || message.Record.Device == current.device {
 		return
 	}
 	if message.Time != 0 {
@@ -218,13 +222,13 @@ func (plane *relay) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) 
 		if message.ProofTag != nil {
 			tag = *message.ProofTag
 		}
-		if tag == (Tag{}) || !ed25519.Verify(public, liveProof(current.id, tag, message.Time, message.Rooms), message.Proof) {
+		if tag == (Tag{}) || !ed25519.Verify(public, liveProof(plane.wireID, tag, message.Time, message.Rooms), message.Proof) {
 			return
 		}
 	}
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	if current.ctx.Err() != nil {
+	if current.ctx.Err() != nil || !current.memberLocked(message.Record.Device) || !current.id.VerifyRecord(message.Record, now) {
 		return
 	}
 	current.mergeLocked(message.Record)

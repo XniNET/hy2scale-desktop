@@ -1,10 +1,12 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"github.com/xninets/hy2scale-desktop/internal/platform"
@@ -93,14 +95,7 @@ func (c *Client) refreshOverlayLocked() error {
 }
 
 func (c *Client) hasOverlay() bool {
-	if manager := c.overlay.Load(); manager != nil {
-		for _, network := range manager.List() {
-			if network.Enabled {
-				return true
-			}
-		}
-	}
-	return false
+	return len(OverlaySystemState(c.overlay.Load())) != 0
 }
 
 func (c *Client) overlayPrefixes() []netip.Prefix {
@@ -115,28 +110,79 @@ func (c *Client) overlayPrefixes() []netip.Prefix {
 	return prefixes
 }
 
-func (c *Client) overlaySystem(want *platform.Config) {
-	manager := c.overlay.Load()
+type OverlaySystemNetwork struct {
+	Name                   string
+	IPv4, IPv6             netip.Addr
+	IPv4Prefix, IPv6Prefix netip.Prefix
+}
+
+// OverlaySystemState is the comparable DNS, address and route snapshot.
+// Rows without a name install capture routes only, never member addresses.
+func OverlaySystemState(manager *overlay.Manager) []OverlaySystemNetwork {
 	if manager == nil {
+		return nil
+	}
+	byName := make(map[string]OverlaySystemNetwork)
+	var active, quarantined []netip.Prefix
+	for _, network := range manager.List() {
+		if network.Enabled && network.IPv4.IsValid() && network.IPv6.IsValid() && network.IPv4Prefix.IsValid() && network.IPv6Prefix.IsValid() {
+			byName[network.Name] = OverlaySystemNetwork{network.Name, network.IPv4, network.IPv6, network.IPv4Prefix, network.IPv6Prefix}
+			active = append(active, network.IPv4Prefix, network.IPv6Prefix)
+			continue
+		}
+		if !network.Quarantined {
+			continue
+		}
+		if network.IPv4.IsValid() && network.IPv6.IsValid() && network.IPv4Prefix.IsValid() && network.IPv6Prefix.IsValid() {
+			quarantined = append(quarantined, network.IPv4Prefix, network.IPv6Prefix)
+		}
+		if _, already := byName[network.Name]; !already {
+			byName[network.Name] = OverlaySystemNetwork{Name: network.Name}
+		}
+	}
+	state := make([]OverlaySystemNetwork, 0, len(byName))
+	for _, network := range byName {
+		state = append(state, network)
+	}
+	slices.SortFunc(state, func(left, right OverlaySystemNetwork) int { return cmp.Compare(left.Name, right.Name) })
+	for _, prefix := range splitDefaultRoutes(excludeGuardPrefixes(quarantined, active)) {
+		if prefix.Addr().Is4() {
+			state = append(state, OverlaySystemNetwork{IPv4Prefix: prefix})
+		} else {
+			state = append(state, OverlaySystemNetwork{IPv6Prefix: prefix})
+		}
+	}
+	return state
+}
+
+func (c *Client) overlaySystem(want *platform.Config) {
+	state := OverlaySystemState(c.overlay.Load())
+	if len(state) == 0 {
 		return
 	}
 	var domains []string
-	for _, network := range manager.List() {
-		if !network.Enabled {
+	var routesActive bool
+	for _, network := range state {
+		if network.Name == "" {
+			if network.IPv4Prefix.IsValid() {
+				want.Routes = append(want.Routes, network.IPv4Prefix)
+			} else {
+				want.Routes = append(want.Routes, network.IPv6Prefix)
+			}
 			continue
 		}
 		domains = append(domains, network.Name)
-		want.Routes = append(want.Routes, network.IPv4Prefix, network.IPv6Prefix)
-		want.Addrs = append(want.Addrs, netip.PrefixFrom(network.IPv4, 32), netip.PrefixFrom(network.IPv6, 128))
-	}
-	if len(domains) == 0 {
-		return
+		if network.IPv4.IsValid() && network.IPv6.IsValid() {
+			routesActive = true
+			want.Routes = append(want.Routes, network.IPv4Prefix, network.IPv6Prefix)
+			want.Addrs = append(want.Addrs, netip.PrefixFrom(network.IPv4, 32), netip.PrefixFrom(network.IPv6, 128))
+		}
 	}
 	if c.rules.Load() == nil {
 		want.Routes = append(want.Routes, always()...)
 		want.DNS = []netip.Addr{DNSAddr4, DNSAddr6}
 		want.DNSDomains = domains
-	} else {
+	} else if routesActive {
 		want.Routes = append(want.Routes, overlay.DiscoveryRoutes()...)
 	}
 }

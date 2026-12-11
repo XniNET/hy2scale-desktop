@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"net/netip"
@@ -121,11 +122,21 @@ func (id Identity) DeviceIPv6(device DeviceID) netip.Addr {
 
 func (id Identity) preferredIPv4(device DeviceID) netip.Addr {
 	digest := sha256.Sum256([]byte(domain + "host-v4/" + device))
-	return id.hostIPv4(1 + int(digest[0])%254)
+	if id.IPv4.Bits() == 24 {
+		return id.hostIPv4(1 + uint64(digest[0])%254)
+	}
+	return id.hostIPv4(1 + binary.BigEndian.Uint64(digest[:8])%id.memberIPv4Capacity())
 }
 
-func (id Identity) hostIPv4(host int) netip.Addr {
+func (id Identity) memberIPv4Capacity() uint64 { return 1<<(32-id.IPv4.Bits()) - 2 }
+
+func (id Identity) ipv4Host(addr netip.Addr) uint64 {
+	base, address := id.IPv4.Addr().As4(), addr.As4()
+	return uint64(binary.BigEndian.Uint32(address[:]) - binary.BigEndian.Uint32(base[:]))
+}
+
+func (id Identity) hostIPv4(host uint64) netip.Addr {
 	addr := id.IPv4.Addr().As4()
-	addr[3] = byte(host)
+	binary.BigEndian.PutUint32(addr[:], binary.BigEndian.Uint32(addr[:])+uint32(host))
 	return netip.AddrFrom4(addr)
 }

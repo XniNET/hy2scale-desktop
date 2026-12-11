@@ -22,26 +22,60 @@ func (manager *Manager) SetInboundDial(dial InboundDial) {
 func (manager *Manager) route(address netip.Addr) *network {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
+	var selected *network
 	for _, current := range manager.networks {
-		if current.cfg.Enabled && (current.id.IPv4.Contains(address) || current.id.IPv6.Contains(address)) {
-			return current
+		current.mu.Lock()
+		matches := current.routesLocked(address)
+		current.mu.Unlock()
+		if matches {
+			if selected != nil {
+				return nil
+			}
+			selected = current
 		}
 	}
-	return nil
+	return selected
+}
+
+func (current *network) routesLocked(address netip.Addr) bool {
+	return current.cfg.Enabled && current.ctx.Err() == nil && (current.id.IPv4.Contains(address) || current.id.IPv6.Contains(address))
 }
 
 func (manager *Manager) Covers(address netip.Addr) bool { return manager.route(address) != nil }
+
+func (current *network) quarantinedLocked() bool {
+	return current.wantedEnabled && current.ctx.Err() == nil &&
+		(current.rangeConflict != "" || current.membershipSaveFailed)
+}
+
+func (manager *Manager) ClaimsDestination(address netip.Addr) bool {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	for _, current := range manager.networks {
+		current.mu.Lock()
+		matches := current.routesLocked(address) || current.quarantinedLocked() && current.memberLocked(current.device) &&
+			(current.id.IPv4.Contains(address) || current.id.IPv6.Contains(address))
+		current.mu.Unlock()
+		if matches {
+			return true
+		}
+	}
+	return false
+}
 
 func (manager *Manager) Source(target netip.Addr) netip.Addr {
 	current := manager.route(target)
 	if current == nil {
 		return netip.Addr{}
 	}
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	if !current.routesLocked(target) {
+		return netip.Addr{}
+	}
 	if target.Is6() {
 		return current.id.DeviceIPv6(current.device)
 	}
-	current.mu.Lock()
-	defer current.mu.Unlock()
 	return current.id.AllocateIPv4(current.snapshotLocked())[current.device]
 }
 
@@ -77,6 +111,10 @@ func (manager *Manager) open(ctx context.Context, kind byte, source, target neti
 		return nil, ErrUnreachable
 	}
 	current.mu.Lock()
+	if !current.routesLocked(target.Addr()) {
+		current.mu.Unlock()
+		return nil, ErrUnreachable
+	}
 	ipv4 := current.id.AllocateIPv4(current.snapshotLocked())
 	var device DeviceID
 	var tag Tag
@@ -103,31 +141,46 @@ func (manager *Manager) Resolve(name string) (addresses []netip.Addr, handled bo
 	labels := strings.Split(strings.ToLower(strings.TrimSuffix(name, ".")), ".")
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
+	suffix := labels[len(labels)-1]
+	var selected *network
 	for _, current := range manager.networks {
-		if !current.cfg.Enabled || labels[len(labels)-1] != current.cfg.Name {
+		current.mu.Lock()
+		active := current.cfg.Enabled && current.ctx.Err() == nil
+		matches := current.cfg.Name == suffix && (active || current.quarantinedLocked())
+		current.mu.Unlock()
+		if !matches {
 			continue
 		}
-		if len(labels) != 2 {
+		if handled {
 			return nil, true
 		}
-		current.mu.Lock()
-		defer current.mu.Unlock()
-		var device DeviceID
-		for candidate, record := range current.records {
-			if record.Name.Value != labels[0] {
-				continue
-			}
-			if device != "" {
-				return nil, true
-			}
-			device = candidate
+		handled = true
+		if active {
+			selected = current
 		}
-		if device == "" {
-			return nil, true
-		}
-		return []netip.Addr{current.id.AllocateIPv4(current.snapshotLocked())[device], current.id.DeviceIPv6(device)}, true
 	}
-	return nil, false
+	if selected == nil || len(labels) != 2 {
+		return nil, handled
+	}
+	selected.mu.Lock()
+	defer selected.mu.Unlock()
+	if !selected.cfg.Enabled || selected.cfg.Name != suffix || selected.ctx.Err() != nil {
+		return nil, true
+	}
+	var device DeviceID
+	for candidate, record := range selected.records {
+		if !selected.memberLocked(candidate) || record.Name.Value != labels[0] {
+			continue
+		}
+		if device != "" {
+			return nil, true
+		}
+		device = candidate
+	}
+	if device == "" {
+		return nil, true
+	}
+	return []netip.Addr{selected.id.AllocateIPv4(selected.snapshotLocked())[device], selected.id.DeviceIPv6(device)}, true
 }
 
 type relayFlow struct {

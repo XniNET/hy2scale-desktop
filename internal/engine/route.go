@@ -49,7 +49,7 @@ func (e *Engine) Decide(ctx context.Context, c *policy.Conn) policy.Decision {
 }
 
 func (e *Engine) decide(ctx context.Context, c *policy.Conn, cfg *Config) policy.Decision {
-	if manager := e.members.Load(); manager != nil && manager.Covers(c.DstIP) {
+	if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
 		return policy.Decision{Reason: reasonOverlay}
 	}
 	if cfg.Capture.Mode == CaptureGlobal {
@@ -154,7 +154,7 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 	c := e.conn(f)
 	dst := f.Dst.String()
 	cfg := e.cfg.Load()
-	if manager := e.members.Load(); manager != nil && manager.Covers(c.DstIP) {
+	if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
 		up, err = e.dialOverlay(ctx, f)
 		return up, nil, policy.Decision{Reason: reasonOverlay}, nil, err
 	}

@@ -39,9 +39,6 @@ func (plane *relay) openMemberExit(ctx context.Context, route []DeviceID, protoc
 	current.mu.Lock()
 	first := plane.presence[route[0]].tag
 	sourceAddr := current.id.DeviceIPv6(current.device)
-	if target.Addr().Is4() {
-		sourceAddr = current.id.AllocateIPv4(current.snapshotLocked())[current.device]
-	}
 	valid := current.cfg.Enabled && current.rooms[plane.roomID] == plane && sourceAddr.IsValid()
 	for index, device := range route {
 		record := current.records[device]

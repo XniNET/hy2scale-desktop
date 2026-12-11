@@ -121,6 +121,7 @@ func runContext(parent context.Context, ready func()) error {
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	k := daemon.New(c, *cfgPath, f, logs)
+	defer k.Close()
 	go k.Sample(ctx)
 	if *every > 0 || *statusFile != "" {
 		if *every <= 0 {

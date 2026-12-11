@@ -85,7 +85,7 @@ func (t *packetTun) offer(packet []byte) bool {
 	if !dst.IsValid() || dst == DNSAddr4 || dst == DNSAddr6 || dst == TunAddr4 || dst == TunAddr6 {
 		return false
 	}
-	if manager := client.overlay.Load(); manager != nil && (manager.Covers(dst) || manager.SelectsExit(dst)) {
+	if manager := client.overlay.Load(); manager != nil && (manager.ClaimsDestination(dst) || manager.SelectsExit(dst)) {
 		return false
 	}
 	if client.rejectDoH(netip.AddrPortFrom(dst, 443)) {

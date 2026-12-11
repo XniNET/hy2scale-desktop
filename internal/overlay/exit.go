@@ -16,7 +16,10 @@ func (manager *Manager) ExitPrefixes() []netip.Prefix {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	for _, current := range manager.networks {
-		if exit := current.cfg.Exit; current.cfg.Enabled && exit != nil && exit.Device != current.device {
+		current.mu.Lock()
+		exit, enabled := current.cfg.Exit, current.cfg.Enabled
+		current.mu.Unlock()
+		if enabled && exit != nil && exit.Device != current.device {
 			if exit.All {
 				return append([]netip.Prefix(nil), exitDefaults...)
 			}
@@ -45,9 +48,12 @@ func (manager *Manager) exitNetwork(address netip.Addr) (*network, DeviceID) {
 	best := -1
 	var chosen *network
 	var device DeviceID
+	var chosenName string
 	for _, current := range manager.networks {
-		exit := current.cfg.Exit
-		if !current.cfg.Enabled || exit == nil || exit.Device == current.device {
+		current.mu.Lock()
+		exit, enabled, name := current.cfg.Exit, current.cfg.Enabled, current.cfg.Name
+		current.mu.Unlock()
+		if !enabled || exit == nil || exit.Device == current.device {
 			continue
 		}
 		prefixes := exit.Prefixes
@@ -55,8 +61,8 @@ func (manager *Manager) exitNetwork(address netip.Addr) (*network, DeviceID) {
 			prefixes = exitDefaults
 		}
 		for _, prefix := range prefixes {
-			if prefix.Contains(address) && (prefix.Bits() > best || (prefix.Bits() == best && current.cfg.Name < chosen.cfg.Name)) {
-				chosen, device, best = current, exit.Device, prefix.Bits()
+			if prefix.Contains(address) && (prefix.Bits() > best || (prefix.Bits() == best && name < chosenName)) {
+				chosen, device, best, chosenName = current, exit.Device, prefix.Bits(), name
 			}
 		}
 	}
@@ -100,9 +106,6 @@ func dialMemberExit(ctx context.Context, current *network, device DeviceID, path
 	plane, live := current.peerLocked(device, path)
 	allowed := current.cfg.Enabled && plane != nil && current.records[device].Exit.Value == "true"
 	source := current.id.DeviceIPv6(current.device)
-	if target.Addr().Is4() {
-		source = current.id.AllocateIPv4(current.snapshotLocked())[current.device]
-	}
 	current.mu.Unlock()
 	if !allowed || !source.IsValid() {
 		return nil, ErrUnreachable

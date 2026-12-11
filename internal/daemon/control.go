@@ -53,8 +53,7 @@ type File struct {
 	Overlay overlay.Config `yaml:"overlay,omitempty" json:"-"`
 }
 
-// Load reads a configuration file. A missing instance id is generated
-// and written back.
+// Load reads a configuration file and writes back startup migrations.
 func Load(path string) (*File, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -71,16 +70,27 @@ func Load(path string) (*File, error) {
 	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
 		return nil, err
 	}
+	networkCount := len(f.Overlay.Networks)
+	f.Overlay.Networks = slices.DeleteFunc(f.Overlay.Networks, func(network overlay.NetworkConfig) bool {
+		return network.Code != "" && network.NetworkID == ""
+	})
+	dropped := networkCount - len(f.Overlay.Networks)
 	if err := overlay.ValidateConfig(f.Overlay); err != nil {
 		return nil, errNetworkInvalid
 	}
-	if f.Instance == "" {
+	newInstance := f.Instance == ""
+	if newInstance {
 		var id [8]byte
 		rand.Read(id[:])
 		f.Instance = hex.EncodeToString(id[:])
+	}
+	if newInstance || dropped != 0 {
 		if err := saveFile(path, &f); err != nil {
-			return nil, fmt.Errorf("save the new instance id: %w", err)
+			return nil, fmt.Errorf("save configuration migration: %w", err)
 		}
+	}
+	if dropped != 0 {
+		log.Printf("[overlay] dropped %d legacy shared-code network(s); rejoin using an invitation", dropped)
 	}
 	return &f, nil
 }
@@ -113,9 +123,8 @@ func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
 	return NewWithOverlayRoom(c, path, f, logs, nil)
 }
 
-// Sample computes the traffic rates once a second and closes the overlay when ctx ends.
+// Sample computes traffic rates and reconciles overlay system state until ctx ends.
 func (k *Control) Sample(ctx context.Context) {
-	defer k.Close()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
@@ -138,6 +147,7 @@ func (k *Control) Sample(ctx context.Context) {
 			}
 			k.history = append(k.history, s)
 			k.tmu.Unlock()
+			k.reconcileOverlaySystem()
 		}
 	}
 }

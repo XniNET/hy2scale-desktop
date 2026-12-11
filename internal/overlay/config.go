@@ -23,14 +23,16 @@ type Config struct {
 }
 
 type NetworkConfig struct {
-	Code       string      `yaml:"code" json:"-"`
-	Name       string      `yaml:"name" json:"name"`
-	Enabled    bool        `yaml:"enabled" json:"enabled"`
-	AllowExit  bool        `yaml:"allow_exit,omitempty" json:"allow_exit"`
-	AllowRelay bool        `yaml:"allow_relay,omitempty" json:"allow_relay"`
-	DERP       []string    `yaml:"derp,omitempty" json:"derp"`
-	Exit       *ExitConfig `yaml:"exit,omitempty" json:"exit"`
-	Members    []Record    `yaml:"members,omitempty" json:"-"`
+	Code       string           `yaml:"code,omitempty" json:"-"`
+	NetworkID  string           `yaml:"network_id" json:"-"`
+	Membership MembershipConfig `yaml:"membership" json:"-"`
+	Name       string           `yaml:"name" json:"name"`
+	Enabled    bool             `yaml:"enabled" json:"enabled"`
+	AllowExit  bool             `yaml:"allow_exit,omitempty" json:"allow_exit"`
+	AllowRelay bool             `yaml:"allow_relay,omitempty" json:"allow_relay"`
+	DERP       []string         `yaml:"derp,omitempty" json:"derp"`
+	Exit       *ExitConfig      `yaml:"exit,omitempty" json:"exit"`
+	Members    []Record         `yaml:"members,omitempty" json:"-"`
 }
 
 type ExitConfig struct {
@@ -45,6 +47,7 @@ func (cfg Config) Clone() Config {
 		network := &cfg.Networks[index]
 		network.DERP = slices.Clone(network.DERP)
 		network.Members = slices.Clone(network.Members)
+		network.Membership = network.Membership.clone()
 		if network.Exit != nil {
 			exit := *network.Exit
 			exit.Prefixes = slices.Clone(exit.Prefixes)
@@ -67,7 +70,7 @@ func ValidateName(name string) bool {
 }
 
 func ValidateConfig(cfg Config) error {
-	_, err := validateConfig(cfg, nil)
+	_, err := validateConfig(cfg)
 	return err
 }
 
@@ -95,45 +98,45 @@ func validDERPPaths(paths []string) bool {
 	return true
 }
 
-func validateConfig(cfg Config, cached map[string]Identity) (map[string]Identity, error) {
+type restoredNetwork struct {
+	id     Identity
+	device DeviceID
+	ledger *Membership
+	state  MembershipConfig
+}
+
+func validateConfig(cfg Config) (map[string]restoredNetwork, error) {
 	if len(cfg.Networks) > 32 || (cfg.DeviceName != "" && !ValidateName(cfg.DeviceName)) {
 		return nil, errors.New("invalid overlay device name or too many networks")
 	}
+	key, keyErr := deviceKey(cfg.DeviceSeed)
 	if len(cfg.Networks) != 0 || cfg.DeviceSeed != "" {
-		if _, err := deviceKey(cfg.DeviceSeed); err != nil {
-			return nil, err
+		if keyErr != nil {
+			return nil, keyErr
 		}
 	}
-	derived := make(map[string]Identity)
+	derived := make(map[string]restoredNetwork)
 	rooms := make(map[RoomID]bool)
-	names := make(map[string]bool)
-	prefixes := make(map[netip.Prefix]bool)
 	for _, network := range cfg.Networks {
-		if !ValidateName(network.Name) || names[network.Name] || len(network.Members) > maxMembers {
-			return nil, errors.New("invalid or duplicate network name, or too many members")
+		if !ValidateName(network.Name) || len(network.Members) > maxMembers {
+			return nil, errors.New("invalid network name or too many members")
 		}
 		if !validDERPPaths(network.DERP) {
 			return nil, errors.New("invalid DERP paths")
 		}
-		names[network.Name] = true
-		id, found := cached[network.Code]
-		if !found {
-			var err error
-			id, err = Derive(network.Code)
-			if err != nil {
-				return nil, fmt.Errorf("network %s: %w", network.Name, err)
-			}
+		room, err := parseNetworkID(network.NetworkID)
+		if err != nil || network.Code != "" {
+			return nil, fmt.Errorf("network %s: %w", network.Name, ErrMembershipInvalid)
 		}
+		ledger, state, err := restoreMembership(room, key, network.Membership)
+		if err != nil {
+			return nil, err
+		}
+		id := membershipIdentity(room, ledger.State().Settings.IPv4)
 		if rooms[id.RoomID] {
 			return nil, errors.New("network is already joined")
 		}
 		rooms[id.RoomID] = true
-		if network.Enabled {
-			if prefixes[id.IPv4] || prefixes[id.IPv6] {
-				return nil, errors.New("enabled networks have conflicting address prefixes")
-			}
-			prefixes[id.IPv4], prefixes[id.IPv6] = true, true
-		}
 		if exit := network.Exit; exit != nil {
 			if _, ok := parseDevice(exit.Device); !ok || exit.All == (len(exit.Prefixes) != 0) || len(exit.Prefixes) > 256 {
 				return nil, errors.New("invalid member exit selection")
@@ -144,7 +147,8 @@ func validateConfig(cfg Config, cached map[string]Identity) (map[string]Identity
 				}
 			}
 		}
-		derived[network.Code] = id
+		device, _ := MembershipDeviceID(key)
+		derived[network.NetworkID] = restoredNetwork{id: id, device: device, ledger: ledger, state: state}
 	}
 	return derived, nil
 }

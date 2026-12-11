@@ -39,6 +39,7 @@ type InboundDial func(context.Context, string, netip.AddrPort, netip.AddrPort) (
 
 type relay struct {
 	roomID    string
+	wireID    Identity
 	presence  map[DeviceID]presence
 	discovery *discoveryPlane
 	current   *network
@@ -53,14 +54,14 @@ type relay struct {
 	punch     punchState
 }
 
-func newRelay(ctx context.Context, manager *Manager, current *network, stream MemberStream) (*relay, error) {
+func newRelay(ctx context.Context, manager *Manager, current *network, wireID Identity, stream MemberStream) (*relay, error) {
 	now := time.Now()
 	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Minute), NotAfter: now.AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, current.key.Public(), current.key)
 	if err != nil {
 		return nil, err
 	}
-	key, err := hkdf.Key(sha256.New, current.id.frame[:], nil, domain+"relay", 32)
+	key, err := hkdf.Key(sha256.New, wireID.frame[:], nil, domain+"relay", 32)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +74,7 @@ func newRelay(ctx context.Context, manager *Manager, current *network, stream Me
 		transport.Close()
 		return nil, err
 	}
-	return &relay{current: current, manager: manager, packets: packets, transport: transport, listener: listener, cert: cert, active: make(chan struct{}, 128), clients: make(map[Tag]*quic.Conn)}, nil
+	return &relay{current: current, wireID: wireID, manager: manager, packets: packets, transport: transport, listener: listener, cert: cert, active: make(chan struct{}, 128), clients: make(map[Tag]*quic.Conn)}, nil
 }
 
 func quicRelayConfig() *quic.Config {
@@ -118,7 +119,7 @@ func (plane *relay) validPeer(device DeviceID, tag Tag) bool {
 
 func (plane *relay) validPeerLocked(device DeviceID, tag Tag) bool {
 	live := plane.presence[device]
-	return tag != (Tag{}) && plane.packets.ctx.Err() == nil && live.tag == tag && time.Since(live.seen) < onlineTTL
+	return tag != (Tag{}) && plane.packets.ctx.Err() == nil && plane.current.memberLocked(device) && live.tag == tag && time.Since(live.seen) < onlineTTL
 }
 
 func (plane *relay) serveConnection(ctx context.Context, connection *quic.Conn, device DeviceID, tag Tag) {
@@ -175,11 +176,13 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	current.mu.Lock()
 	ipv4 := current.id.AllocateIPv4(current.snapshotLocked())
 	targetAllowed := current.ownsLocked(current.device, target.Addr(), ipv4)
+	sourceAllowed := current.ownsLocked(device, source.Addr(), ipv4) && source.Addr().BitLen() == target.Addr().BitLen()
 	exitCtx := current.exitCtx
 	if isExit {
 		targetAllowed = exitCtx != nil && usableExitTarget(target.Addr())
+		sourceAllowed = source.Addr() == current.id.DeviceIPv6(device)
 	}
-	allowed := plane.validPeerLocked(device, tag) && current.ownsLocked(device, source.Addr(), ipv4) && targetAllowed && source.Addr().BitLen() == target.Addr().BitLen()
+	allowed := plane.validPeerLocked(device, tag) && sourceAllowed && targetAllowed
 	current.mu.Unlock()
 	if !allowed || (isExit && plane.manager.Covers(target.Addr())) {
 		wire.Write([]byte{0})
