@@ -35,10 +35,12 @@ export interface AreaItem {
   muted?: boolean;
   /** gets the item's element (a dialog can open from it) */
   onClick?: (el: HTMLElement) => void;
+  /** double click (or Enter): open the item's details */
+  onOpen?: (el: HTMLElement) => void;
   testId?: string;
 }
 
-export interface AreaGroup { key: string; label?: string; items: AreaItem[] }
+export interface AreaGroup { key: string; label?: string; tools?: ReactNode; items: AreaItem[] }
 
 /** The usual panel: a head (title, count, actions) and grouped items. */
 export function AreaList({ title, count, tools, groups, empty }: {
@@ -55,15 +57,19 @@ export function AreaList({ title, count, tools, groups, empty }: {
       </div>
       <div className="area-panel-list">
         {none && empty && <div className="area-panel-empty">{empty}</div>}
-        {groups.map((g) => g.items.length > 0 && (
+        {groups.map((g) => (g.items.length > 0 || g.tools) && (
           <div key={g.key} className="area-panel-group">
-            {g.label && <div className="area-panel-label">{g.label}</div>}
+            {g.label && <div className="area-panel-label"><span>{g.label}</span>{g.tools && <span className="area-panel-tools">{g.tools}</span>}</div>}
             {g.items.map((it) => (
               <div key={it.key} role="button" tabIndex={0} data-testid={it.testId}
                 className={clsx('area-panel-item', it.active && 'active', it.muted && 'muted', !it.onClick && 'static')}
                 style={it.depth ? { paddingLeft: 10 + it.depth * 14 } : undefined}
                 onClick={(e) => it.onClick?.(e.currentTarget)}
-                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && it.onClick) { e.preventDefault(); it.onClick(e.currentTarget); } }}>
+                onDoubleClick={(e) => it.onOpen?.(e.currentTarget)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && it.onOpen) { e.preventDefault(); it.onOpen(e.currentTarget); }
+                  else if ((e.key === 'Enter' || e.key === ' ') && it.onClick) { e.preventDefault(); it.onClick(e.currentTarget); }
+                }}>
                 {it.lead}
                 <span className="area-panel-name">{it.label}</span>
                 {it.meta !== undefined && <span className="meta">{it.meta}</span>}

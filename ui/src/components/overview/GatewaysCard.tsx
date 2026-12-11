@@ -23,7 +23,7 @@ export default function GatewaysCard() {
     return [...(list || [])].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }, [list]);
   const online = rows.filter((g) => g.connected).length;
-  const go = (names?: string[]) => navigate('/gateways', names ? { state: { select: names } } : undefined);
+  const go = (names?: string[]) => navigate('/network', names ? { state: { select: names } } : undefined);
 
   return (
     <Card className="ov-span-7" title={<TitleLink label={t('nav.gateways')} onClick={() => go()} />}>

@@ -1,5 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+
+// The gateways are the roots of the network page (old links keep their state).
+function ToNetwork() {
+  const location = useLocation();
+  return <Navigate to="/network" replace state={location.state} />;
+}
 import { useLive } from '@/store/live';
 import MainLayout from '@/components/MainLayout';
 import ServiceGate from '@/components/ServiceGate';
@@ -7,7 +13,6 @@ import WindowBar from '@/shell/WindowBar';
 import { inAppWindow } from '@/shell/native';
 
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
-const GatewaysPage = lazy(() => import('@/pages/GatewaysPage'));
 const NodesPage = lazy(() => import('@/pages/NodesPage'));
 const RulesPage = lazy(() => import('@/pages/RulesPage'));
 const ConnectionsPage = lazy(() => import('@/pages/ConnectionsPage'));
@@ -40,7 +45,7 @@ export default function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/gateways" element={<GatewaysPage />} />
+          <Route path="/gateways" element={<ToNetwork />} />
           <Route path="/network" element={<NodesPage />} />
           <Route path="/nodes" element={<Navigate to="/network" replace />} />
           <Route path="/rules" element={<RulesPage />} />

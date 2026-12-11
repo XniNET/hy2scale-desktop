@@ -29,7 +29,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
       const Icon = navIcons[k];
       out.push({ key: `page:${k}`, group: t('search.pages'), label: t(`nav.${k}`), text: t(`nav.${k}`), icon: <Icon size={14} />, run: go(p) });
     }
-    for (const g of doc?.config.gateways || []) out.push({ key: `gw:${g.name}`, group: t('nav.gateways'), label: g.name, text: g.name, icon: <IconServer size={14} />, run: go('/gateways') });
+    for (const g of doc?.config.gateways || []) out.push({ key: `gw:${g.name}`, group: t('nav.gateways'), label: g.name, text: g.name, icon: <IconServer size={14} />, run: () => { navigate('/network', { state: { select: g.name } }); onClose(); } });
     for (const p of topo.paths) out.push({ key: `node:${p}`, group: t('search.nodes'), label: <PathHops path={p} />, text: p, icon: <IconWaypoints size={14} />, run: go('/network') });
     for (const s of doc?.config.policy?.policies || []) out.push({ key: `set:${s.id}`, group: t('nav.rules'), label: s.name, text: s.name, icon: <IconSplit size={14} />, run: go('/rules') });
     for (const k of ['general', 'network', 'service', 'about']) out.push({ key: `set-tab:${k}`, group: t('nav.settings'), label: t(`settings.${k}`), text: t(`settings.${k}`), icon: <IconSettings size={14} />, run: go('/settings', { tab: k }) });

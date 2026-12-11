@@ -168,9 +168,16 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .win-bare .svc-gate,.win-bare .app-boot{min-height:100%}
 /* The rail: hy2scale's collapsed sidebar, narrower, without its logo. */
 .win-body .hy-sidebar.collapsed{width:56px}
-.win-body .hy-sidebar.collapsed .hy-sidebar-item:not(.hy-sidebar-toggle){padding-left:0;justify-content:center}
+.win-body .hy-sidebar.collapsed .hy-sidebar-item:not(.hy-sidebar-toggle){padding:10px 0;gap:0;justify-content:center}
 .win-body .hy-sidebar.collapsed .hy-sidebar-section{height:14px;padding-top:6px}
 .win-body .hy-sidebar.collapsed .hy-sidebar-section::after{top:6px}
 .win-body .hy-sidebar.collapsed .hy-sidebar-label{display:none}
 .win-body .hy-sidebar.collapsed .hy-sidebar-item::before{left:-8px}
 .tool-anchor,.net-anchor{scroll-margin-top:16px;display:flex;flex-direction:column}
+.net-modal-body{margin:-4px 0 -8px}
+.net-modal-body .net-info{padding:0 0 12px}
+.net-modal-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;justify-content:flex-end}
+.area-panel-label{display:flex;align-items:center;gap:4px}
+.area-panel-label>span:first-child{flex:1}
+.area-panel-tools{display:flex;gap:2px;margin:-6px -4px -4px 0}
+.area-panel-tools .wb-icon{width:24px;height:24px}

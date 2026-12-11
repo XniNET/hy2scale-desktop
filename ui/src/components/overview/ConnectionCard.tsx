@@ -37,7 +37,7 @@ export default function ConnectionCard() {
   if (st) {
     if (st.state.error) issues.push({ level: 'red', label: t('overview.issue.connect'), to: '/logs', tip: st.state.error });
     const off = st.gateways.filter((g) => !g.connected);
-    if (off.length) issues.push({ level: 'red', label: t('overview.issue.gateways'), count: off.length, to: '/gateways', state: { select: off.map((g) => g.name) } });
+    if (off.length) issues.push({ level: 'red', label: t('overview.issue.gateways'), count: off.length, to: '/network', state: { select: off.map((g) => g.name) } });
     if (st.capture.mode === 'full' && st.capture.full_by?.length) {
       issues.push({ level: 'orange', label: t('overview.issue.fullCapture'), count: st.capture.full_by.length, to: '/rules' });
     }

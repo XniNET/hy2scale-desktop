@@ -73,7 +73,7 @@ export default function TrayPage() {
       <div className="tray-list">
         <div className="tray-label">{t('nav.gateways')}</div>
         {(st?.gateways || []).map((g) => (
-          <button type="button" key={g.name} className="tray-row" onClick={() => open('/gateways')}>
+          <button type="button" key={g.name} className="tray-row" onClick={() => open('/network')}>
             <span className={clsx('tray-dot', g.connected ? 'green' : g.phase === 'disabled' ? 'gray' : 'red')} />
             <span className="tray-name">{g.name}</span>
             <span className="tray-meta">{g.connected ? (g.latency_ms !== undefined ? `${g.latency_ms} ms` : '') : t('overview.offline')}</span>

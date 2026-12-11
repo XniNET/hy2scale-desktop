@@ -1,10 +1,11 @@
 import type { Config, EgressIP, GatewayStatus, Status, Tree } from '@/api';
+import type { GatewayRow } from '@/components/gateways/rows';
 
 /** Row / graph key of this device. */
 export const SELF_KEY = '__self__';
 
 /**
- * One node of the tree the Nodes page shows: this device, the connected
+ * One node of the tree the Network page shows: this device, the configured
  * gateways (roots) and what they expose (nested discovery). Built from the
  * live tree (path → children), the gateways' status and the client's own
  * path settings (nested, disabled_paths).
@@ -46,8 +47,11 @@ export interface NodeEntry {
   exit_node?: boolean;
   /** Roots: the gateway's status. */
   gateway?: GatewayStatus;
+  /** Roots: the configured gateway (with its status), connected or not. */
+  gw?: GatewayRow;
   children?: NodeEntry[];
 }
+
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
@@ -55,8 +59,8 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export const gatewayNode = (g: GatewayStatus) => g.actual || g.name;
 
 /**
- * The tree: this device first, then every connected, enabled gateway with
- * what it exposes. hy2scale's nested rules apply on this side too: this
+ * The tree: this device first, then every configured gateway (a connected
+ * one with what it exposes). hy2scale's nested rules apply on this side too: this
  * device's identity never appears, no node repeats on a path, a path's
  * children show only when every hop down to it is nested, and children of
  * a disabled path are hidden.
@@ -124,10 +128,25 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
     latency_ms: 0, tx_rate: status?.traffic.exit_up_rate || 0, rx_rate: status?.traffic.exit_down_rate || 0, max_rate: 0,
   };
 
+  // Every configured gateway is a root: a connected one with what it
+  // exposes, an offline or disabled one on its own (keyed by its name).
   const roots: NodeEntry[] = [];
   const seen = new Set<string>();
-  for (const g of status?.gateways ?? []) {
-    if (!g.connected || cfgDisabled.has(g.name)) continue;
+  const byStatus = new Map((status?.gateways ?? []).map((g) => [g.name, g]));
+  for (const c of cfg?.gateways ?? []) {
+    const g = byStatus.get(c.name);
+    const row: GatewayRow = { cfg: c, st: g };
+    if (!g?.connected || cfgDisabled.has(c.name)) {
+      if (seen.has(c.name)) continue;
+      seen.add(c.name);
+      roots.push({
+        key: c.name, name: c.name, depth: 0, direction: 'outbound', connected: false,
+        disabled: !!c.disabled, nested: false, native: false, incompatible: false,
+        restricted: g?.mode === 'restricted', invisible: true, latency_ms: -1,
+        tx_rate: 0, rx_rate: 0, max_rate: 0, gateway: g, gw: row,
+      });
+      continue;
+    }
     const name = gatewayNode(g);
     if (seen.has(name) || selfIds.has(name)) continue;
     seen.add(name);
@@ -153,6 +172,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       conns_up: g.conns_up,
       punched: g.punched && selfName ? [selfName] : undefined,
       gateway: g,
+      gw: row,
     };
     e.children = kids(name, [name], 1, lat);
     if (e.restricted) markRestricted(e.children);

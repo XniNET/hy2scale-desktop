@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import {
-  Card, Button, Badge, IconChevronRight, Toggle, TreeTable, TreeCell, useToast, useSelection, useModalState,
-  type TreeNode, type TreeColumn,
+  Card, Button, Badge, ExpandButton, IconChevronRight, IconKey, IconLink, IconPlus, Toggle, TreeTable, TreeCell,
+  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
@@ -18,14 +17,20 @@ import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } fr
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
-import NetworksSection from '@/components/network/NetworksSection';
+import NetworksSection, { NetworkModal, useNetworkActions } from '@/components/network/NetworksSection';
+import GatewayModal from '@/components/gateways/GatewayModal';
+import GatewayImportModal from '@/components/gateways/GatewayImportModal';
+import GatewayDetailModal from '@/components/gateways/GatewayDetailModal';
+import { dropPaths, lastError, pathRoot, type GatewayRow } from '@/components/gateways/rows';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberEntries } from '@/components/network/members';
-import { AreaList, Dot, type AreaItem } from '@/shell/area';
-import { patchNetwork } from '@/api';
+import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
+import { patchNetwork, retryGateway, type Gateway } from '@/api';
 import { useQueryClient } from '@tanstack/react-query';
 
 const SYNC_MS = 3000;
+
+interface EditTarget { editing: Gateway | null; prefill?: Partial<Gateway> | null }
 
 /**
  * Nodes: the tree the gateways expose (nested discovery), as a tree table
@@ -35,13 +40,16 @@ const SYNC_MS = 3000;
 export default function NodesPage() {
   const { t } = useTranslation();
   const toast = useToast();
-  const navigate = useNavigate();
   const status = useLive((s) => s.status);
   const tree = useLive((s) => s.tree);
   const { data: cfgDoc } = useConfig();
   const cfg = cfgDoc?.config;
   const save = useSaveConfig();
-  const [view] = usePageView('nodes');
+  // The console layout lists the tree in its panel: the page is the canvas.
+  const console_ = useLayout() === 'console';
+  const [pageView] = usePageView('nodes');
+  const view = console_ ? 'topo' : pageView;
+  const confirm = useConfirm();
 
   const { self, roots } = useMemo(() => buildNodeTree(status, tree, cfg), [status, tree, cfg]);
   // Client network members are reached as @name: in the topology they
@@ -100,8 +108,12 @@ export default function NodesPage() {
     walk(treeNodes);
     return out;
   }, [treeNodes]);
-  const selection = useSelection(selectableKeys);
-  useNavSelect(selectableKeys, selection);
+  // members (@name) can be selected on the canvas too
+  const memberKeys = useMemo(() => memberEntries(nets).map((m) => m.key), [nets]);
+  const selection = useSelection(useMemo(() => [...selectableKeys, ...memberKeys], [selectableKeys, memberKeys]));
+  // other pages ask for gateways by their configured name
+  const cfgToKey = useMemo(() => new Map(roots.filter((r) => r.gw).map((r) => [r.gw!.cfg.name, r.key])), [roots]);
+  useNavSelect([...selectableKeys, ...cfgToKey.keys()], { selectKeys: (ks) => selection.selectKeys(ks.map((k) => cfgToKey.get(k) ?? k)) });
   const listScopeRef = useRef<HTMLDivElement | null>(null);
   useDeselectOnBlankClick(selection, listScopeRef);
 
@@ -122,6 +134,56 @@ export default function NodesPage() {
 
   const detail = useModalState<string>();
 
+  // ---------------------------------------------------------------- gateways
+  // The roots are the configured gateways: added, imported, edited,
+  // retried, switched and removed here.
+  const gwRows = useMemo(() => roots.map((r) => r.gw).filter((g): g is GatewayRow => !!g), [roots]);
+  const edit = useModalState<EditTarget>();
+  const importer = useModalState();
+  const gwDetail = useModalState<string>();
+  const gwDetailRow = gwRows.find((r) => r.cfg.name === gwDetail.data);
+  const open = (key: string, from?: Parameters<typeof detail.show>[1]) => {
+    const g = roots.find((r) => r.key === key)?.gw;
+    if (g) gwDetail.show(g.cfg.name, from);
+    else if (key !== '__self__') detail.show(key, from);
+  };
+  const openEdit = (row: GatewayRow, from?: Parameters<typeof edit.show>[1]) => edit.show({ editing: row.cfg }, from);
+  const fail = (e: unknown) => toast.error(String((e as Error).message || e));
+  const toggleGateways = async (list: GatewayRow[], enabled: boolean) => {
+    const names = new Set(list.filter((r) => !r.cfg.disabled !== enabled).map((r) => r.cfg.name));
+    try {
+      await save((c) => { c.gateways = c.gateways.map((g) => (names.has(g.name) ? { ...g, disabled: enabled ? undefined : true } : g)); });
+      toast.success(`${enabled ? t('app.bulkEnable') : t('app.bulkDisable')}: ${names.size}`);
+    } catch (e) { fail(e); }
+  };
+  const removeGateways = async (list: GatewayRow[]) => {
+    const ok = await confirm({
+      title: t('app.bulkDelete'), message: t('app.bulkDeleteConfirm', { count: list.length }),
+      danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel'),
+    });
+    if (!ok) return;
+    const gone = new Set(list.map((r) => r.cfg.name));
+    const paths = list.map(pathRoot);
+    try {
+      await save((c) => {
+        c.gateways = c.gateways.filter((g) => !gone.has(g.name));
+        // their path settings go too, unless another gateway is that node
+        const kept = new Set(gwRows.filter((r) => !gone.has(r.cfg.name)).flatMap((r) => [r.cfg.name, pathRoot(r)]));
+        for (const root of paths) if (!kept.has(root)) dropPaths(c, root);
+      });
+      selection.clear();
+      toast.success(`${t('app.bulkDelete')}: ${gone.size}`);
+    } catch (e) { fail(e); }
+  };
+  const retry = async (list: GatewayRow[]) => {
+    try {
+      await Promise.all(list.map((r) => retryGateway(r.cfg.name)));
+      toast.success(`${t('gateways.retry')}: ${list.length}`);
+    } catch (e) { fail(e); }
+  };
+  const net = useNetworkActions();
+  const [netOpen, setNetOpen] = useState<string | null>(null);
+
   // ---------------------------------------------------------------- columns
   const columns: TreeColumn<NodeEntry>[] = [
     {
@@ -140,19 +202,15 @@ export default function NodesPage() {
       render: (n, meta) => {
         const g = n.gateway;
         // A gateway's name leads to its entry on the Gateways page.
-        const nameEl = g ? (
-          <a
-            className="peer-link peer-name-cell"
-            href="#"
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate('/gateways', { state: { select: g.name } }); }}
-          >{n.name}</a>
+        const nameEl = n.gw ? (
+          <span className="peer-link peer-name-cell">{n.name}</span>
         ) : (
           <span className="peer-name-cell" style={n.is_self ? { color: 'var(--primary)' } : undefined}>{n.name}</span>
         );
         // The chevron toggles nested discovery of the path (the client's
         // own setting); this device, native and incompatible rows show a
         // disabled one.
-        const canExpand = !n.is_self && !n.native && !n.incompatible;
+        const canExpand = !n.is_self && !n.native && !n.incompatible && n.connected;
         const chevron = (rotated: boolean) => <IconChevronRight size={18} strokeWidth={2.5} className={rotated ? 'rot-90' : undefined} />;
         const triangle = canExpand ? (
           <button
@@ -171,7 +229,9 @@ export default function NodesPage() {
         ) : (
           <span className="hy-tree-toggle hy-tree-toggle-disabled" aria-hidden="true">{chevron(true)}</span>
         );
-        const sub = g ? (g.addr || null) : n.via ? t('nodes.via', { name: n.via }) : null;
+        const sub = n.gw
+          ? (n.connected ? (g?.addr || null) : (n.gw.cfg.disabled ? null : lastError(n.gw) || n.gw.cfg.addrs[0] || null))
+          : n.via ? t('nodes.via', { name: n.via }) : null;
         return (
           <TreeCell meta={meta}>
             {triangle}
@@ -202,7 +262,7 @@ export default function NodesPage() {
       key: 'traffic', title: t('nodes.traffic'), width: '160px', className: 'col-traffic',
       sortValue: (n) => (n.tx_rate || 0) + (n.rx_rate || 0),
       // below the gateways the rate is not reported: no 0 B/s
-      render: (n) => (rateUnknown(n) ? <span className="text-muted">—</span> : (
+      render: (n) => (rateUnknown(n) || !n.connected ? <span className="text-muted">—</span> : (
         <>
           <span className="stat-up">{fmtRate(n.tx_rate || 0)}</span>
           {' '}<span className="text-muted">/</span>{' '}
@@ -225,15 +285,39 @@ export default function NodesPage() {
   const sel = [...selection.selected];
   const items = sel.map((k) => findEntry(self, roots, k)).filter((n): n is NodeEntry => !!n && !n.is_self);
   const keys = items.map((n) => n.key);
-  const nestable = items.filter((n) => !n.native && !n.incompatible);
+  const nestable = items.filter((n) => !n.native && !n.incompatible && n.connected);
+  // gateways selected (roots only): their own actions; otherwise path actions
+  const gwSel = items.map((n) => n.gw).filter((g): g is GatewayRow => !!g);
+  const onlyGateways = gwSel.length > 0 && gwSel.length === items.length;
+  const retryable = gwSel.filter((r) => !r.cfg.disabled && !r.st?.connected);
+  const addGateway = (
+    <ExpandButton
+      variant="primary"
+      label={t('gateways.add')}
+      testId="add-gateway-btn"
+      moreLabel={t('app.moreActions')}
+      onClick={(e) => edit.show({ editing: null, prefill: null }, e)}
+      actions={[
+        { key: 'link', label: t('gateways.importTitle'), icon: IconLink, onClick: (e) => importer.show(undefined, e), testId: 'add-gateway-link' },
+      ]}
+    />
+  );
   const actions: ReactNode = (
     <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
-      {items.some((n) => n.disabled) && (
-        <Button size="sm" onClick={() => run(() => setDisabled(keys, false), t('app.bulkEnable'), keys.length)}>{t('app.bulkEnable')}</Button>
-      )}
-      {items.some((n) => !n.disabled) && (
-        <Button size="sm" onClick={() => run(() => setDisabled(keys, true), t('app.bulkDisable'), keys.length)}>{t('app.bulkDisable')}</Button>
-      )}
+      {onlyGateways ? <>
+        {gwSel.some((r) => r.cfg.disabled) && <Button size="sm" onClick={() => toggleGateways(gwSel, true)}>{t('app.bulkEnable')}</Button>}
+        {gwSel.some((r) => !r.cfg.disabled) && <Button size="sm" onClick={() => toggleGateways(gwSel, false)}>{t('app.bulkDisable')}</Button>}
+        {retryable.length > 0 && <Button size="sm" onClick={() => retry(retryable)}>{t('gateways.retry')}</Button>}
+        <Button size="sm" variant="danger" onClick={() => removeGateways(gwSel)}>{t('app.bulkDelete')}</Button>
+        {gwSel.length === 1 && <Button size="sm" variant="success" data-testid="edit-selected-btn" onClick={(e) => openEdit(gwSel[0], e)}>{t('app.edit')}</Button>}
+      </> : <>
+        {items.some((n) => n.disabled) && (
+          <Button size="sm" onClick={() => run(() => setDisabled(keys, false), t('app.bulkEnable'), keys.length)}>{t('app.bulkEnable')}</Button>
+        )}
+        {items.some((n) => !n.disabled) && (
+          <Button size="sm" onClick={() => run(() => setDisabled(keys, true), t('app.bulkDisable'), keys.length)}>{t('app.bulkDisable')}</Button>
+        )}
+      </>}
       {nestable.some((n) => !n.nested) && (
         <Button size="sm" onClick={() => run(() => setNested(nestable.map((n) => n.key), true), t('nodes.bulkEnableNested'), nestable.length)}>{t('nodes.bulkEnableNested')}</Button>
       )}
@@ -246,25 +330,31 @@ export default function NodesPage() {
           else toast.error(t('nodes.copyFailed'));
         }}>{t('nodes.graph.copyPath')}</Button>
       )}
+      {selection.count === 0 && addGateway}
     </ResponsiveActions>
   );
 
   const reach = useCallback((qp: string) => reachableAt(roots, qp), [roots]);
   const empty = boldMarkup(t('nodes.noGateways'));
 
-  // console layout: the node tree and the client networks beside the page
+  // console layout: the panel is the list (gateways with their trees, the
+  // client networks with their members); the page is the canvas. A click
+  // selects on the canvas, a double click opens the details.
   const qc = useQueryClient();
   const nodeItems: AreaItem[] = [];
   const walk = (n: NodeEntry, depth: number) => {
+    const gw = n.gw;
     nodeItems.push({
       key: n.key,
       label: n.name,
       depth,
-      lead: <Dot tone={n.is_self ? 'green' : n.disabled ? 'gray' : n.connected ? 'green' : 'red'} />,
-      meta: n.is_self ? undefined : n.latency_ms > 0 ? `${n.latency_ms} ms` : n.latency_ms < 0 ? t('nodes.offline') : '',
+      lead: <Dot tone={n.disabled ? 'gray' : n.connected ? 'green' : gw?.st?.phase === 'connecting' ? 'orange' : 'red'} />,
+      meta: n.disabled ? t('gateways.disabled') : n.latency_ms > 0 ? `${n.latency_ms} ms` : n.latency_ms < 0 ? t('nodes.offline') : '',
       muted: n.disabled,
-      active: selection.count === 1 && selection.selected.has(n.key),
-      onClick: (el) => { selection.clear(); selection.toggle(n.key); if (view !== 'topo') detail.show(n.key, el); },
+      active: selection.selected.has(n.key),
+      onClick: () => { selection.clear(); selection.toggle(n.key); },
+      onOpen: (el) => open(n.key, el),
+      testId: `panel-node-${n.key}`,
     });
     (n.children || []).forEach((c) => walk(c, depth + 1));
   };
@@ -275,10 +365,10 @@ export default function NodesPage() {
       key: `net:${n.id}`,
       label: n.name,
       lead: <Dot tone={n.enabled && n.state === 'online' ? 'green' : 'gray'} />,
-      meta: `${n.members.filter((m) => m.online).length}/${n.members.length}`,
+      meta: `${n.members.filter((m) => m.online && m.path !== 'local').length}/${n.members.filter((m) => m.path !== 'local').length}`,
       end: <Toggle size="sm" checked={n.enabled} aria-label={n.name}
         onChange={(e) => patchNetwork(n.id, { enabled: e.target.checked }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {})} />,
-      onClick: () => document.getElementById(`net-${n.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      onClick: () => setNetOpen(n.id),
     });
     for (const m of n.members) {
       if (m.path === 'local') continue;
@@ -290,19 +380,25 @@ export default function NodesPage() {
         lead: <Dot tone={m.online ? 'green' : 'gray'} />,
         meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : '') : t('net.offline'),
         muted: !m.online,
-        active: selection.count === 1 && selection.selected.has(key),
-        onClick: () => {
-          selection.clear(); selection.toggle(key);
-          if (view !== 'topo') document.getElementById(`net-${n.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        },
+        active: selection.selected.has(key),
+        onClick: () => { selection.clear(); selection.toggle(key); },
+        onOpen: () => setNetOpen(n.id),
       });
     }
   }
   const panel = (
     <AreaList title={t('nav.network')}
+      tools={<>
+        <button type="button" className="wb-icon" title={t('gateways.add')} onClick={(e) => edit.show({ editing: null, prefill: null }, e)}><IconPlus size={15} /></button>
+        <button type="button" className="wb-icon" title={t('gateways.importTitle')} onClick={(e) => importer.show(undefined, e)}><IconLink size={15} /></button>
+      </>}
       groups={[
-        { key: 'nodes', label: t('nodes.title'), items: nodeItems },
-        { key: 'nets', label: t('net.title'), items: netItems },
+        { key: 'nodes', label: t('nav.gateways'), items: nodeItems },
+        { key: 'nets', label: t('net.title'), items: netItems,
+          tools: <>
+            <button type="button" className="wb-icon" title={t('net.create')} onClick={net.create}><IconPlus size={14} /></button>
+            <button type="button" className="wb-icon" title={t('net.join')} onClick={net.join}><IconKey size={14} /></button>
+          </> },
       ]} />
   );
 
@@ -321,7 +417,7 @@ export default function NodesPage() {
               selection.clear();
               if (qpath) selection.toggle(qpath);
             }}
-            onOpenDetails={(qpath, anchor) => detail.show(qpath, anchor)}
+            onOpenDetails={(qpath, anchor) => open(qpath, anchor)}
             isReachableAt={reach}
             actions={actions}
             empty={roots.length ? undefined : empty}
@@ -336,11 +432,11 @@ export default function NodesPage() {
               selection={selection}
               isSelectable={() => true}
               paginate={false}
-              onRowClick={(tn, _m, origin) => detail.show(tn.key, origin)}
+              onRowClick={(tn, _m, origin) => open(tn.key, origin)}
             />
           </Card>
         )}
-        {view !== 'topo' && <NetworksSection />}
+        {view !== 'topo' && <NetworksSection a={net} />}
       </div>
 
       <NodeDetailModal
@@ -350,6 +446,19 @@ export default function NodesPage() {
         roots={roots}
         syncing={isSyncing}
       />
+      <GatewayModal {...edit.modalProps} editing={edit.data?.editing ?? null} prefill={edit.data?.prefill ?? null} />
+      <GatewayImportModal
+        {...importer.modalProps}
+        onImport={(prefill, anchor) => { importer.close(); edit.show({ editing: null, prefill }, anchor); }}
+      />
+      <GatewayDetailModal
+        {...gwDetail.modalProps}
+        row={gwDetailRow}
+        onRetry={(r) => retry([r])}
+        onEdit={(r, anchor) => { gwDetail.close(); openEdit(r, anchor); }}
+      />
+      <NetworkModal id={netOpen} onClose={() => setNetOpen(null)} a={net} />
+      {net.dialogs}
     </div>
   );
 }

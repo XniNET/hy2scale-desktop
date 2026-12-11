@@ -15,7 +15,7 @@ export { navPaths };
 // The console layout's sidebar keeps hy2scale's groups.
 const navGroups: { key: string; label?: string; items: string[] }[] = [
   { key: 'main', items: ['overview'] },
-  { key: 'network', label: 'nav.groupNetwork', items: ['gateways', 'network', 'rules'] },
+  { key: 'network', label: 'nav.groupNetwork', items: ['network', 'rules'] },
   { key: 'activity', label: 'nav.groupActivity', items: ['connections', 'logs'] },
 ];
 
@@ -39,8 +39,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   // the content area.
   const views = usePageViewStore((s) => s.views);
   const toggleView = usePageViewStore((s) => s.toggle);
-  const view = active === 'network' ? views.nodes : undefined;
-  const onView = view ? () => toggleView('nodes') : undefined;
+  // the console layout lists the tree in its panel: always the canvas
+  const view = active === 'network' ? (layout === 'console' ? 'topo' : views.nodes) : undefined;
+  const onView = view && layout !== 'console' ? () => toggleView('nodes') : undefined;
 
   useEffect(() => {
     const onNav = (e: Event) => { const p = (e as CustomEvent<string>).detail; if (typeof p === 'string' && p.startsWith('/')) navigate(p); };
