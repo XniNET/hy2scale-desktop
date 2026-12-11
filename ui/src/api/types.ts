@@ -68,6 +68,8 @@ export interface GatewayStatus {
   addr_latency?: Record<string, number>;
   /** the gateway's public addresses per family, as it reports them */
   egress?: { ipv4?: EgressIP | null; ipv6?: EgressIP | null } | null;
+  /** interfaces the gateway offers as exit interface; absent: an older node */
+  exit_ifaces?: ExitIface[];
   latency_ms?: number;
   tx_rate?: number;
   rx_rate?: number;
@@ -133,6 +135,8 @@ export interface TreePeer {
   /** public address per family; null = unknown */
   egress: { ipv4?: EgressIP | null; ipv6?: EgressIP | null } | null;
   egress_probed?: boolean;
+  /** the node's attributes, as it publishes them (exit_ifaces, ...) */
+  attrs?: Record<string, unknown>;
   connected?: boolean;
   incompatible?: boolean;
   /** reached by node access by user (restricted mode) */
@@ -304,3 +308,11 @@ export type LiveEvent =
   | { type: 'flows'; data: Flows }
   | { type: 'daemon'; data: { up: boolean; error?: string } }
   | { type: 'shell'; data: Partial<ShellInfo> };
+
+/** An interface a node offers as exit interface (hy2scale's exit_ifaces). */
+export interface ExitIface {
+  name: string;
+  parent?: string;
+  up: boolean;
+  addrs?: string[];
+}

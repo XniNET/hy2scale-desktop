@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { useLive } from '@/store/live';
 import { useConfig } from '@/hooks/useConfig';
-import type { Tree, TreePeer } from '@/api';
+import type { ExitIface, Tree, TreePeer } from '@/api';
 
 export type PathReason = 'loop' | 'nested' | 'disabled' | 'offline';
 
@@ -29,9 +29,12 @@ export interface ExitTopology {
   multiConn: (path: string) => boolean;
   /** gateway node names (actual names when known) */
   gateways: Set<string>;
+  /** the interfaces the path's last node offers as exit interface;
+   *  undefined: it offers no choice (an older node) or is unknown */
+  ifacesAt: (path: string) => ExitIface[] | undefined;
 }
 
-interface Gw { hop: string; connected: boolean; conns: number; disabled: boolean; addrs: number }
+interface Gw { hop: string; connected: boolean; conns: number; disabled: boolean; addrs: number; ifaces?: ExitIface[] }
 
 const segsOf = (path: string) => path.split('/').map((s) => s.trim()).filter(Boolean);
 
@@ -116,7 +119,23 @@ export function buildTopology(gws: Gw[], tree: Tree, nested: Set<string>, disabl
     return false;
   };
 
-  return { paths, status, routesTo, multiConn, gateways: new Set(byHop.keys()) };
+  const ifacesAt = (path: string): ExitIface[] | undefined => {
+    const segs = segsOf(path);
+    if (!segs.length) return undefined;
+    if (segs.length === 1) {
+      const g = byHop.get(segs[0]);
+      if (g) return g.ifaces;
+      // a bare name reached through a gateway
+      for (const x of gws) {
+        const k = kidsOf(x.hop)?.find((c) => c.name === segs[0]);
+        if (k) return k.attrs?.exit_ifaces as ExitIface[] | undefined;
+      }
+      return undefined;
+    }
+    return peerAt(segs)?.attrs?.exit_ifaces as ExitIface[] | undefined;
+  };
+
+  return { paths, status, routesTo, multiConn, gateways: new Set(byHop.keys()), ifacesAt };
 }
 
 /**
@@ -128,10 +147,10 @@ export function useExitTopology(): ExitTopology {
   const { data } = useConfig();
   const tree = useLive((s) => s.tree);
   const known = useLive((s) => s.status !== null);
-  const sig = useLive((s) => JSON.stringify((s.status?.gateways || []).map((g) => [g.name, g.actual || '', g.connected, g.conns || 0])));
+  const sig = useLive((s) => JSON.stringify((s.status?.gateways || []).map((g) => [g.name, g.actual || '', g.connected, g.conns || 0, g.exit_ifaces ?? null])));
   const cfg = data?.config;
   return useMemo(() => {
-    const live = JSON.parse(sig) as [string, string, boolean, number][];
+    const live = JSON.parse(sig) as [string, string, boolean, number, ExitIface[] | null][];
     const conf = cfg?.gateways || [];
     // configured name → node name (paths use the node's own name)
     const alias = new Map(live.filter((g) => g[1]).map((g) => [g[0], g[1]]));
@@ -148,11 +167,12 @@ export function useExitTopology(): ExitTopology {
         conns: l?.[3] || 0,
         disabled: !!c.disabled,
         addrs: c.addrs?.length || 0,
+        ifaces: l?.[4] ?? undefined,
       };
     });
     // gateways the daemon reports but the cached configuration lacks
     for (const l of live) {
-      if (!conf.some((c) => c.name === l[0])) gws.push({ hop: l[1] || l[0], connected: l[2], conns: l[3], disabled: false, addrs: 0 });
+      if (!conf.some((c) => c.name === l[0])) gws.push({ hop: l[1] || l[0], connected: l[2], conns: l[3], disabled: false, addrs: 0, ifaces: l[4] ?? undefined });
     }
     return buildTopology(gws, tree, new Set((cfg?.nested || []).map(norm)), new Set((cfg?.disabled_paths || []).map(norm)), known);
   }, [sig, tree, cfg, known]);

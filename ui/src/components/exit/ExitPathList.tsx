@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Autocomplete, FormGroup, SortableList } from '@hy2scale/ui';
-import type { QualityTuning } from '@/api';
+import { Autocomplete, FormGroup, Select, SortableList } from '@hy2scale/ui';
+import type { ExitIface, QualityTuning } from '@/api';
+import { ifaceTreeOptions, type IfaceNode } from './ifaceOptions';
 import { QualityTuningFields } from './QualityTuningFields';
 import { useExitTopology, type ExitTopology, type PathStatus } from './topology';
 
@@ -169,6 +170,20 @@ export function ExitPathList({ value, onChange, label, placeholder, recent, tuni
 
   const filledItems = items.filter((it) => it.value);
   const exitName = commonExit(items.map((it) => it.value));
+  // every path ends at one node: the interface of that node it leaves
+  // through (what that node offers; an older node offers no choice)
+  const exitIfaces = exitName ? topo.ifacesAt(filledItems[0].value) : undefined;
+  const ifaceOpts = useMemo(() => {
+    const list = exitIfaces || [];
+    const node = (f: ExitIface): IfaceNode => ({
+      name: f.name, addrs: f.addrs || [],
+      children: list.filter((c) => c.parent === f.name).map(node),
+    });
+    const roots = list.filter((f) => !f.parent || !list.some((p) => p.name === f.parent));
+    const opts = ifaceTreeOptions(roots.map(node), t('exit.ifaceAuto'), value.iface || '');
+    const down = new Set(list.filter((f) => !f.up).map((f) => f.name));
+    return opts.map((o) => (down.has(o.value) ? { ...o, detail: t('exit.ifaceDown') } : o));
+  }, [exitIfaces, value.iface, t]);
   const hasMultiple = filledItems.length > 1;
   // one path whose route has several connections somewhere still offers
   // quality / aggregate
@@ -262,6 +277,16 @@ export function ExitPathList({ value, onChange, label, placeholder, recent, tuni
           );
         }}
       />
+      {tuning && exitName && (
+        <div className="exit-iface" data-testid="exit-iface">
+          <span className="exit-iface-label">{t('exit.iface')}</span>
+          <Select value={value.iface || ''} disabled={!exitIfaces?.length && !value.iface}
+            options={ifaceOpts}
+            onChange={(e) => onChange({ paths: items.map((it) => it.value), mode, quality: value.quality, iface: e.target.value || undefined, expand: value.expand })} />
+          {!exitIfaces && <span className="exit-iface-note">{t('exit.ifaceOld')}</span>}
+          {exitIfaces && !exitIfaces.length && <span className="exit-iface-note">{t('exit.ifaceNone')}</span>}
+        </div>
+      )}
       {tuning && (mode === 'quality' || mode === 'aggregate') && (
         <QualityTuningFields value={value.quality} mode={mode}
           onChange={(q) => onChange({ paths: items.map((it) => it.value), mode, quality: q, iface: value.iface, expand: value.expand })} />

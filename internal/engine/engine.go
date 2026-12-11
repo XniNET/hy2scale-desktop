@@ -87,6 +87,10 @@ type GatewayStatus struct {
 	// Egress: the gateway's public addresses per family, as it reports
 	// them (hy2scale's egress attribute); absent = unknown.
 	Egress json.RawMessage `json:"egress,omitempty"`
+	// ExitIfaces: the interfaces the gateway offers as an exit interface
+	// ([]proto.ExitIface, as it publishes them); absent when it offers
+	// no choice (an older node).
+	ExitIfaces json.RawMessage `json:"exit_ifaces,omitempty"`
 	// While connected: round trip, rates (bytes/s), connections up of
 	// those held (several addresses).
 	LatencyMs int    `json:"latency_ms,omitempty"`
@@ -291,8 +295,12 @@ func (e *Engine) Gateways() []GatewayStatus {
 				st.Mode = "full"
 			}
 			if st.Connected {
-				if eg := e.node.PeerAttrs(peer)[proto.AttrEgress]; len(eg) > 0 {
+				attrs := e.node.PeerAttrs(peer)
+				if eg := attrs[proto.AttrEgress]; len(eg) > 0 {
 					st.Egress = eg
+				}
+				if fs, ok := attrs[proto.AttrExitIfaces]; ok {
+					st.ExitIfaces = fs
 				}
 				st.LatencyMs, _ = e.node.PrimaryLatency(peer)
 				if r, ok := rates[peer]; ok {
@@ -448,12 +456,30 @@ func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyc
 			e.logf("gateway %s reports the name %q: paths must use that name", g.Name, actual)
 		}
 		e.tree.Kick()
+		go e.fetchAttrs(ctx, actual)
 		return true
 	})
 	if errors.Is(err, node.ErrAccessRefused) {
 		err = ErrNotAccess
 	}
 	return answered, err
+}
+
+// fetchAttrs reads a gateway's attributes (egress, exit interfaces) as
+// soon as it is registered, instead of at core's next 30 s round.
+func (e *Engine) fetchAttrs(ctx context.Context, peer string) {
+	for i := 0; i < 40 && ctx.Err() == nil; i++ {
+		if e.node.HasPeer(peer) {
+			if at, err := e.node.AttrsOf(peer); err == nil && at != nil {
+				e.node.SetPeerAttrs(peer, at)
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 func tlsConfig(g Gateway) (hyclient.TLSConfig, error) {
