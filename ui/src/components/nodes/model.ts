@@ -73,11 +73,10 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
     return true;
   };
 
-  // Latencies in the tree: the gateway's children are cumulative from this
-  // device already; deeper levels are cumulative from the grandparent
-  // (each node adds its own hop to what it relays), so the grandparent's
-  // distance is added here.
-  const kids = (path: string, ancestors: string[], depth: number, grandCum: number, parentCum: number): NodeEntry[] | undefined => {
+  // Latencies in the tree are one hop each (parent to child, as core
+  // reports them): a node's distance from this device is its parent's
+  // plus its own hop.
+  const kids = (path: string, ancestors: string[], depth: number, parentCum: number): NodeEntry[] | undefined => {
     if (disabledPaths.has(path) || !authorised(path)) return undefined;
     const list = tree[path];
     if (!list?.length) return undefined;
@@ -87,7 +86,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       const key = `${path}/${c.name}`;
       const connected = c.connected !== false;
       const raw = typeof c.latency_ms === 'number' ? c.latency_ms : 0;
-      const lat = !connected ? -1 : raw > 0 && grandCum > 0 ? raw + grandCum : raw;
+      const lat = !connected ? -1 : raw > 0 ? raw + parentCum : raw;
       const e: NodeEntry = {
         key,
         name: c.name,
@@ -113,7 +112,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
         punched: c.punched?.length ? c.punched : undefined,
         exit_node: c.exit_node,
       };
-      if (connected && !c.native) e.children = kids(key, [...ancestors, c.name], depth + 1, parentCum, lat > 0 ? lat : 0);
+      if (connected && !c.native) e.children = kids(key, [...ancestors, c.name], depth + 1, lat > 0 ? lat : 0);
       out.push(e);
     }
     return out.sort(byName);
@@ -155,7 +154,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       punched: g.punched && selfName ? [selfName] : undefined,
       gateway: g,
     };
-    e.children = kids(name, [name], 1, 0, lat);
+    e.children = kids(name, [name], 1, lat);
     if (e.restricted) markRestricted(e.children);
     roots.push(e);
   }
