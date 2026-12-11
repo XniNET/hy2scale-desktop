@@ -15,6 +15,7 @@ import { inAppWindow } from '@/shell/native';
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
 const NodesPage = lazy(() => import('@/pages/NodesPage'));
 const MembersPage = lazy(() => import('@/pages/MembersPage'));
+const PublicServicesPage = lazy(() => import('@/pages/PublicServicesPage'));
 const RulesPage = lazy(() => import('@/pages/RulesPage'));
 const ConnectionsPage = lazy(() => import('@/pages/ConnectionsPage'));
 const LogsPage = lazy(() => import('@/pages/LogsPage'));
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/network" element={<NodesPage />} />
           <Route path="/nodes" element={<Navigate to="/network" replace />} />
           <Route path="/members" element={<MembersPage />} />
+          <Route path="/public-services" element={<PublicServicesPage />} />
           <Route path="/rules" element={<RulesPage />} />
           <Route path="/connections" element={<ConnectionsPage />} />
           <Route path="/logs" element={<LogsPage />} />
