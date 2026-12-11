@@ -82,7 +82,7 @@ type GatewayStatus struct {
 	RetryAt time.Time `json:"retry_at,omitzero"`
 	// Punched: the gateway is reached over a punched path.
 	Punched bool `json:"punched,omitempty"`
-	// AddrLatency: round trip per configured address (ms; -1 = down).
+	// AddrLatency: measured round trips per configured address (ms; -1 = down).
 	AddrLatency map[string]int `json:"addr_latency,omitempty"`
 	// Egress: the gateway's public addresses per family, as it reports
 	// them (hy2scale's egress attribute); absent = unknown.
@@ -100,8 +100,7 @@ type gatewayState struct {
 	cancel context.CancelFunc
 	cfg    Gateway
 	st     GatewayStatus
-	// wake cuts the retry wait short (a punched gateway, when the
-	// device's addresses change).
+	// wake belongs to the current backoff, or is nil outside backoff.
 	wake chan struct{}
 }
 
@@ -240,7 +239,7 @@ func (e *Engine) syncGateways() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(e.runCtx)
-		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}, wake: make(chan struct{}, 1)}
+		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
 		e.gateways[name] = gs
 		go e.joinLoop(ctx, gs)
 	}
@@ -251,7 +250,7 @@ func sameGateway(a, b Gateway) bool {
 		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA && samePunch(a.Punch, b.Punch)
 }
 
-// Retry cuts a disconnected gateway's retry wait short.
+// Retry reports whether the gateway exists and cuts its current backoff short, if any.
 func (e *Engine) Retry(name string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -292,11 +291,10 @@ func (e *Engine) Gateways() []GatewayStatus {
 				st.Mode = "full"
 			}
 			if st.Connected {
-				st.AddrLatency = e.node.GetAddrLatencies(peer)
 				if eg := e.node.PeerAttrs(peer)[proto.AttrEgress]; len(eg) > 0 {
 					st.Egress = eg
 				}
-				st.LatencyMs = e.node.GetLatency(peer)
+				st.LatencyMs, _ = e.node.PrimaryLatency(peer)
 				if r, ok := rates[peer]; ok {
 					st.TxRate, st.RxRate = r.TxRate, r.RxRate
 				}
@@ -352,13 +350,23 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 			backoff = 2 * time.Second
 		}
 		e.logf("gateway %s: %v (retry in %v)", g.Name, err, backoff)
-		e.setStatus(gs, func(s *GatewayStatus) { s.Phase, s.RetryAt = "retrying", time.Now().Add(backoff) })
+		wake := make(chan struct{}, 1)
+		retryAt := time.Now().Add(backoff)
+		e.setStatus(gs, func(s *GatewayStatus) {
+			gs.wake = wake
+			s.Phase, s.RetryAt = "retrying", retryAt
+		})
+		timer := time.NewTimer(time.Until(retryAt))
 		select {
 		case <-ctx.Done():
-			return
-		case <-time.After(backoff):
-		case <-gs.wake:
+		case <-timer.C:
+		case <-wake:
 		}
+		timer.Stop()
+		e.setStatus(gs, func(s *GatewayStatus) {
+			gs.wake = nil
+			s.Phase, s.RetryAt = "connecting", time.Time{}
+		})
 		backoff = min(backoff*2, 30*time.Second)
 	}
 }
@@ -375,7 +383,7 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var lastErr error
+	var lastErr, refusal error
 	for _, addr := range g.Addrs {
 		ra, err := e.resolveUDP(ctx, addr)
 		if err != nil {
@@ -391,10 +399,20 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 		if answered || g.Punch == nil || ctx.Err() != nil {
 			return addr, err
 		}
+		if errors.Is(err, ErrNotAccess) {
+			refusal = fmt.Errorf("direct %s: %w", addr, err)
+		}
 		lastErr = err
 	}
 	if g.Punch != nil && ctx.Err() == nil {
-		return e.joinPunched(ctx, gs, tlsCfg)
+		addr, err := e.joinPunched(ctx, gs, tlsCfg)
+		e.mu.Lock()
+		answered := gs.st.Connected
+		e.mu.Unlock()
+		if !answered && refusal != nil && err != nil {
+			err = fmt.Errorf("%w; punch: %w", refusal, err)
+		}
+		return addr, err
 	}
 	return "", lastErr
 }

@@ -18,8 +18,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
+
+const maxEventLineBytes = 16 << 20
 
 // Server serves a handler on a unix socket.
 type Server struct {
@@ -31,16 +34,22 @@ type Server struct {
 	// macOS): Windows SIDs or macOS user IDs.
 	Allow []string
 
-	srv *http.Server
-	ln  net.Listener
+	srv       *http.Server
+	ln        net.Listener
+	cancel    context.CancelFunc
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // DefaultPath is the socket path for this system.
 func DefaultPath() string { return defaultPath() }
 
 // Listen creates the socket (replacing a stale one) with restricted
-// permissions.
+// permissions. It must succeed once before Serve or Close is called.
 func (s *Server) Listen() error {
+	if s.srv != nil {
+		return errors.New("ipc: server already initialized")
+	}
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
 		return err
 	}
@@ -55,6 +64,13 @@ func (s *Server) Listen() error {
 		return fmt.Errorf("ipc: restrict %s: %w", s.Path, err)
 	}
 	s.ln = &authListener{Listener: ln, allow: s.Allow, logf: s.logf}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	s.srv = &http.Server{
+		Handler:           s.Handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
 	return nil
 }
 
@@ -66,7 +82,9 @@ func (s *Server) logf(format string, args ...any) {
 
 // Serve answers requests until Close.
 func (s *Server) Serve() error {
-	s.srv = &http.Server{Handler: s.Handler, ReadHeaderTimeout: 10 * time.Second}
+	if s.srv == nil {
+		return errors.New("ipc: Listen must succeed before Serve")
+	}
 	err := s.srv.Serve(s.ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -74,16 +92,26 @@ func (s *Server) Serve() error {
 	return err
 }
 
-// Close stops serving and removes the socket.
+// Close cancels request contexts, stops serving, and removes the socket.
+// It force-closes remaining connections if graceful shutdown times out.
 func (s *Server) Close() error {
-	var err error
-	if s.srv != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err = s.srv.Shutdown(ctx)
-		cancel()
+	if s.srv == nil {
+		return nil
 	}
-	os.Remove(s.Path)
-	return err
+	s.closeOnce.Do(func() {
+		s.cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		s.closeErr = s.srv.Shutdown(ctx)
+		if s.closeErr != nil {
+			_ = s.srv.Close()
+		}
+		// Shutdown does not own the listener if Serve has not started.
+		if err := s.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			s.closeErr = errors.Join(s.closeErr, err)
+		}
+	})
+	return s.closeErr
 }
 
 // authListener drops connections whose peer authorize refuses.
@@ -213,7 +241,9 @@ func (c *Client) Get(path string, v any) error {
 }
 
 // Events reads an event stream (newline-delimited JSON) until ctx ends
-// or the daemon closes it, calling fn with each line.
+// or the daemon closes it, calling fn with each line. The frame limit
+// leaves room for larger non-log events and for the daemon's 16 KiB log
+// messages (up to six encoded bytes per raw byte, plus frame metadata).
 func (c *Client) Events(ctx context.Context, path string, fn func(line []byte)) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://hy2scaled"+path, nil)
 	if err != nil {
@@ -228,7 +258,7 @@ func (c *Client) Events(ctx context.Context, path string, fn func(line []byte)) 
 		return readError(resp)
 	}
 	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc.Buffer(make([]byte, 64<<10), maxEventLineBytes)
 	for sc.Scan() {
 		if len(sc.Bytes()) > 0 {
 			fn(sc.Bytes())

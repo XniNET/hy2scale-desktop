@@ -157,25 +157,31 @@ func echoTarget(dst netip.Addr) string {
 	return proto.WithEcho(net.JoinHostPort(dst.String(), strconv.Itoa(0)), true)
 }
 
-// Explain decides a hypothetical flow without dialling: to host (a name,
-// resolved by the engine's resolver when a condition needs the address)
-// or to ip, on port. network: tcp, udp or icmp.
+// Explain decides a hypothetical flow without dialing it.
 func (e *Engine) Explain(ctx context.Context, network, host string, ip netip.Addr, port uint16) policy.Decision {
-	c := e.conn(Flow{Network: network, Dst: netip.AddrPortFrom(ip, port)})
-	if host != "" {
-		c.DstHost = host
-		c.Resolve = func(ctx context.Context, h string) (netip.Addr, error) {
-			ips, err := e.res.lookup(ctx, h)
-			if err != nil {
-				return netip.Addr{}, err
+	decision, _, _ := e.ExplainTarget(ctx, network, host, ip, port)
+	return decision
+}
+
+// ExplainTarget returns the decision and the exact destination address it
+// used, so callers can explain capture for the same hypothetical flow.
+// A name is resolved once unless an address is already supplied. On a
+// resolution error the decision can still match name-only rules.
+func (e *Engine) ExplainTarget(ctx context.Context, network, host string, ip netip.Addr, port uint16) (policy.Decision, netip.Addr, error) {
+	var err error
+	if !ip.IsValid() && host != "" {
+		var addrs []netip.Addr
+		addrs, err = e.LookupHost(ctx, host)
+		if err == nil {
+			if len(addrs) == 0 {
+				err = errors.New(host + ": no address")
+			} else {
+				ip = addrs[0]
 			}
-			for _, ip := range ips {
-				if a, ok := netip.AddrFromSlice(ip); ok {
-					return a.Unmap(), nil
-				}
-			}
-			return netip.Addr{}, errors.New(h + ": no address")
 		}
 	}
-	return e.Decide(ctx, c)
+	ip = ip.Unmap().WithZone("")
+	conn := e.conn(Flow{Network: network, Dst: netip.AddrPortFrom(ip, port)})
+	conn.DstHost = host
+	return e.Decide(ctx, conn), ip, err
 }
