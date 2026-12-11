@@ -50,6 +50,16 @@ export function CaptureStrip({ policy, onOpen }: { policy: PolicyConfig | null |
       <span>{t('policy.cap.prefixes')} <b className="mono">{cap.prefixes}</b></span>
       <span className="pcap-sep">·</span>
       <span>{t('policy.cap.hostRoutes')} <b className="mono">{cap.host_routes}</b></span>
+      {cap.on_loss && (
+        <>
+          <span className="pcap-sep">·</span>
+          <span title={t('settings.onLossHint')}>{t('policy.cap.guard')}{' '}
+            {cap.on_loss === 'open'
+              ? <Badge variant="muted">{t('settings.onLossOpen')}</Badge>
+              : <Badge variant={cap.guard_installed ? 'green' : 'muted'}>{t('settings.onLossBlock')}</Badge>}
+          </span>
+        </>
+      )}
       {full && causes.length > 0 && (
         <span className="pcap-causes">
           <span className="pcap-sep">·</span>

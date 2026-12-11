@@ -55,12 +55,14 @@ export function useNetworkForm(q: ConfigQuery) {
   const geo = useRows();
   const [mtu, setMtu] = useState('');
   const [adapter, setAdapter] = useState('');
+  const [onLoss, setOnLoss] = useState<'block' | 'open'>('block');
   const [busy, setBusy] = useState(false);
   const resync = useServerFormInit(q, (d) => {
     dns.seed(split(d.config.dns_upstreams));
     geo.seed(d.config.geoip || []);
     setMtu(String(d.config.tun?.mtu || MTU_DEFAULT));
     setAdapter(d.config.tun?.name || '');
+    setOnLoss(d.config.tun?.on_loss === 'open' ? 'open' : 'block');
   });
   const dnsBad = dns.rows.some((r) => r.value.trim() !== '' && !validDNS(r.value));
   const mtuBad = !validMTU(mtu);
@@ -70,7 +72,7 @@ export function useNetworkForm(q: ConfigQuery) {
       await save((c) => {
         c.dns_upstreams = dns.rows.map((r) => r.value.trim()).filter(Boolean).join(',');
         c.geoip = geo.rows.map((r) => r.value.trim()).filter(Boolean);
-        c.tun = { ...c.tun, mtu: mtu.trim() === '' ? MTU_DEFAULT : Number(mtu), name: adapter.trim() };
+        c.tun = { ...c.tun, mtu: mtu.trim() === '' ? MTU_DEFAULT : Number(mtu), name: adapter.trim(), on_loss: onLoss };
       });
       resync();
       toast.success(t('settings.saved'));
@@ -80,7 +82,7 @@ export function useNetworkForm(q: ConfigQuery) {
       setBusy(false);
     }
   };
-  return { dns, geo, mtu, setMtu, adapter, setAdapter, busy, submit, dnsBad, mtuBad };
+  return { dns, geo, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, busy, submit, dnsBad, mtuBad };
 }
 
 export type GeneralForm = ReturnType<typeof useGeneralForm>;

@@ -24,6 +24,10 @@ export interface CaptureSummary {
   full6?: boolean;
   prefixes: number;
   host_routes: number;
+  /** while capture is on: block traffic to the capture set elsewhere, or let it out */
+  on_loss?: 'block' | 'open' | string;
+  /** the block guard is in place (as last synced) */
+  guard_installed?: boolean;
   full_by?: Cause[];
 }
 
@@ -181,7 +185,7 @@ export interface Config {
   policy?: PolicyConfig | null;
   geoip?: string[];
   dns_upstreams?: string;
-  tun: { name: string; mtu: number };
+  tun: { name: string; mtu: number; on_loss?: '' | 'block' | 'open' };
   connect: boolean;
 }
 

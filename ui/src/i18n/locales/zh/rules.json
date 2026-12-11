@@ -60,6 +60,7 @@
   "policy.cap.fullBy": "原因",
   "policy.cap.fullConfirm": "以下规则不看目标地址就能决定去向，因此全部 {{family}} 流量都会经过本应用：{{rules}}。",
   "policy.cap.fullConfirmTitle": "接管全部流量？",
+  "policy.cap.guard": "失效时",
   "policy.cap.hostRoutes": "主机路由",
   "policy.cap.prefixes": "前缀",
   "policy.cap.reason.budget": "分析上限",

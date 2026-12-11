@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, FormGroup, FormStack, Input, SectionDivider, SortableList } from '@hy2scale/ui';
+import { Button, Card, FormGroup, FormStack, Input, SectionDivider, SegmentedControl, SortableList } from '@hy2scale/ui';
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm } from './forms';
@@ -36,6 +36,12 @@ export default function NetworkTab({ form }: { form: NetworkForm }) {
           error={form.mtuBad ? t('settings.mtuRange', { min: MTU_MIN, max: MTU_MAX }) : undefined}>
           <Input type="number" min={MTU_MIN} max={MTU_MAX} value={form.mtu} placeholder="1400" error={form.mtuBad}
             onChange={(e) => form.setMtu(e.target.value)} style={{ maxWidth: 140 }} data-testid="settings-mtu" />
+        </FormGroup>
+        <FormGroup label={t('settings.onLoss')} hint={t('settings.onLossHint')}>
+          <div className="align-start" data-testid="settings-on-loss">
+            <SegmentedControl value={form.onLoss} onChange={form.setOnLoss}
+              items={[{ key: 'block', label: t('settings.onLossBlock') }, { key: 'open', label: t('settings.onLossOpen') }]} />
+          </div>
         </FormGroup>
         {sys?.os === 'windows' && (
           <FormGroup label={t('settings.adapter')} hint={t('settings.adapterHint')}>
