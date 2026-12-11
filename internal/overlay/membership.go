@@ -4,7 +4,7 @@ import (
 	"crypto/ed25519"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
+	"github.com/FrankoonG/hy2scale/core/mesh"
 )
 
 type (

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
+	"github.com/FrankoonG/hy2scale/core/mesh"
 )
 
 var (

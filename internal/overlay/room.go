@@ -1,6 +1,6 @@
 package overlay
 
-import "github.com/xninets/hy2scale-desktop/internal/mesh"
+import "github.com/FrankoonG/hy2scale/core/mesh"
 
 type (
 	Tag          = mesh.Tag

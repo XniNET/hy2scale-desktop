@@ -30,7 +30,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
+	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )

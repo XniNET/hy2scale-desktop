@@ -7,7 +7,7 @@ import (
 	"net/netip"
 
 	coreroom "github.com/FrankoonG/hy2scale/core/room"
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
+	"github.com/FrankoonG/hy2scale/core/mesh"
 )
 
 type (
