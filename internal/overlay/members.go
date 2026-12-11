@@ -9,9 +9,11 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
-const maxMembers = 254
+const maxMembers = mesh.MaxMembers
 const maxSkew = 2 * time.Minute
 
 type Stamp struct {

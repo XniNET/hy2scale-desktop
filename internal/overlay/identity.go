@@ -9,22 +9,21 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"net/netip"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 const domain = "hy2scale/client-network/v1/"
 const codePrefix = "h2n1-"
 
-type RoomID [32]byte
+type RoomID = mesh.RoomID
 
-func (id RoomID) String() string { return hex.EncodeToString(id[:]) }
-
-type DeviceID = string
+type DeviceID = mesh.DeviceID
 
 type Identity struct {
 	RoomID RoomID
@@ -44,16 +43,8 @@ func NewCode() string { return codePrefix + randomSeed() }
 
 func NewDeviceSeed() string { return randomSeed() }
 
-func parseSeed(text string) ([]byte, bool) {
-	if len(text) != 43 {
-		return nil, false
-	}
-	seed, err := base64.RawURLEncoding.Strict().DecodeString(text)
-	return seed, err == nil && len(seed) == 32
-}
-
 func deviceKey(seed string) (ed25519.PrivateKey, error) {
-	decoded, ok := parseSeed(seed)
+	decoded, ok := mesh.ParseSeed(seed)
 	if !ok {
 		return nil, errors.New("invalid overlay device seed")
 	}
@@ -62,11 +53,7 @@ func deviceKey(seed string) (ed25519.PrivateKey, error) {
 }
 
 func parseDevice(id DeviceID) (ed25519.PublicKey, bool) {
-	if len(id) != 64 || strings.ToLower(id) != id {
-		return nil, false
-	}
-	public, err := hex.DecodeString(id)
-	return ed25519.PublicKey(public), err == nil
+	return mesh.ParseDevice(id)
 }
 
 func Derive(input string) (Identity, error) {
@@ -74,7 +61,7 @@ func Derive(input string) (Identity, error) {
 	var root []byte
 	if strings.HasPrefix(code, codePrefix) {
 		var ok bool
-		root, ok = parseSeed(strings.TrimPrefix(code, codePrefix))
+		root, ok = mesh.ParseSeed(strings.TrimPrefix(code, codePrefix))
 		if !ok {
 			return Identity{}, errors.New("invalid generated network code")
 		}

@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"slices"
 	"time"
+
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 var (
@@ -71,16 +73,6 @@ func membershipIdentity(room RoomID, prefix netip.Prefix) Identity {
 	return Identity{RoomID: room, IPv4: prefix, IPv6: netip.PrefixFrom(netip.AddrFrom16(v6), 48)}
 }
 
-func membershipDerive(label string, room RoomID, key []byte) [32]byte {
-	hash := sha256.New()
-	hash.Write([]byte(membershipDomain + label + "\x00"))
-	hash.Write(room[:])
-	hash.Write(key)
-	var output [32]byte
-	copy(output[:], hash.Sum(nil))
-	return output
-}
-
 func NewMembershipNetwork(deviceSeed, name, ipv4Range string) (NetworkConfig, error) {
 	key, err := deviceKey(deviceSeed)
 	if err != nil || !ValidateName(name) {
@@ -104,7 +96,7 @@ func NewMembershipNetwork(deviceSeed, name, ipv4Range string) (NetworkConfig, er
 
 func JoinMembershipNetwork(token string) (NetworkConfig, error) {
 	invite, err := ParseInvite(token)
-	if err != nil || !invite.validAt(time.Now().UnixMilli()) {
+	if err != nil || !invite.ValidAt(time.Now().UnixMilli()) {
 		return NetworkConfig{}, ErrMembershipInvalid
 	}
 	id := invite.NetworkID.String()
@@ -178,25 +170,11 @@ func (current *network) lobbyIDLocked() RoomID {
 	if pending := current.membershipState.PendingJoin; pending != nil {
 		return pending.Invite.LobbyID()
 	}
-	return membershipLobbyID(current.id.RoomID, current.membershipState.Founder)
-}
-
-func (invite Invite) LobbyID() RoomID {
-	return membershipLobbyID(invite.NetworkID, invite.Founder)
-}
-
-func membershipLobbyID(room RoomID, founder DeviceID) RoomID {
-	public, valid := parseDevice(founder)
-	if !valid {
-		return RoomID{}
-	}
-	return RoomID(membershipDerive("lobby", room, public))
+	return mesh.MembershipLobbyID(current.id.RoomID, current.membershipState.Founder)
 }
 
 func (current *network) greatestEpochLocked() uint64 {
-	current.membership.mu.RLock()
-	defer current.membership.mu.RUnlock()
-	return current.membership.state.maxEpoch
+	return current.membership.MaxEpoch()
 }
 
 func (current *network) lobbyEnabledLocked() bool {
