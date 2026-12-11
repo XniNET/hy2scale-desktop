@@ -107,6 +107,9 @@ const historyMax = 300
 // New returns the control of client c, whose configuration f was read
 // from path; logs receives the daemon's log (NewLogBuf).
 func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
+	if c != nil {
+		return NewWithOverlayRoom(c, path, f, logs, c.Engine().RoomProvider())
+	}
 	return NewWithOverlayRoom(c, path, f, logs, nil)
 }
 

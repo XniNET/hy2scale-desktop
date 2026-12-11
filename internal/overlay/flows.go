@@ -80,11 +80,14 @@ func (manager *Manager) open(ctx context.Context, kind byte, source, target neti
 	ipv4 := current.id.AllocateIPv4(current.snapshotLocked())
 	var device DeviceID
 	var tag Tag
-	plane := current.relay
-	if plane != nil && current.ownsLocked(current.device, source.Addr(), ipv4) && source.Addr().BitLen() == target.Addr().BitLen() {
-		for candidate, live := range current.presence {
-			if current.ownsLocked(candidate, target.Addr(), ipv4) && current.validPeerLocked(candidate, live.tag) {
-				device, tag = candidate, live.tag
+	var plane *relay
+	if current.ownsLocked(current.device, source.Addr(), ipv4) && source.Addr().BitLen() == target.Addr().BitLen() {
+		for candidate := range current.records {
+			if !current.ownsLocked(candidate, target.Addr(), ipv4) {
+				continue
+			}
+			if selected, live := current.peerLocked(candidate, ""); selected != nil {
+				plane, device, tag = selected, candidate, live.tag
 				break
 			}
 		}

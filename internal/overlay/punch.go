@@ -109,8 +109,8 @@ func (plane *relay) punchDevice(tag Tag) DeviceID {
 	current := plane.current
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	for device, live := range current.presence {
-		if live.tag == tag && device != current.device && current.validPeerLocked(device, tag) {
+	for device, live := range plane.presence {
+		if live.tag == tag && device != current.device && plane.validPeerLocked(device, tag) {
 			return device
 		}
 	}
@@ -224,7 +224,7 @@ func (plane *relay) initiatePunch(device DeviceID, tag Tag, peer *punchPeer) {
 		return
 	}
 	token, ok := punchToken(result.Token)
-	if !ok || ctx.Err() != nil || !plane.current.validPeer(device, tag) || !usablePunchAddr(result.Addr.AddrPort(), plane.punchListener() != nil) {
+	if !ok || ctx.Err() != nil || !plane.validPeer(device, tag) || !usablePunchAddr(result.Addr.AddrPort(), plane.punchListener() != nil) {
 		result.Close()
 		return
 	}
@@ -309,7 +309,7 @@ func (plane *relay) receivePunch(frame Frame) {
 
 func (plane *relay) answerPunch(device DeviceID, tag Tag, id [16]byte, req punch.Msg, peer *punchPeer) {
 	defer plane.punch.finish(peer)
-	if !plane.current.validPeer(device, tag) || plane.packets.ctx.Err() != nil {
+	if !plane.validPeer(device, tag) || plane.packets.ctx.Err() != nil {
 		return
 	}
 	local := plane.packets.stream.Tag()
@@ -317,7 +317,7 @@ func (plane *relay) answerPunch(device DeviceID, tag Tag, id [16]byte, req punch
 		Ctx: plane.packets.ctx, Gatherer: plane.punchGatherer(nil), Birthday: punch.Birthday{Disable: true},
 		Serve: func(sockets []net.PacketConn, token string, _ punch.Msg, _ time.Duration) (<-chan struct{}, error) {
 			secret, ok := punchToken(token)
-			if !ok || plane.packets.ctx.Err() != nil || !plane.current.validPeer(device, tag) {
+			if !ok || plane.packets.ctx.Err() != nil || !plane.validPeer(device, tag) {
 				return nil, punch.ErrNoPath
 			}
 			key := plane.punchPathKey(tag, local, id, secret)
@@ -341,7 +341,7 @@ func (plane *relay) answerPunch(device DeviceID, tag Tag, id [16]byte, req punch
 }
 
 func (plane *relay) sendPunch(ctx context.Context, device DeviceID, tag Tag, kind byte, id [16]byte, value any) error {
-	if !plane.current.validPeer(device, tag) {
+	if !plane.validPeer(device, tag) {
 		return punch.ErrNoPath
 	}
 	payload, err := json.Marshal(value)

@@ -23,7 +23,7 @@
   "gateways.none": "게이트웨이 없음",
   "gateways.port": "포트",
   "gateways.portMap": "라우터 포트 매핑",
-  "gateways.punchHint": "홀 펀칭에는 시그널링 게이트웨이의 전체 접속이 필요합니다.",
+  "gateways.punchHint": "홀 펀칭은 대상 게이트웨이의 접속 자격 증명을 사용합니다.",
   "gateways.punchSignalHint": "이 게이트웨이로 끝나는 경로",
   "gateways.renameRules": "규칙이 아직 {{name}}을(를) 사용합니다",
   "gateways.retry": "지금 재시도",

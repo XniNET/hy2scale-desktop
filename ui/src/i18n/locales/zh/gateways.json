@@ -23,7 +23,7 @@
   "gateways.none": "暂无网关",
   "gateways.port": "端口",
   "gateways.portMap": "路由器端口映射",
-  "gateways.punchHint": "打洞需要信令网关授予完整接入。",
+  "gateways.punchHint": "打洞使用目标网关的接入凭据。",
   "gateways.punchSignalHint": "以此网关结尾的路径",
   "gateways.renameRules": "规则仍在使用 {{name}}",
   "gateways.retry": "立即重试",

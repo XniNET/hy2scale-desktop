@@ -1,0 +1,74 @@
+package engine
+
+import (
+	"context"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/FrankoonG/hy2scale/core/proto"
+	"github.com/xninets/hy2scale-desktop/internal/overlay"
+)
+
+func (e *Engine) RoomProvider() *overlay.CoreRoom {
+	return &overlay.CoreRoom{Targets: e.roomTargets, Dial: func(ctx context.Context, path string) (net.Conn, error) {
+		if !strings.Contains(path, "/") {
+			return e.node.DialTCP(ctx, path, proto.StreamRoom)
+		}
+		return e.node.DialVia(ctx, strings.Split(path, "/"), proto.StreamRoom)
+	}}
+}
+
+func (e *Engine) roomTargets() []overlay.RoomTarget {
+	config := e.treeConfig()
+	ids := make(map[string]string)
+	for _, peer := range e.node.Peers() {
+		ids[peer.Name] = peer.NodeID
+	}
+	var targets []overlay.RoomTarget
+	var walk func(string, int, time.Duration, map[string]bool)
+	walk = func(parent string, depth int, latency time.Duration, ancestors map[string]bool) {
+		if depth >= 10 || !config.Authorised(parent) {
+			return
+		}
+		for _, peer := range e.tree.Cached(parent) {
+			path := parent + "/" + peer.Name
+			if peer.Name == "" || strings.HasPrefix(peer.Name, proto.ClientSegmentPrefix) || strings.Contains(peer.Name, "/") ||
+				ancestors[peer.Name] || !peer.Connected || peer.Disabled || config.Paths[path].Disabled {
+				continue
+			}
+			distance := time.Duration(max(peer.LatencyMs, 0)) * time.Millisecond
+			if distance > 0 && latency > 0 {
+				distance += latency
+			} else {
+				distance = 0
+			}
+			_, derp := proto.DERPOf(peer.Attrs)
+			targets = append(targets, overlay.RoomTarget{NodeID: peer.Name, Path: path, Latency: distance, DERP: derp})
+			ancestors[peer.Name] = true
+			walk(path, depth+1, distance, ancestors)
+			delete(ancestors, peer.Name)
+		}
+	}
+	for _, gateway := range e.Gateways() {
+		if !gateway.Connected || gateway.Phase == "disabled" {
+			continue
+		}
+		path := gateway.Actual
+		if path == "" {
+			path = gateway.Name
+		}
+		if strings.HasPrefix(path, proto.ClientSegmentPrefix) || config.Paths[path].Disabled {
+			continue
+		}
+		id := ids[path]
+		if id == "" {
+			id = path
+		}
+		latency := time.Duration(max(gateway.LatencyMs, 0)) * time.Millisecond
+		_, derp := proto.DERPOf(e.node.PeerAttrs(path))
+		targets = append(targets, overlay.RoomTarget{NodeID: id, Path: path, Latency: latency, DERP: derp, Gateway: true})
+		walk(path, 1, latency, map[string]bool{config.SelfID: true, id: true, path: true})
+	}
+	return targets
+}

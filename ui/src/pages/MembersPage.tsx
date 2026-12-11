@@ -11,7 +11,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  ExitModal, MemberPath, NetworkTitle, NetworkTools, exitSummary, memberFields, onlineCount, others,
+  DERPModal, ExitModal, MemberPath, NetworkTitle, NetworkTools, exitSummary, memberFields, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import MemberMap from '@/components/network/MemberMap';
@@ -123,6 +123,7 @@ function NetworkView({ n, a, member, setMember }: {
   const [view, setViewState] = useState<View>(() => (readStored(VIEW_KEY) === 'map' ? 'map' : 'list'));
   const setView = (v: View) => { writeStored(VIEW_KEY, v); setViewState(v); };
   const [exitOpen, setExitOpen] = useState(false);
+  const [derpOpen, setDERPOpen] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
   const sel = others(n).find((m) => m.device === member) ?? null;
@@ -168,6 +169,11 @@ function NetworkView({ n, a, member, setMember }: {
           { key: 'p4', label: `${t('net.prefix')} IPv4`, value: <span className="mono">{n.ipv4_prefix}</span> },
           { key: 'p6', label: `${t('net.prefix')} IPv6`, value: <span className="mono">{n.ipv6_prefix}</span> },
           { key: 'on', label: t('net.members'), value: t('net.onlineOf', { on: onlineCount(n), all: others(n).length }) },
+          { key: 'derp', label: t('net.derp'), value: (
+            <span className="mbr-exit" title={n.derp?.join(', ')}>
+              {n.derp?.length ? t('net.derpManual', { count: n.derp.length }) : t('net.derpAuto')}
+              <Button size="sm" variant="ghost" onClick={() => setDERPOpen(true)}>{t('net.exitEdit')}</Button></span>
+          ) },
           { key: 'exit', label: t('net.exitVia'), value: (
             <span className="mbr-exit">{exitSummary(n, t)}
               <Button size="sm" variant="ghost" onClick={() => setExitOpen(true)}>{t('net.exitEdit')}</Button></span>
@@ -192,6 +198,7 @@ function NetworkView({ n, a, member, setMember }: {
       </Card>
 
       <ExitModal n={exitOpen ? n : null} onClose={() => setExitOpen(false)} a={a} />
+      {derpOpen && <DERPModal n={n} onClose={() => setDERPOpen(false)} a={a} />}
       <Modal open={!!shown} onClose={() => setDetail(null)}
         title={shown ? (shown.path === 'local' ? shown.name : `@${shown.name}`) : ''}
         footer={<Button onClick={() => setDetail(null)}>{t('app.close')}</Button>}>

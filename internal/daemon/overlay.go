@@ -188,6 +188,7 @@ type patchNetwork struct {
 	Enabled    *bool           `json:"enabled"`
 	AllowExit  *bool           `json:"allow_exit"`
 	AllowRelay *bool           `json:"allow_relay"`
+	DERP       json.RawMessage `json:"derp"`
 	Exit       json.RawMessage `json:"exit"`
 }
 
@@ -302,6 +303,11 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 	if !readOverlayJSON(w, r, &req) {
 		return
 	}
+	var derp []string
+	if req.DERP != nil && (json.Unmarshal(req.DERP, &derp) != nil || derp == nil) {
+		writeErr(w, http.StatusBadRequest, errors.New("invalid network DERP paths"))
+		return
+	}
 	var exit *overlay.ExitConfig
 	if req.Exit != nil && !decodeOverlayJSON(json.NewDecoder(bytes.NewReader(req.Exit)), &exit) {
 		writeErr(w, http.StatusBadRequest, errors.New("invalid network exit"))
@@ -324,6 +330,9 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.AllowRelay != nil {
 			network.AllowRelay = *req.AllowRelay
+		}
+		if derp != nil {
+			network.DERP = derp
 		}
 		if req.Exit != nil {
 			network.Exit = exit

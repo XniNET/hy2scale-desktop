@@ -38,6 +38,9 @@ var ErrUnreachable = errors.New("overlay peer is unavailable")
 type InboundDial func(context.Context, string, netip.AddrPort, netip.AddrPort) (net.Conn, error)
 
 type relay struct {
+	roomID    string
+	presence  map[DeviceID]presence
+	discovery *discoveryPlane
 	current   *network
 	manager   *Manager
 	packets   *relayPacketConn
@@ -91,7 +94,7 @@ func (plane *relay) serve() {
 		}
 		remote, ok := connection.RemoteAddr().(relayAddr)
 		public := peerPublic(connection.ConnectionState().TLS)
-		if !ok || len(public) == 0 || !plane.current.validPeer(hex.EncodeToString(public), Tag(remote)) {
+		if !ok || len(public) == 0 || !plane.validPeer(hex.EncodeToString(public), Tag(remote)) {
 			connection.CloseWithError(1, "unknown member")
 			continue
 		}
@@ -107,15 +110,15 @@ func peerPublic(state tls.ConnectionState) ed25519.PublicKey {
 	return public
 }
 
-func (current *network) validPeer(device DeviceID, tag Tag) bool {
-	current.mu.Lock()
-	defer current.mu.Unlock()
-	return current.validPeerLocked(device, tag)
+func (plane *relay) validPeer(device DeviceID, tag Tag) bool {
+	plane.current.mu.Lock()
+	defer plane.current.mu.Unlock()
+	return plane.validPeerLocked(device, tag)
 }
 
-func (current *network) validPeerLocked(device DeviceID, tag Tag) bool {
-	live := current.presence[device]
-	return tag != (Tag{}) && current.ctx.Err() == nil && current.joined && live.tag == tag && time.Since(live.seen) < onlineTTL
+func (plane *relay) validPeerLocked(device DeviceID, tag Tag) bool {
+	live := plane.presence[device]
+	return tag != (Tag{}) && plane.packets.ctx.Err() == nil && live.tag == tag && time.Since(live.seen) < onlineTTL
 }
 
 func (plane *relay) serveConnection(ctx context.Context, connection *quic.Conn, device DeviceID, tag Tag) {
@@ -176,7 +179,7 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	if isExit {
 		targetAllowed = exitCtx != nil && usableExitTarget(target.Addr())
 	}
-	allowed := current.validPeerLocked(device, tag) && current.ownsLocked(device, source.Addr(), ipv4) && targetAllowed && source.Addr().BitLen() == target.Addr().BitLen()
+	allowed := plane.validPeerLocked(device, tag) && current.ownsLocked(device, source.Addr(), ipv4) && targetAllowed && source.Addr().BitLen() == target.Addr().BitLen()
 	current.mu.Unlock()
 	if !allowed || (isExit && plane.manager.Covers(target.Addr())) {
 		wire.Write([]byte{0})

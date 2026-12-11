@@ -362,9 +362,10 @@ export interface ClientNetwork {
   allow_exit: boolean;
   /** members may reach others through this device (@this/@other) */
   allow_relay: boolean;
+  derp: string[];
   exit: ClientNetworkExit | null;
-  /** online, waiting_for_room ... */
-  state: string;
+  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error';
+  reason?: string;
   device: string;
   ipv4: string;
   ipv6: string;
@@ -378,6 +379,7 @@ export interface ClientNetworkPatch {
   enabled?: boolean;
   allow_exit?: boolean;
   allow_relay?: boolean;
+  derp?: string[];
   exit?: ClientNetworkExit | null;
 }
 

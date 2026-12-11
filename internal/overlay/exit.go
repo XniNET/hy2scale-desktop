@@ -68,7 +68,7 @@ func (manager *Manager) DialConfiguredExit(ctx context.Context, protocol string,
 	if current == nil {
 		return nil, false, nil
 	}
-	conn, err := dialMemberExit(ctx, current, device, protocol, sourcePort, target)
+	conn, err := dialMemberExit(ctx, current, device, "", protocol, sourcePort, target)
 	return conn, true, err
 }
 
@@ -80,10 +80,10 @@ func (manager *Manager) DialMemberExit(ctx context.Context, room RoomID, device 
 	if current == nil || manager.Covers(target.Addr()) {
 		return nil, ErrUnreachable
 	}
-	return dialMemberExit(ctx, current, device, protocol, sourcePort, target)
+	return dialMemberExit(ctx, current, device, "", protocol, sourcePort, target)
 }
 
-func dialMemberExit(ctx context.Context, current *network, device DeviceID, protocol string, sourcePort uint16, target netip.AddrPort) (net.Conn, error) {
+func dialMemberExit(ctx context.Context, current *network, device DeviceID, path, protocol string, sourcePort uint16, target netip.AddrPort) (net.Conn, error) {
 	var kind byte
 	switch protocol {
 	case "tcp":
@@ -97,8 +97,8 @@ func dialMemberExit(ctx context.Context, current *network, device DeviceID, prot
 		return nil, ErrUnreachable
 	}
 	current.mu.Lock()
-	plane, live := current.relay, current.presence[device]
-	allowed := current.cfg.Enabled && plane != nil && current.validPeerLocked(device, live.tag) && current.records[device].Exit.Value == "true"
+	plane, live := current.peerLocked(device, path)
+	allowed := current.cfg.Enabled && plane != nil && current.records[device].Exit.Value == "true"
 	source := current.id.DeviceIPv6(current.device)
 	if target.Addr().Is4() {
 		source = current.id.AllocateIPv4(current.snapshotLocked())[current.device]

@@ -23,7 +23,7 @@
   "gateways.none": "No gateways",
   "gateways.port": "Port",
   "gateways.portMap": "Router port mapping",
-  "gateways.punchHint": "Punching needs full access on the signalling gateway.",
+  "gateways.punchHint": "Punching uses the target gateway’s credentials.",
   "gateways.punchSignalHint": "Path ending at this gateway",
   "gateways.renameRules": "Rules still use {{name}}",
   "gateways.retry": "Retry now",

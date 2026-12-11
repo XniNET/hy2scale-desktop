@@ -7,24 +7,37 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
-const maxMemberFrame = 2048
+const maxMemberFrame = 8192
 
 type memberMessage struct {
-	Record Record `json:"record"`
-	Time   int64  `json:"time,omitempty"`
-	Proof  []byte `json:"proof,omitempty"`
+	Record   Record   `json:"record"`
+	Time     int64    `json:"time,omitempty"`
+	Proof    []byte   `json:"proof,omitempty"`
+	Rooms    []string `json:"rooms,omitempty"`
+	ProofTag *Tag     `json:"proof_tag,omitempty"`
+}
+
+type roomAnnouncement struct {
+	nodes   []string
+	time    int64
+	message memberMessage
 }
 
 func frameAAD(room RoomID, sender Tag) []byte {
 	return append(append([]byte(domain+"membership/"), room[:]...), sender[:]...)
 }
 
-func liveProof(id Identity, tag Tag, millis int64) []byte {
+func liveProof(id Identity, tag Tag, millis int64, rooms []string) []byte {
 	proof := append([]byte(domain+"presence/"), id.RoomID[:]...)
-	return binary.BigEndian.AppendUint64(append(proof, tag[:]...), uint64(millis))
+	proof = binary.BigEndian.AppendUint64(append(proof, tag[:]...), uint64(millis))
+	for _, node := range rooms {
+		proof = append(append(proof, byte(len(node))), node...)
+	}
+	return proof
 }
 
 func memberCipher(id Identity) cipher.AEAD {
@@ -58,32 +71,10 @@ func (manager *Manager) persist(current *network) {
 	}
 }
 
-func (manager *Manager) run(current *network) {
+func (manager *Manager) syncMembers(ctx context.Context, current *network, stream MemberStream, target RoomTarget) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	for current.ctx.Err() == nil {
-		manager.persist(current)
-		current.mu.Lock()
-		enabled := current.cfg.Enabled
-		current.mu.Unlock()
-		if manager.room != nil && enabled {
-			joinCtx, cancel := context.WithTimeout(current.ctx, 5*time.Second)
-			stream, err := manager.room.Join(joinCtx, current.id.RoomID)
-			cancel()
-			if err == nil {
-				manager.syncMembers(current, stream, ticker.C)
-			}
-		}
-		select {
-		case <-current.ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func (manager *Manager) syncMembers(current *network, stream MemberStream, ticks <-chan time.Time) {
-	ctx, cancel := context.WithCancel(current.ctx)
+	ctx, cancel := context.WithCancel(ctx)
 	defer stream.Close()
 	defer cancel()
 	plane, err := newRelay(ctx, manager, current, stream)
@@ -91,16 +82,17 @@ func (manager *Manager) syncMembers(current *network, stream MemberStream, ticks
 		return
 	}
 	defer plane.close()
-	discovery := manager.startDiscovery(ctx, current, stream)
-	defer discoveryPlanes.Delete(current)
+	plane.roomID = target.NodeID
+	plane.presence = make(map[DeviceID]presence)
+	plane.discovery = manager.startDiscovery(ctx, plane)
 	current.mu.Lock()
-	current.joined = true
-	current.relay = plane
+	current.rooms[target.NodeID] = plane
 	current.mu.Unlock()
 	defer func() {
 		current.mu.Lock()
-		current.joined = false
-		current.relay = nil
+		if current.rooms[target.NodeID] == plane {
+			delete(current.rooms, target.NodeID)
+		}
 		current.mu.Unlock()
 	}()
 	aead := memberCipher(current.id)
@@ -112,19 +104,30 @@ func (manager *Manager) syncMembers(current *network, stream MemberStream, ticks
 			if err != nil {
 				return
 			}
+			if frame.Left {
+				current.mu.Lock()
+				for device, live := range plane.presence {
+					if live.tag == frame.Sender {
+						live.tag, live.seen = Tag{}, time.Time{}
+						plane.presence[device] = live
+					}
+				}
+				current.mu.Unlock()
+				continue
+			}
 			if len(frame.Body) == 0 {
 				continue
 			}
 			switch frame.Body[0] {
 			case 0:
 				frame.Body = frame.Body[1:]
-				current.receiveMember(aead, frame, time.Now())
+				plane.receiveMember(aead, frame, time.Now())
 			case relayPacket:
 				plane.packets.receive(frame)
 			case punchFrame:
 				plane.receivePunch(frame)
 			case discoveryFrame:
-				discovery.offer(frame)
+				plane.discovery.offer(frame)
 			}
 		}
 	}()
@@ -135,12 +138,31 @@ func (manager *Manager) syncMembers(current *network, stream MemberStream, ticks
 		record := current.records[current.device]
 		records := current.snapshotLocked()
 		var peers []Tag
-		for device, live := range current.presence {
-			if device != current.device && current.validPeerLocked(device, live.tag) {
+		for device, live := range plane.presence {
+			if device != current.device && plane.validPeerLocked(device, live.tag) {
 				peers = append(peers, live.tag)
 			}
 		}
+		var rooms []string
+		for name, joined := range current.rooms {
+			if name != "" && len(name) <= 63 && joined.packets.ctx.Err() == nil {
+				rooms = append(rooms, name)
+			}
+		}
+		var gossip []memberMessage
+		for range min(4, len(records)) {
+			member := records[position%len(records)]
+			position = (position + 1) % len(records)
+			if member.Device != current.device {
+				message := memberMessage{Record: member}
+				if announcement := current.announced[member.Device]; len(announcement.nodes) != 0 && time.Since(time.UnixMilli(announcement.time)) < onlineTTL {
+					gossip = append(gossip, announcement.message)
+				}
+				gossip = append(gossip, message)
+			}
+		}
 		current.mu.Unlock()
+		slices.Sort(rooms)
 		for _, peer := range peers {
 			plane.runPunch(peer)
 		}
@@ -154,24 +176,20 @@ func (manager *Manager) syncMembers(current *network, stream MemberStream, ticks
 			defer stop()
 			_ = stream.Send(sendCtx, Tag{}, aead.Seal([]byte{0}, nil, body, frameAAD(current.id.RoomID, tag)))
 		}
-		send(memberMessage{Record: record, Time: millis, Proof: ed25519.Sign(current.key, liveProof(current.id, tag, millis))})
-		for range min(4, len(records)) {
-			member := records[position%len(records)]
-			position = (position + 1) % len(records)
-			if member.Device != current.device {
-				send(memberMessage{Record: member})
-			}
+		send(memberMessage{Record: record, Time: millis, Rooms: rooms, Proof: ed25519.Sign(current.key, liveProof(current.id, tag, millis, rooms))})
+		for _, message := range gossip {
+			send(message)
 		}
-		manager.persist(current)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticks:
+		case <-ticker.C:
 		}
 	}
 }
 
-func (current *network) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) {
+func (plane *relay) receiveMember(aead cipher.AEAD, frame Frame, now time.Time) {
+	current := plane.current
 	if frame.Sender == (Tag{}) || len(frame.Body) > maxMemberFrame {
 		return
 	}
@@ -184,11 +202,23 @@ func (current *network) receiveMember(aead cipher.AEAD, frame Frame, now time.Ti
 		return
 	}
 	if message.Time != 0 {
+		if len(message.Rooms) > maxDERPPaths || !slices.IsSorted(message.Rooms) {
+			return
+		}
+		for _, node := range message.Rooms {
+			if len(node) == 0 || len(node) > 63 {
+				return
+			}
+		}
 		if message.Time < now.Add(-onlineTTL).UnixMilli() || message.Time > now.Add(onlineTTL).UnixMilli() {
 			return
 		}
 		public, _ := parseDevice(message.Record.Device)
-		if !ed25519.Verify(public, liveProof(current.id, frame.Sender, message.Time), message.Proof) {
+		tag := frame.Sender
+		if message.ProofTag != nil {
+			tag = *message.ProofTag
+		}
+		if tag == (Tag{}) || !ed25519.Verify(public, liveProof(current.id, tag, message.Time, message.Rooms), message.Proof) {
 			return
 		}
 	}
@@ -199,9 +229,16 @@ func (current *network) receiveMember(aead cipher.AEAD, frame Frame, now time.Ti
 	}
 	current.mergeLocked(message.Record)
 	member := current.records[message.Record.Device]
-	previous := current.presence[member.Device]
-	if member.Device != "" && message.Time > previous.time {
-		current.presence[member.Device] = presence{tag: frame.Sender, time: message.Time, seen: now}
+	if message.Time > current.announced[member.Device].time {
+		forward := message
+		if forward.ProofTag == nil {
+			forward.ProofTag = &frame.Sender
+		}
+		current.announced[member.Device] = roomAnnouncement{nodes: message.Rooms, time: message.Time, message: forward}
+	}
+	previous := plane.presence[member.Device]
+	if member.Device != "" && message.ProofTag == nil && message.Time > previous.time {
+		plane.presence[member.Device] = presence{tag: frame.Sender, time: message.Time, seen: now}
 		if now.UnixMilli()-member.LastSeen >= 60_000 || now.Sub(previous.seen) >= onlineTTL {
 			member.LastSeen = now.UnixMilli()
 			current.mergeLocked(member)

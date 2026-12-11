@@ -116,8 +116,35 @@ export function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActi
 
 export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const { t } = useTranslation();
+  const status = n.state === 'waiting_for_room' && n.reason
+    ? t(`net.state.${n.reason}`, { defaultValue: t('net.state.waiting_for_room') })
+    : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
   return <span className="net-title">{n.name}
-    <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}>{t(n.enabled ? `net.state.${n.state}` : 'net.disabled', { defaultValue: n.state })}</Badge></span>;
+    <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}>{n.enabled ? status : t('net.disabled')}</Badge></span>;
+}
+
+export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => void; a: NetworkActions }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(() => (n.derp ?? []).join('\n'));
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const derp = text.split('\n').map((line) => line.trim()).filter(Boolean);
+    const ok = await a.patch(n.id, { derp });
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={`${t('net.derp')} · ${n.name}`}
+      footer={<>
+        <Button onClick={onClose}>{t('app.cancel')}</Button>
+        <Button variant="primary" loading={busy} onClick={save}>{t('app.save')}</Button>
+      </>}>
+      <FormGroup label={t('net.derp')} hint={t('net.derpHint')}>
+        <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} className="mono" aria-label={t('net.derp')} />
+      </FormGroup>
+    </Modal>
+  );
 }
 
 /** Members other than this device. */

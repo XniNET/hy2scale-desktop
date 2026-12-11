@@ -15,6 +15,7 @@ type Tag [16]byte
 type Frame struct {
 	Sender Tag
 	Body   []byte
+	Left   bool
 }
 
 // Room joins a relay room by ID. The caller owns the returned stream and must close it.

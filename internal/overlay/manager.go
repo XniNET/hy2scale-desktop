@@ -23,6 +23,8 @@ type NetworkView struct {
 	AllowRelay bool         `json:"allow_relay"`
 	Exit       *ExitConfig  `json:"exit"`
 	State      string       `json:"state"`
+	Reason     string       `json:"reason,omitempty"`
+	DERP       []string     `json:"derp"`
 	Device     DeviceID     `json:"device"`
 	IPv4       netip.Addr   `json:"ipv4"`
 	IPv6       netip.Addr   `json:"ipv6"`
@@ -58,24 +60,25 @@ type Manager struct {
 }
 
 type network struct {
-	mu        sync.Mutex
-	id        Identity
-	key       ed25519.PrivateKey
-	device    DeviceID
-	cfg       NetworkConfig
-	cancel    context.CancelFunc
-	ctx       context.Context
-	exitCtx   context.Context
-	stopExit  context.CancelFunc
-	relayCtx  context.Context
-	stopRelay context.CancelFunc
-	joined    bool
-	relay     *relay
-	clock     Stamp
-	records   map[DeviceID]Record
-	presence  map[DeviceID]presence
-	revision  uint64
-	saved     uint64
+	mu         sync.Mutex
+	id         Identity
+	key        ed25519.PrivateKey
+	device     DeviceID
+	cfg        NetworkConfig
+	cancel     context.CancelFunc
+	ctx        context.Context
+	exitCtx    context.Context
+	stopExit   context.CancelFunc
+	relayCtx   context.Context
+	stopRelay  context.CancelFunc
+	rooms      map[string]*relay
+	roomState  string
+	roomReason string
+	clock      Stamp
+	records    map[DeviceID]Record
+	announced  map[DeviceID]roomAnnouncement
+	revision   uint64
+	saved      uint64
 }
 
 type presence struct {
@@ -136,7 +139,7 @@ func (manager *Manager) Apply(cfg Config) error {
 		if start {
 			ctx, cancel := context.WithCancel(context.Background())
 			replacement := &network{id: id, key: key, device: device, ctx: ctx, cancel: cancel,
-				records: make(map[DeviceID]Record), presence: make(map[DeviceID]presence)}
+				records: make(map[DeviceID]Record), rooms: make(map[string]*relay), announced: make(map[DeviceID]roomAnnouncement)}
 			if current != nil {
 				current.cancel()
 				current.mu.Lock()
@@ -180,7 +183,7 @@ func (manager *Manager) Apply(cfg Config) error {
 		current.mu.Unlock()
 		next[id.RoomID] = current
 		if start {
-			go manager.run(current)
+			go manager.runRooms(current)
 		}
 	}
 	for id, current := range manager.networks {
@@ -226,12 +229,11 @@ func (manager *Manager) List() []NetworkView {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	views := make([]NetworkView, 0, len(manager.networks))
-	now := time.Now()
 	for _, current := range manager.networks {
 		current.mu.Lock()
 		config := current.cfg
 		view := NetworkView{ID: current.id.RoomID.String(), Name: config.Name, Enabled: config.Enabled, AllowExit: config.AllowExit, AllowRelay: config.AllowRelay,
-			Exit: config.Exit, Device: current.device, IPv4Prefix: current.id.IPv4, IPv6Prefix: current.id.IPv6, State: "off", Members: []MemberView{}}
+			Exit: config.Exit, Device: current.device, IPv4Prefix: current.id.IPv4, IPv6Prefix: current.id.IPv6, State: "off", Members: []MemberView{}, DERP: append([]string{}, config.DERP...)}
 		if config.Exit != nil {
 			exit := *config.Exit
 			exit.Prefixes = slices.Clone(exit.Prefixes)
@@ -239,15 +241,15 @@ func (manager *Manager) List() []NetworkView {
 		}
 		if config.Enabled {
 			view.State = "waiting_for_room"
-			if current.joined {
-				view.State = "online"
+			if current.roomState != "" {
+				view.State, view.Reason = current.roomState, current.roomReason
 			}
 		}
 		records := current.snapshotLocked()
 		addresses := current.id.AllocateIPv4(records)
 		view.IPv4, view.IPv6 = addresses[current.device], current.id.DeviceIPv6(current.device)
 		for _, record := range records {
-			live := current.presence[record.Device]
+			plane, live := current.peerLocked(record.Device, "")
 			member := MemberView{Device: record.Device, Name: record.Name.Value, IPv4: addresses[record.Device],
 				IPv6: current.id.DeviceIPv6(record.Device), AllowExit: record.Exit.Value == "true", AllowRelay: record.Relay.Value == "true", Path: "offline"}
 			if latest := max(record.LastSeen, live.seen.UnixMilli()); latest > 0 {
@@ -256,13 +258,12 @@ func (manager *Manager) List() []NetworkView {
 			}
 			if record.Device == current.device {
 				member.Online, member.Path = config.Enabled, "local"
-			} else if current.joined && !live.seen.IsZero() && now.Sub(live.seen) < onlineTTL {
+			} else if plane != nil {
 				member.Online, member.Path = true, "relayed"
-				if current.relay != nil {
-					if path, _, latency := current.relay.packets.direct(live.tag); path != nil {
-						ms := latency.Milliseconds()
-						member.Path, member.LatencyMS = "direct", &ms
-					}
+				view.State, view.Reason = "online", ""
+				if path, _, latency := plane.packets.direct(live.tag); path != nil {
+					ms := latency.Milliseconds()
+					member.Path, member.LatencyMS = "direct", &ms
 				}
 			}
 			view.Members = append(view.Members, member)
@@ -272,6 +273,33 @@ func (manager *Manager) List() []NetworkView {
 	}
 	slices.SortFunc(views, func(left, right NetworkView) int { return cmp.Compare(left.Name, right.Name) })
 	return views
+}
+
+func (current *network) peerLocked(device DeviceID, nodeID string) (*relay, presence) {
+	return current.routePeerLocked([]DeviceID{device}, nodeID)
+}
+
+func (current *network) routePeerLocked(devices []DeviceID, nodeID string) (*relay, presence) {
+	if !current.cfg.Enabled || current.ctx.Err() != nil {
+		return nil, presence{}
+	}
+	var best *relay
+	var live presence
+	var bestDirect bool
+	for id, plane := range current.rooms {
+		if nodeID != "" && id != nodeID {
+			continue
+		}
+		if slices.ContainsFunc(devices, func(device DeviceID) bool { return !plane.validPeerLocked(device, plane.presence[device].tag) }) {
+			continue
+		}
+		presence := plane.presence[devices[0]]
+		direct, _, _ := plane.packets.direct(presence.tag)
+		if best == nil || (direct != nil && !bestDirect) || ((direct != nil) == bestDirect && id < best.roomID) {
+			best, live, bestDirect = plane, presence, direct != nil
+		}
+	}
+	return best, live
 }
 
 func (manager *Manager) Close() {

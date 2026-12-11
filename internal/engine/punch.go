@@ -24,9 +24,6 @@ func samePunch(a, b *PunchConfig) bool {
 }
 
 func (e *Engine) punchPathAllowed(path []string) error {
-	if e.node.IsRestricted(path[0]) {
-		return fmt.Errorf("gateway %q is restricted: punching requires full node access", path[0])
-	}
 	cfg := e.Config()
 	seen := make(map[string]bool, len(path))
 	for index, name := range path {
@@ -49,6 +46,7 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 	gateway := gs.cfg
 	request := punch.Request{Target: gateway.Name, Family: gateway.Punch.Family, RequireCreds: true}
 	pathErr := punch.ErrNoPath
+	var credsErr error
 	for _, signal := range gateway.Punch.Signal {
 		path := strings.Split(signal, "/")
 		if path[len(path)-1] != gateway.Name || slices.Contains(path, "") {
@@ -58,9 +56,18 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 			pathErr = fmt.Errorf("%w: %s: %v", punch.ErrNoPath, signal, err)
 			continue
 		}
+		if len(path) > 1 && e.node.IsRestricted(path[0]) {
+			if peer, known := e.exit.NodeInfoAt(path); known && peer.Attrs[proto.AttrPunchCreds] == nil {
+				credsErr = fmt.Errorf("%w: %s does not advertise punch credentials", punch.ErrNoCreds, signal)
+				continue
+			}
+		}
 		request.Signal = append(request.Signal, path)
 	}
 	if len(request.Signal) == 0 {
+		if credsErr != nil {
+			return "", credsErr
+		}
 		return "", pathErr
 	}
 	call := punch.DialCaller(func(ctx context.Context, path []string) (net.Conn, error) {
@@ -124,7 +131,7 @@ func (e *Engine) punchReflectors(ctx context.Context, target string) []punch.Ref
 		if name == "" {
 			name = gateway.Name
 		}
-		if name != target && e.node.HasPeer(name) && !e.node.IsRestricted(name) && len(state.cfg.Addrs) > 0 {
+		if name != target && e.node.HasPeer(name) && len(state.cfg.Addrs) > 0 {
 			reflectors = append(reflectors, punch.Reflector{Name: name, Path: []string{name}, Addrs: state.cfg.Addrs})
 		}
 	}

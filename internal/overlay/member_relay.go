@@ -37,19 +37,19 @@ func (plane *relay) openMemberExit(ctx context.Context, route []DeviceID, protoc
 		return nil, err
 	}
 	current.mu.Lock()
-	first := current.presence[route[0]].tag
+	first := plane.presence[route[0]].tag
 	sourceAddr := current.id.DeviceIPv6(current.device)
 	if target.Addr().Is4() {
 		sourceAddr = current.id.AllocateIPv4(current.snapshotLocked())[current.device]
 	}
-	valid := current.cfg.Enabled && current.relay == plane && sourceAddr.IsValid()
+	valid := current.cfg.Enabled && current.rooms[plane.roomID] == plane && sourceAddr.IsValid()
 	for index, device := range route {
 		record := current.records[device]
 		permitted := record.Relay.Value == "true"
 		if index == len(route)-1 {
 			permitted = record.Exit.Value == "true"
 		}
-		valid = valid && permitted && current.validPeerLocked(device, current.presence[device].tag)
+		valid = valid && permitted && plane.validPeerLocked(device, plane.presence[device].tag)
 	}
 	current.mu.Unlock()
 	if !valid {
@@ -167,7 +167,7 @@ func (plane *relay) serveMemberRelay(ctx context.Context, root *memberRelayStrea
 			origin = hex.EncodeToString(public)
 			current.mu.Lock()
 			defer current.mu.Unlock()
-			if origin == current.device || !current.validPeerLocked(origin, current.presence[origin].tag) {
+			if origin == current.device || !plane.validPeerLocked(origin, plane.presence[origin].tag) {
 				return ErrUnreachable
 			}
 			return nil
@@ -186,8 +186,8 @@ func (plane *relay) serveMemberRelay(ctx context.Context, root *memberRelayStrea
 		return
 	}
 	current.mu.Lock()
-	originTag := current.presence[origin].tag
-	valid := current.validPeerLocked(sender, senderTag) && current.validPeerLocked(origin, originTag)
+	originTag := plane.presence[origin].tag
+	valid := plane.validPeerLocked(sender, senderTag) && plane.validPeerLocked(origin, originTag)
 	if index == len(route)-1 {
 		current.mu.Unlock()
 		if !valid {
@@ -200,13 +200,13 @@ func (plane *relay) serveMemberRelay(ctx context.Context, root *memberRelayStrea
 		return
 	}
 	next := route[index+1]
-	nextTag := current.presence[next].tag
+	nextTag := plane.presence[next].tag
 	permission := current.relayCtx
 	nextAllowed := current.records[next].Relay.Value == "true"
 	if index+1 == len(route)-1 {
 		nextAllowed = current.records[next].Exit.Value == "true"
 	}
-	valid = valid && current.validPeerLocked(next, nextTag) && nextAllowed && permission != nil && permission.Err() == nil
+	valid = valid && plane.validPeerLocked(next, nextTag) && nextAllowed && permission != nil && permission.Err() == nil
 	current.mu.Unlock()
 	if !valid {
 		return
@@ -236,7 +236,7 @@ func (plane *relay) serveMemberRelay(ctx context.Context, root *memberRelayStrea
 }
 
 func (plane *relay) beginMemberRelay(ctx context.Context, device DeviceID, tag Tag) (*memberRelayStream, error) {
-	if !plane.current.validPeer(device, tag) {
+	if !plane.validPeer(device, tag) {
 		return nil, ErrUnreachable
 	}
 	connection, err := plane.connect(ctx, device, tag)

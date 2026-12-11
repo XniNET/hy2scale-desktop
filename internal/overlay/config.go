@@ -5,6 +5,15 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	maxDERPPaths    = 16
+	maxDERPHops     = 10
+	maxDERPHopBytes = 63
 )
 
 type Config struct {
@@ -19,6 +28,7 @@ type NetworkConfig struct {
 	Enabled    bool        `yaml:"enabled" json:"enabled"`
 	AllowExit  bool        `yaml:"allow_exit,omitempty" json:"allow_exit"`
 	AllowRelay bool        `yaml:"allow_relay,omitempty" json:"allow_relay"`
+	DERP       []string    `yaml:"derp,omitempty" json:"derp"`
 	Exit       *ExitConfig `yaml:"exit,omitempty" json:"exit"`
 	Members    []Record    `yaml:"members,omitempty" json:"-"`
 }
@@ -33,6 +43,7 @@ func (cfg Config) Clone() Config {
 	cfg.Networks = slices.Clone(cfg.Networks)
 	for index := range cfg.Networks {
 		network := &cfg.Networks[index]
+		network.DERP = slices.Clone(network.DERP)
 		network.Members = slices.Clone(network.Members)
 		if network.Exit != nil {
 			exit := *network.Exit
@@ -60,6 +71,30 @@ func ValidateConfig(cfg Config) error {
 	return err
 }
 
+func validDERPPaths(paths []string) bool {
+	if len(paths) > maxDERPPaths {
+		return false
+	}
+	seen := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		if seen[path] || len(path) > maxDERPHops*(maxDERPHopBytes+1)-1 || strings.Count(path, "/") >= maxDERPHops {
+			return false
+		}
+		seen[path] = true
+		hops := make(map[string]bool)
+		for hop := range strings.SplitSeq(path, "/") {
+			if hop == "" || hop == "." || hop == ".." || len(hop) > maxDERPHopBytes || hops[hop] ||
+				strings.ContainsAny(hop, `@#_\`) || !utf8.ValidString(hop) || strings.ContainsFunc(hop, func(letter rune) bool {
+				return !unicode.IsGraphic(letter) || unicode.IsSpace(letter)
+			}) {
+				return false
+			}
+			hops[hop] = true
+		}
+	}
+	return true
+}
+
 func validateConfig(cfg Config, cached map[string]Identity) (map[string]Identity, error) {
 	if len(cfg.Networks) > 32 || (cfg.DeviceName != "" && !ValidateName(cfg.DeviceName)) {
 		return nil, errors.New("invalid overlay device name or too many networks")
@@ -76,6 +111,9 @@ func validateConfig(cfg Config, cached map[string]Identity) (map[string]Identity
 	for _, network := range cfg.Networks {
 		if !ValidateName(network.Name) || names[network.Name] || len(network.Members) > maxMembers {
 			return nil, errors.New("invalid or duplicate network name, or too many members")
+		}
+		if !validDERPPaths(network.DERP) {
+			return nil, errors.New("invalid DERP paths")
 		}
 		names[network.Name] = true
 		id, found := cached[network.Code]

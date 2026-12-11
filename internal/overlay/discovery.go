@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"net/netip"
-	"sync"
 	"time"
 )
 
@@ -81,12 +80,14 @@ type discoveryPlane struct {
 	ctx    context.Context
 	stream MemberStream
 	aead   cipher.AEAD
-	send   chan DiscoveryDatagram
+	send   chan discoverySend
 	recv   chan Frame
 }
 
-// Planes live only for the duration of a joined member stream.
-var discoveryPlanes sync.Map // *network -> *discoveryPlane
+type discoverySend struct {
+	datagram DiscoveryDatagram
+	to       Tag
+}
 
 type DiscoveryReceiver func(DiscoveryDatagram)
 
@@ -141,17 +142,18 @@ func (manager *Manager) ForwardDiscovery(datagram DiscoveryDatagram, multicast, 
 		}
 	}
 	if selected != nil {
-		if value, ok := discoveryPlanes.Load(selected); ok {
-			plane := value.(*discoveryPlane)
-			if plane.ctx.Err() == nil {
-				datagram.Source = netip.AddrPortFrom(source, datagram.Source.Port())
-				datagram.Payload = bytes.Clone(datagram.Payload)
+		selected.mu.Lock()
+		datagram.Source = netip.AddrPortFrom(source, datagram.Source.Port())
+		datagram.Payload = bytes.Clone(datagram.Payload)
+		for device := range selected.records {
+			if plane, live := selected.peerLocked(device, ""); plane != nil {
 				select {
-				case plane.send <- datagram:
+				case plane.discovery.send <- discoverySend{datagram, live.tag}:
 				default:
 				}
 			}
 		}
+		selected.mu.Unlock()
 	}
 	return matched
 }
@@ -167,12 +169,11 @@ func discoveryAAD(room RoomID, tag Tag) []byte {
 	return append(append([]byte(domain+"discovery/"), room[:]...), tag[:]...)
 }
 
-func (manager *Manager) startDiscovery(ctx context.Context, current *network, stream MemberStream) *discoveryPlane {
-	plane := &discoveryPlane{ctx: ctx, stream: stream, aead: memberCipher(current.id),
-		send: make(chan DiscoveryDatagram, discoveryDepth), recv: make(chan Frame, discoveryDepth)}
-	discoveryPlanes.Store(current, plane)
-	go plane.sendLoop(current)
-	go plane.receiveLoop(manager, current)
+func (manager *Manager) startDiscovery(ctx context.Context, room *relay) *discoveryPlane {
+	plane := &discoveryPlane{ctx: ctx, stream: room.packets.stream, aead: memberCipher(room.current.id),
+		send: make(chan discoverySend, discoveryDepth), recv: make(chan Frame, discoveryDepth)}
+	go plane.sendLoop(room.current)
+	go plane.receiveLoop(manager, room)
 	return plane
 }
 
@@ -196,7 +197,8 @@ func (plane *discoveryPlane) sendLoop(current *network) {
 		select {
 		case <-plane.ctx.Done():
 			return
-		case datagram := <-plane.send:
+		case next := <-plane.send:
+			datagram := next.datagram
 			sequence++
 			body := append(make([]byte, 0, discoveryHeader+len(datagram.Payload)+ed25519.SignatureSize), public...)
 			body = binary.BigEndian.AppendUint64(body, sequence)
@@ -208,13 +210,14 @@ func (plane *discoveryPlane) sendLoop(current *network) {
 			body = append(body, datagram.Payload...)
 			body = append(body, ed25519.Sign(current.key, append(bytes.Clone(aad), body...))...)
 			ctx, stop := context.WithTimeout(plane.ctx, 150*time.Millisecond)
-			_ = plane.stream.Send(ctx, Tag{}, plane.aead.Seal([]byte{discoveryFrame}, nil, body, aad))
+			_ = plane.stream.Send(ctx, next.to, plane.aead.Seal([]byte{discoveryFrame}, nil, body, aad))
 			stop()
 		}
 	}
 }
 
-func (plane *discoveryPlane) receiveLoop(manager *Manager, current *network) {
+func (plane *discoveryPlane) receiveLoop(manager *Manager, room *relay) {
+	current := room.current
 	type replayState struct {
 		tag      Tag
 		sequence uint64
@@ -242,7 +245,7 @@ func (plane *discoveryPlane) receiveLoop(manager *Manager, current *network) {
 				Destination: netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[56:72])).Unmap(), binary.BigEndian.Uint16(body[74:76])),
 				Payload:     body[discoveryHeader:],
 			}
-			if !validDiscovery(datagram) || !current.discoveryTarget(datagram.Destination, true) || !current.validPeer(device, frame.Sender) ||
+			if !validDiscovery(datagram) || !current.discoveryTarget(datagram.Destination, true) || !room.validPeer(device, frame.Sender) ||
 				!ed25519.Verify(public, append(aad, body...), signature) {
 				continue
 			}
@@ -251,7 +254,7 @@ func (plane *discoveryPlane) receiveLoop(manager *Manager, current *network) {
 			if datagram.Source.Addr().Is4() {
 				ipv4 = current.id.AllocateIPv4(current.snapshotLocked())
 			}
-			valid := current.validPeerLocked(device, frame.Sender) && current.ownsLocked(device, datagram.Source.Addr(), ipv4)
+			valid := room.validPeerLocked(device, frame.Sender) && current.ownsLocked(device, datagram.Source.Addr(), ipv4)
 			current.mu.Unlock()
 			if !valid || plane.ctx.Err() != nil {
 				continue

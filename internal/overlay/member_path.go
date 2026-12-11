@@ -8,13 +8,15 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+
+	"github.com/FrankoonG/hy2scale/core/proto"
 )
 
 const MaxMemberPathHops = 8
 
 func IsMemberPath(path string) bool {
 	for hop := range strings.SplitSeq(path, "/") {
-		if strings.HasPrefix(hop, "@") {
+		if strings.HasPrefix(hop, proto.ClientSegmentPrefix) {
 			return true
 		}
 	}
@@ -22,7 +24,7 @@ func IsMemberPath(path string) bool {
 }
 
 func splitMember(hop string) (name, network string, valid bool) {
-	name, network, qualified := strings.Cut(strings.TrimPrefix(hop, "@"), ".")
+	name, network, qualified := strings.Cut(strings.TrimPrefix(hop, proto.ClientSegmentPrefix), ".")
 	return name, network, ValidateName(name) && (!qualified || ValidateName(network))
 }
 
@@ -33,7 +35,7 @@ func ValidateMemberPath(path string) error {
 	}
 	member := false
 	for _, hop := range hops {
-		if strings.HasPrefix(hop, "@") {
+		if strings.HasPrefix(hop, proto.ClientSegmentPrefix) {
 			if _, _, valid := splitMember(hop); !valid {
 				return fmt.Errorf("invalid member hop %q", hop)
 			}
@@ -49,9 +51,6 @@ func (manager *Manager) resolveMemberPath(path string) (RoomID, []DeviceID, erro
 	if err := ValidateMemberPath(path); err != nil {
 		return RoomID{}, nil, err
 	}
-	if !strings.HasPrefix(path, "@") {
-		return RoomID{}, nil, fmt.Errorf("node-pinned member relay is unavailable with this core version")
-	}
 	if manager == nil {
 		return RoomID{}, nil, fmt.Errorf("client networks are unavailable")
 	}
@@ -60,6 +59,12 @@ func (manager *Manager) resolveMemberPath(path string) (RoomID, []DeviceID, erro
 	}
 	networks := manager.List()
 	hops := strings.Split(path, "/")
+	for len(hops) != 0 && !strings.HasPrefix(hops[0], proto.ClientSegmentPrefix) {
+		hops = hops[1:]
+	}
+	if len(hops) == 0 {
+		return RoomID{}, nil, fmt.Errorf("path has no client-network member")
+	}
 	var room RoomID
 	var devices []DeviceID
 	for index, hop := range hops {
@@ -108,32 +113,60 @@ func (manager *Manager) resolveMemberPath(path string) (RoomID, []DeviceID, erro
 }
 
 func (manager *Manager) MemberPathHealth(path string) error {
-	_, _, err := manager.resolveMemberPath(path)
+	_, _, _, err := manager.memberRoute(path)
 	return err
 }
 
-func (manager *Manager) DialMemberPath(ctx context.Context, path, protocol string, sourcePort uint16, target netip.AddrPort) (net.Conn, error) {
+func (manager *Manager) memberRoute(path string) (*network, *relay, []DeviceID, error) {
+	var nodePath, nodeID string
+	if prefix, _, found := strings.Cut(path, "/"+proto.ClientSegmentPrefix); found && !strings.HasPrefix(path, proto.ClientSegmentPrefix) {
+		nodePath = prefix
+		if manager != nil {
+			if provider, ok := manager.room.(*CoreRoom); ok {
+				for _, candidate := range provider.Targets() {
+					if candidate.Path == nodePath && candidate.DERP {
+						nodeID = candidate.NodeID
+						break
+					}
+				}
+			}
+		}
+		if nodeID == "" {
+			return nil, nil, nil, fmt.Errorf("no reachable DERP room at %s", nodePath)
+		}
+	}
 	room, devices, err := manager.resolveMemberPath(path)
 	if err != nil {
-		return nil, err
-	}
-	if len(devices) == 1 {
-		return manager.DialMemberExit(ctx, room, devices[0], protocol, sourcePort, target)
-	}
-	if manager.Covers(target.Addr()) {
-		return nil, ErrUnreachable
+		return nil, nil, nil, err
 	}
 	manager.mu.Lock()
 	current := manager.networks[room]
 	manager.mu.Unlock()
 	if current == nil {
-		return nil, ErrUnreachable
+		return nil, nil, nil, ErrUnreachable
 	}
 	current.mu.Lock()
-	plane := current.relay
-	current.mu.Unlock()
+	defer current.mu.Unlock()
+	plane, _ := current.routePeerLocked(devices, nodeID)
 	if plane == nil {
+		if nodePath != "" {
+			return nil, nil, nil, fmt.Errorf("members are not online together in the room at %s", nodePath)
+		}
+		return nil, nil, nil, fmt.Errorf("members are not online together in one room")
+	}
+	return current, plane, devices, nil
+}
+
+func (manager *Manager) DialMemberPath(ctx context.Context, path, protocol string, sourcePort uint16, target netip.AddrPort) (net.Conn, error) {
+	current, plane, devices, err := manager.memberRoute(path)
+	if err != nil {
+		return nil, err
+	}
+	if manager.Covers(target.Addr()) {
 		return nil, ErrUnreachable
+	}
+	if len(devices) == 1 {
+		return dialMemberExit(ctx, current, devices[0], plane.roomID, protocol, sourcePort, target)
 	}
 	return plane.openMemberExit(ctx, devices, protocol, sourcePort, target)
 }
