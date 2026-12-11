@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -60,7 +62,12 @@ func refused(err error) bool {
 // runElevated runs bin with args as administrator (the UAC prompt) and
 // waits for it.
 func runElevated(bin string, args ...string) error {
-	var params []string
+	report, err := newReport()
+	if err != nil {
+		return err
+	}
+	defer report.close()
+	params := []string{"-report", report.name}
 	for _, a := range args {
 		params = append(params, syscall.EscapeArg(a))
 	}
@@ -95,9 +102,85 @@ func runElevated(bin string, args ...string) error {
 		return err
 	}
 	if code != 0 {
+		if msg := report.text(); msg != "" {
+			return fmt.Errorf("hy2scaled %s: %s", args[0], msg)
+		}
 		return fmt.Errorf("hy2scaled %s failed (exit %d; see the Application event log)", args[0], code)
 	}
 	return nil
+}
+
+// report is a pipe the elevated command writes its messages to (it has
+// no console the app could read).
+type report struct {
+	name string
+	h    windows.Handle
+	done chan struct{}
+	buf  []byte
+}
+
+func newReport() (*report, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return nil, err
+	}
+	r := &report{name: "hy2scale-report-" + hex.EncodeToString(id[:]), done: make(chan struct{})}
+	path, _ := windows.UTF16PtrFromString(`\\.\pipe\` + r.name)
+	h, err := windows.CreateNamedPipe(path, windows.PIPE_ACCESS_INBOUND|windows.FILE_FLAG_FIRST_PIPE_INSTANCE,
+		windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT|windows.PIPE_REJECT_REMOTE_CLIENTS,
+		1, 0, 64<<10, 0, nil)
+	if err != nil {
+		return nil, fmt.Errorf("report pipe: %w", err)
+	}
+	r.h = h
+	go func() {
+		defer close(r.done)
+		if err := windows.ConnectNamedPipe(h, nil); err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
+			return
+		}
+		b := make([]byte, 4096)
+		for len(r.buf) < 64<<10 {
+			var n uint32
+			if err := windows.ReadFile(h, b, &n, nil); err != nil || n == 0 {
+				return
+			}
+			r.buf = append(r.buf, b[:n]...)
+		}
+	}()
+	return r, nil
+}
+
+// text is what the command wrote, once it has exited; its last line is
+// the error (log lines carry a date and time first).
+func (r *report) text() string {
+	r.unblock()
+	<-r.done
+	lines := strings.Split(strings.TrimSpace(string(r.buf)), "\n")
+	last := strings.TrimSpace(lines[len(lines)-1])
+	if f := strings.SplitN(last, " ", 3); len(f) == 3 && strings.Count(f[0], "/") == 2 {
+		last = f[2]
+	}
+	return last
+}
+
+// unblock ends a ConnectNamedPipe still waiting (the command never
+// connected) by connecting once ourselves.
+func (r *report) unblock() {
+	select {
+	case <-r.done:
+		return
+	default:
+	}
+	path, _ := windows.UTF16PtrFromString(`\\.\pipe\` + r.name)
+	if h, err := windows.CreateFile(path, windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING, 0, 0); err == nil {
+		windows.CloseHandle(h)
+	}
+}
+
+func (r *report) close() {
+	r.unblock()
+	windows.CloseHandle(r.h)
+	<-r.done
 }
 
 func revealConfig() error {

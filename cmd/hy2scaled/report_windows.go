@@ -1,0 +1,26 @@
+//go:build windows
+
+package main
+
+import (
+	"io"
+	"log"
+	"os"
+	"regexp"
+)
+
+// reportPipe is the only form of name reportTo opens: a pipe, never a
+// file, so a caller cannot point an administrator's writes elsewhere.
+var reportPipe = regexp.MustCompile(`^hy2scale-report-[0-9a-f]{32}$`)
+
+// reportTo copies the log to the caller's pipe name as well.
+func reportTo(name string) {
+	if !reportPipe.MatchString(name) {
+		return
+	}
+	f, err := os.OpenFile(`\\.\pipe\`+name, os.O_WRONLY, 0)
+	if err != nil {
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
+}

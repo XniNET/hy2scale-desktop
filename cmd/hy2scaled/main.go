@@ -28,6 +28,13 @@ import (
 )
 
 func main() {
+	// hy2scaled -report NAME <command> ...: the app that asked for this
+	// command (as administrator, with no console to read) gets its
+	// messages through the pipe NAME it opened (Windows).
+	if len(os.Args) > 3 && os.Args[1] == "-report" {
+		reportTo(os.Args[2])
+		os.Args = append(os.Args[:1], os.Args[3:]...)
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "install": // hy2scaled install [-operator ID]... [config.yaml]

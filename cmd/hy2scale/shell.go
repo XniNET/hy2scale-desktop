@@ -235,7 +235,9 @@ func installService() error {
 // administrator.
 func runInstalledElevated(args ...string) error {
 	bin := installedDaemon()
-	if _, err := os.Stat(bin); err != nil {
+	// only administrators may read the installed copy (Windows): a
+	// refusal still means it is there
+	if _, err := os.Stat(bin); errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the service is not installed: %s", bin)
 	}
 	return runElevated(bin, args...)
