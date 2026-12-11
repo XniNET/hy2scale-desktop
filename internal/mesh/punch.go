@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"bytes"
@@ -74,7 +74,7 @@ func (state *punchState) beginLocked(device DeviceID, now time.Time, requestTime
 				delete(state.peers, other)
 			}
 		}
-		if len(state.peers) >= maxMembers {
+		if len(state.peers) >= MaxMembers {
 			return nil
 		}
 		peer = &punchPeer{}

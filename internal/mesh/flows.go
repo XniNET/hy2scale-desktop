@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"context"
@@ -110,6 +110,10 @@ func (manager *Manager) open(ctx context.Context, kind byte, source, target neti
 	if current == nil {
 		return nil, ErrUnreachable
 	}
+	return openMemberFlow(ctx, current, kind, source, target)
+}
+
+func openMemberFlow(ctx context.Context, current *network, kind byte, source, target netip.AddrPort) (*relayFlow, error) {
 	current.mu.Lock()
 	if !current.routesLocked(target.Addr()) {
 		current.mu.Unlock()

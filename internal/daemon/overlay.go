@@ -42,6 +42,14 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	return k
 }
 
+// OverlayManager returns the manager borrowed from the control, or nil if it
+// is unavailable. The caller must not close it or use it after Control.Close.
+func (k *Control) OverlayManager() *overlay.Manager {
+	k.overlay.mu.Lock()
+	defer k.overlay.mu.Unlock()
+	return k.overlay.manager
+}
+
 // Close releases the overlay manager. It is safe to call more than once.
 func (k *Control) Close() {
 	k.overlay.mu.Lock()

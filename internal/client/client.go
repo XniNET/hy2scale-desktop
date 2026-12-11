@@ -104,7 +104,6 @@ type Client struct {
 // session is one period of capture: the TUN, its stack and the reconcile
 // loop.
 type session struct {
-	inbound         overlay.InboundDial
 	injectDiscovery func(netip.AddrPort, netip.AddrPort, []byte) error
 	cancel          context.CancelFunc
 	done            chan struct{}
@@ -569,15 +568,15 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	}
 	c.plat.FlushDNSCache()
 
-	sess := &session{cancel: h.stop, done: make(chan struct{}), inbound: ns.DialOverlay, injectDiscovery: ns.InjectDiscovery}
+	sess := &session{cancel: h.stop, done: make(chan struct{}), injectDiscovery: ns.InjectDiscovery}
 	c.sess = sess
 	if manager := c.overlay.Load(); manager != nil {
-		manager.SetInboundDial(sess.inbound)
 		c.bindOverlayDiscovery(manager, sess)
 	}
 	go func() {
 		var wg sync.WaitGroup
-		wg.Add(4)
+		wg.Add(5)
+		go func() { defer wg.Done(); packetDev.runMesh(ctx) }()
 		go func() { defer wg.Done(); packetDev.run(ctx) }()
 		go func() { defer wg.Done(); c.reconcile(ctx) }()
 		go func() { defer wg.Done(); c.watchDoH(ctx, c.dohWake) }()
@@ -603,7 +602,6 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 			if c.sess == sess {
 				c.sess = nil
 				if manager := c.overlay.Load(); manager != nil {
-					manager.SetInboundDial(nil)
 					c.bindOverlayDiscovery(manager, nil)
 				}
 				if rules := c.rules.Swap(nil); rules != nil {

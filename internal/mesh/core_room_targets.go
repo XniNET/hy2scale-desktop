@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	coreroom "github.com/FrankoonG/hy2scale/core/room"
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 type RoomTarget struct {
@@ -39,7 +38,7 @@ func (provider *CoreRoom) join(ctx context.Context, id RoomID, path string) (Mem
 	if err != nil {
 		return nil, err
 	}
-	return mesh.JoinCoreRoom(ctx, id, wire)
+	return JoinCoreRoom(ctx, id, wire)
 }
 
 // ChooseRoomTargets ranks NodeIDs independently of latency and aliases. It
@@ -108,7 +107,3 @@ func RoomFailure(err error) (state, reason string) {
 	}
 	return "waiting_for_room", ""
 }
-
-func RoomTag(tag coreroom.Tag) Tag { return mesh.RoomTag(tag) }
-
-func CoreTag(tag Tag) (coreroom.Tag, bool) { return mesh.CoreTag(tag) }

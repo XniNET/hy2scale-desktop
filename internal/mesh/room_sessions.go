@@ -1,17 +1,15 @@
-package overlay
+package mesh
 
 import (
 	"context"
 	"slices"
 	"time"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 type roomSession struct {
 	target        RoomTarget
 	wireID        Identity
-	rendezvous    mesh.RendezvousScope
+	rendezvous    RendezvousScope
 	stop          context.CancelFunc
 	done          chan struct{}
 	state, reason string

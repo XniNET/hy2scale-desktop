@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"bytes"
@@ -78,7 +78,7 @@ func newRelay(ctx context.Context, manager *Manager, current *network, wireID Id
 }
 
 func quicRelayConfig() *quic.Config {
-	return &quic.Config{InitialPacketSize: 1200, DisablePathMTUDiscovery: true, MaxIncomingStreams: 32, MaxIncomingUniStreams: -1, MaxIdleTimeout: 45 * time.Second, KeepAlivePeriod: 15 * time.Second}
+	return &quic.Config{InitialPacketSize: 1200, DisablePathMTUDiscovery: true, MaxIncomingStreams: 32, MaxIncomingUniStreams: -1, MaxIdleTimeout: 45 * time.Second, KeepAlivePeriod: 15 * time.Second, EnableDatagrams: true}
 }
 
 func (plane *relay) close() {
@@ -124,6 +124,9 @@ func (plane *relay) validPeerLocked(device DeviceID, tag Tag) bool {
 
 func (plane *relay) serveConnection(ctx context.Context, connection *quic.Conn, device DeviceID, tag Tag) {
 	defer connection.CloseWithError(0, "")
+	if connection.ConnectionState().SupportsDatagrams.Remote {
+		go plane.receiveDatagrams(connection, device, tag)
+	}
 	for ctx.Err() == nil {
 		stream, err := connection.AcceptStream(ctx)
 		if err != nil {
@@ -173,6 +176,23 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	source, target := readEndpoint(request[1:19]), readEndpoint(request[19:37])
 	isExit := request[0] == protocolExitTCP || request[0] == protocolExitUDP
 	current := plane.current
+	var protocol string
+	switch request[0] {
+	case protocolTCP, protocolExitTCP:
+		protocol = "tcp"
+	case protocolUDP, protocolExitUDP:
+		protocol = "udp"
+	case protocolEcho:
+		protocol = "icmp"
+	default:
+		wire.Write([]byte{0})
+		return
+	}
+	if (protocol == "icmp" && (source.Port() != 0 || target.Port() != 0)) ||
+		(protocol != "icmp" && (source.Port() == 0 || target.Port() == 0)) {
+		wire.Write([]byte{0})
+		return
+	}
 	current.mu.Lock()
 	ipv4 := current.id.AllocateIPv4(current.snapshotLocked())
 	targetAllowed := current.ownsLocked(current.device, target.Addr(), ipv4)
@@ -182,28 +202,25 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 		targetAllowed = exitCtx != nil && usableExitTarget(target.Addr())
 		sourceAllowed = source.Addr() == current.id.DeviceIPv6(device)
 	}
-	allowed := plane.validPeerLocked(device, tag) && sourceAllowed && targetAllowed
+	allowed := current.cfg.Enabled && current.memberLocked(current.device) && plane.validPeerLocked(device, tag) && sourceAllowed && targetAllowed
+	link := current.packetLink
+	var flow Flow
+	if allowed && link != nil {
+		flow = Flow{current.id.RoomID, current.packetMemberLocked(device, ipv4), source.Addr(), target, protocol}
+	}
 	current.mu.Unlock()
 	if !allowed || (isExit && plane.manager.Covers(target.Addr())) {
 		wire.Write([]byte{0})
 		return
 	}
-	if request[0] == protocolEcho && source.Port() == 0 && target.Port() == 0 {
+	dialCtx, cancel := context.WithTimeout(ctx, flowSetupTimeout)
+	defer cancel()
+	if link != nil && !link.admit(dialCtx, flow, isExit) {
+		wire.Write([]byte{0})
+		return
+	}
+	if protocol == "icmp" {
 		wire.Write([]byte{1})
-		return
-	}
-	var protocol string
-	switch request[0] {
-	case protocolTCP, protocolExitTCP:
-		protocol = "tcp"
-	case protocolUDP, protocolExitUDP:
-		protocol = "udp"
-	default:
-		wire.Write([]byte{0})
-		return
-	}
-	if source.Port() == 0 || target.Port() == 0 {
-		wire.Write([]byte{0})
 		return
 	}
 	plane.manager.inboundMu.RLock()
@@ -211,6 +228,9 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 	plane.manager.inboundMu.RUnlock()
 	if isExit {
 		dial = systemExitDial
+		if link != nil {
+			dial = link.dialExit
+		}
 		flowCtx, cancelFlow := context.WithCancel(ctx)
 		stop := context.AfterFunc(exitCtx, cancelFlow)
 		defer stop()
@@ -219,13 +239,18 @@ func (plane *relay) serveFlowRequest(ctx context.Context, wire net.Conn, device 
 		if exitCtx.Err() != nil {
 			return
 		}
+	} else if link != nil {
+		dial = link.stack.dial
 	}
 	if dial == nil {
 		wire.Write([]byte{0})
 		return
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, flowSetupTimeout)
-	local, err := dial(dialCtx, protocol, source, target)
+	setupCtx, stopSetup := context.WithCancel(dialCtx)
+	stopFlow := context.AfterFunc(ctx, stopSetup)
+	local, err := dial(setupCtx, protocol, source, target)
+	stopFlow()
+	stopSetup()
 	cancel()
 	if err != nil || local == nil {
 		wire.Write([]byte{0})

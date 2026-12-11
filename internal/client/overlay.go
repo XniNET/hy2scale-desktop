@@ -63,11 +63,9 @@ func (c *Client) SetOverlay(manager *overlay.Manager) error {
 	defer c.connMu.Unlock()
 	c.eng.SetMemberManager(manager)
 	if previous := c.overlay.Swap(manager); previous != nil && previous != manager {
-		previous.SetInboundDial(nil)
 		c.bindOverlayDiscovery(previous, nil)
 	}
 	if manager != nil && c.sess != nil {
-		manager.SetInboundDial(c.sess.inbound)
 		c.bindOverlayDiscovery(manager, c.sess)
 	}
 	if c.runCtx == nil || c.runCtx.Err() != nil {
@@ -234,16 +232,6 @@ func (c *Client) lookupLocal(name string) ([]netip.Addr, bool) {
 	return nil, false
 }
 
-func (h *handler) overlaySource(manager *overlay.Manager, source, target netip.AddrPort) netip.AddrPort {
-	if source.Addr() != TunAddr4 && source.Addr() != TunAddr6 {
-		return source
-	}
-	if address := manager.Source(target.Addr()); address.IsValid() {
-		return netip.AddrPortFrom(address, source.Port())
-	}
-	return source
-}
-
 func (c *Client) dialRuleDNS(ctx context.Context, protocol string) (net.Conn, error) {
 	if c.rules.Load() == nil {
 		return nil, errors.New("rule capture is off")
@@ -256,7 +244,6 @@ func (c *Client) closeTunLocked() {
 		return
 	}
 	if manager := c.overlay.Load(); manager != nil {
-		manager.SetInboundDial(nil)
 		c.bindOverlayDiscovery(manager, nil)
 	}
 	sess := c.sess

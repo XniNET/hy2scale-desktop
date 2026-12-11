@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"cmp"
@@ -9,11 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
-const maxMembers = mesh.MaxMembers
 const maxSkew = 2 * time.Minute
 
 type Stamp struct {

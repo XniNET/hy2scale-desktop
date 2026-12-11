@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"crypto/hmac"
@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"slices"
 	"time"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 const (
@@ -18,12 +16,8 @@ const (
 	lobbyTransferIdle  = 25 * time.Second
 )
 
-type lobbyCursor = mesh.LobbyCursor
-type lobbyOffer = mesh.LobbyOffer
-type lobbyMessage = mesh.LobbyMessage
-
 type lobbyDownload struct {
-	cursor    lobbyCursor
+	cursor    LobbyCursor
 	preparing bool
 	entries   []MembershipEntry
 	hashes    map[MembershipHash]struct{}
@@ -31,11 +25,9 @@ type lobbyDownload struct {
 	seen      time.Time
 }
 
-type lobbyProposal = mesh.LobbyProposal
-
 type lobbyRuntime struct {
 	failure         string
-	proposal        *lobbyProposal
+	proposal        *LobbyProposal
 	proposalSession [32]byte
 	downloads       map[[32]byte]*lobbyDownload
 	staged          *Membership
@@ -48,40 +40,40 @@ func logLobbyAdmissionFailure(current *network, err error) {
 	slog.Warn("membership admission delivery failed", "network", current.id.RoomID.String(), "error", err)
 }
 
-func (current *network) lobbyRequestLocked(peer DeviceID, session *mesh.Session, scope mesh.RendezvousScope) (lobbyMessage, bool) {
+func (current *network) lobbyRequestLocked(peer DeviceID, session *Session, scope RendezvousScope) (LobbyMessage, bool) {
 	if !current.lobbyEnabledLocked() {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	state := current.membership.State()
-	message := lobbyMessage{Request: true}
+	message := LobbyMessage{Request: true}
 	base := current.membership
 	if pending := current.membershipState.PendingJoin; pending != nil {
 		if current.lobby.failure == "join_denied" {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		admitter := current.membershipState.JoinAdmitter
 		if admitter == "" {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		message.Admitter = admitter
 		if current.admissionRecoveryLocked(scope) {
 			invite := pending.Invite.ID()
 			message.Complete, base = &invite, nil
 		} else if peer != admitter || scope.Invite != pending.Invite.ID() {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		} else {
 			message.Join, base = pending, nil
 			if current.lobby.stagedSession == session.ID() && current.membershipRevision == current.membershipSaved {
 				message.Ack, base = current.lobby.ack, current.lobby.staged
 			}
 			if pending.Invite.RequiresApproval && !current.observeAdmissionLocked(session, scope.Invite, false, time.Now()) {
-				return lobbyMessage{}, false
+				return LobbyMessage{}, false
 			}
 		}
 	} else if scope.Invite != (MembershipHash{}) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	} else if !state.HasMember(current.device) && !current.membershipState.Left {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	} else if !state.HasMember(peer) {
 		base = nil
 	}
@@ -110,7 +102,7 @@ func (current *network) lobbyRequestLocked(peer DeviceID, session *mesh.Session,
 	return message, true
 }
 
-func (manager *Manager) lobbyRequest(current *network, session *mesh.Session, scope mesh.RendezvousScope) (lobbyMessage, bool) {
+func (manager *Manager) lobbyRequest(current *network, session *Session, scope RendezvousScope) (LobbyMessage, bool) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	message, ok := current.lobbyRequestLocked(session.Peer(), session, scope)
@@ -139,7 +131,7 @@ func (manager *Manager) expireLobby(current *network, now time.Time) {
 	}
 }
 
-func (current *network) observeAdmissionLocked(session *mesh.Session, invite MembershipHash, incoming bool, now time.Time) bool {
+func (current *network) observeAdmissionLocked(session *Session, invite MembershipHash, incoming bool, now time.Time) bool {
 	id := session.ID()
 	text := hex.EncodeToString(id[:])
 	if current.lobby.approvals == nil {
@@ -160,61 +152,61 @@ func (current *network) observeAdmissionLocked(session *mesh.Session, invite Mem
 	return !incoming || item.decision == 1
 }
 
-func (manager *Manager) serveLobby(current *network, session *mesh.Session, scope mesh.RendezvousScope, message lobbyMessage, now time.Time) (lobbyMessage, bool) {
+func (manager *Manager) serveLobby(current *network, session *Session, scope RendezvousScope, message LobbyMessage, now time.Time) (LobbyMessage, bool) {
 	peer := session.Peer()
 	ledger := current.membership
 	state := ledger.State()
 	if current.membershipRevision != current.membershipSaved ||
 		!state.HasMember(current.device) && !current.membershipState.Left || len(message.Entries) != 0 || message.Offer != nil || message.Failure || message.Preparing || message.More || message.Offset != 0 {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
-	if message.Cursor != nil && (message.Cursor.Offset < 1 || !mesh.ValidLobbyTips(message.Cursor.Revision, message.Cursor.Tips)) {
-		return lobbyMessage{}, false
+	if message.Cursor != nil && (message.Cursor.Offset < 1 || !ValidLobbyTips(message.Cursor.Revision, message.Cursor.Tips)) {
+		return LobbyMessage{}, false
 	}
 	if message.Join != nil && (message.Admitter != current.device || message.Join.Newcomer != peer || message.Join.Invite.ID() != scope.Invite || message.Join.Invite.Issuer != current.device) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if scope.Invite != (MembershipHash{}) && message.Join == nil {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if message.EpochKey != nil {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if message.Complete != nil {
 		if message.Join != nil || message.Ack != (MembershipHash{}) || !current.memberLocked(current.device) ||
 			!ledger.ProvesLobbyAdmission(message.Admitter, peer, *message.Complete) {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 	} else if message.Join != nil && state.HasMember(peer) && (!current.memberLocked(current.device) ||
 		!ledger.ProvesLobbyAdmission(message.Admitter, peer, message.Join.Invite.ID())) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
-	var proposal *lobbyProposal
+	var proposal *LobbyProposal
 	if message.Complete == nil && !state.HasMember(peer) {
-		if message.Join == nil || !mesh.LobbyCanAdmit(state, current.device) || !message.Join.Invite.ValidAt(now.UnixMilli()) || ledger.InviteSpent(message.Join.Invite) || message.Join.Verify() != nil {
-			return lobbyMessage{}, false
+		if message.Join == nil || !LobbyCanAdmit(state, current.device) || !message.Join.Invite.ValidAt(now.UnixMilli()) || ledger.InviteSpent(message.Join.Invite) || message.Join.Verify() != nil {
+			return LobbyMessage{}, false
 		}
 		if message.Join.Invite.RequiresApproval && !current.observeAdmissionLocked(session, scope.Invite, true, now) {
 			id := session.ID()
 			if item := current.lobby.approvals[hex.EncodeToString(id[:])]; item != nil && item.decision < 0 {
-				return lobbyMessage{Failure: true, Denied: true}, true
+				return LobbyMessage{Failure: true, Denied: true}, true
 			}
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		proposal = current.lobby.proposal
 		if proposal != nil && current.lobby.proposalSession != session.ID() && proposal.Base == state.Revision {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		if proposal == nil || proposal.Base != state.Revision {
 			current.lobby.proposal = nil
 			if message.Cursor != nil || message.Ack != (MembershipHash{}) {
-				return lobbyMessage{Failure: true}, true
+				return LobbyMessage{Failure: true}, true
 			}
 			var err error
-			proposal, err = mesh.PrepareLobbyAdmission(ledger, current.key, *message.Join, now)
+			proposal, err = PrepareLobbyAdmission(ledger, current.key, *message.Join, now)
 			if err != nil {
 				logLobbyAdmissionFailure(current, err)
-				return lobbyMessage{Failure: true}, true
+				return LobbyMessage{Failure: true}, true
 			}
 			rand.Read(proposal.Offer.AdmissionPair[:])
 			current.lobby.proposal = proposal
@@ -222,30 +214,30 @@ func (manager *Manager) serveLobby(current *network, session *mesh.Session, scop
 		}
 		if message.Ack != (MembershipHash{}) {
 			if !hmac.Equal(message.Ack[:], proposal.Proof[:]) || !message.Join.Invite.ValidAt(now.UnixMilli()) {
-				return lobbyMessage{Failure: true}, true
+				return LobbyMessage{Failure: true}, true
 			}
 			if err := ledger.Merge([]MembershipEntry{proposal.Entry}); err != nil {
 				logLobbyAdmissionFailure(current, err)
 				current.lobby.proposal = nil
-				return lobbyMessage{Failure: true}, true
+				return LobbyMessage{Failure: true}, true
 			}
 			if !ledger.InstallEpochKey(current.key, proposal.Offer.Number, proposal.Offer.Commitment, proposal.Offer.Key) {
 				manager.refreshMembershipLocked(current)
-				return lobbyMessage{Failure: true}, true
+				return LobbyMessage{Failure: true}, true
 			}
 			current.lobby.proposal = nil
 			current.setPairLocked(peer, proposal.Offer.AdmissionPair)
 			manager.refreshMembershipLocked(current)
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 	}
-	reply, ready, err := mesh.LobbyPage(ledger, message, proposal)
+	reply, ready, err := LobbyPage(ledger, message, proposal)
 	if err != nil {
 		if proposal != nil {
 			logLobbyAdmissionFailure(current, err)
-			return lobbyMessage{Failure: true}, true
+			return LobbyMessage{Failure: true}, true
 		}
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if proposal != nil && reply.Offset+len(reply.Entries) > proposal.Progress {
 		proposal.Progress, proposal.Seen = reply.Offset+len(reply.Entries), now
@@ -253,7 +245,7 @@ func (manager *Manager) serveLobby(current *network, session *mesh.Session, scop
 	if proposal == nil && state.HasMember(peer) && !state.NeedsRotation && !reply.More {
 		if (message.WantKey || message.Known != state.Revision) && !current.membershipState.Left {
 			if key, err := ledger.EpochKey(current.key); err == nil {
-				reply.EpochKey = &mesh.LobbyOffer{Number: state.Epoch.Number, Commitment: state.Epoch.Commitment, Key: key}
+				reply.EpochKey = &LobbyOffer{Number: state.Epoch.Number, Commitment: state.Epoch.Commitment, Key: key}
 				ready = true
 			}
 		}
@@ -264,15 +256,15 @@ func (manager *Manager) serveLobby(current *network, session *mesh.Session, scop
 	return reply, ready
 }
 
-func (manager *Manager) handleLobby(current *network, session *mesh.Session, scope mesh.RendezvousScope, message lobbyMessage) (lobbyMessage, bool) {
+func (manager *Manager) handleLobby(current *network, session *Session, scope RendezvousScope, message LobbyMessage) (LobbyMessage, bool) {
 	peer := session.Peer()
 	sessionID := session.ID()
 	manager.rangeTxnMu.Lock()
 	defer manager.rangeTxnMu.Unlock()
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	if current.ctx.Err() != nil || !current.lobbyEnabledLocked() || !mesh.ValidLobbyTips(message.Known, message.Tips) {
-		return lobbyMessage{}, false
+	if current.ctx.Err() != nil || !current.lobbyEnabledLocked() || !ValidLobbyTips(message.Known, message.Tips) {
+		return LobbyMessage{}, false
 	}
 	now := time.Now()
 	if message.Pair != nil && *message.Pair != ([32]byte{}) && peer < current.device && current.membership.State().HasMember(peer) && current.membership.State().HasMember(current.device) && current.membershipState.MailboxPairs[peer] == ([32]byte{}) {
@@ -285,7 +277,7 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 	pending := current.membershipState.PendingJoin
 	admitter := current.membershipState.JoinAdmitter
 	if pending != nil && admitter == "" || (message.Preparing || message.Offer != nil || message.Failure) && (pending == nil || admitter != peer) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if message.Failure && pending != nil {
 		delete(current.lobby.downloads, sessionID)
@@ -296,23 +288,23 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 			id := session.ID()
 			delete(current.lobby.approvals, hex.EncodeToString(id[:]))
 		}
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if message.Join != nil || message.Complete != nil || message.Cursor != nil || message.Offset < 0 ||
 		message.More && (len(message.Entries) == 0 || message.Offer != nil) || message.Preparing != (message.More && message.Preparing || message.Offer != nil) ||
 		len(message.Entries) == 0 && message.Offer == nil && message.EpochKey == nil && message.Pair == nil {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	state := current.membership.State()
 	download := current.lobby.downloads[sessionID]
 	if message.Offset == 0 && (download == nil || download.cursor.Revision != message.Known || download.preparing != message.Preparing) {
 		if download == nil && len(current.lobby.downloads) >= 4 && message.More {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
-		download = &lobbyDownload{cursor: lobbyCursor{Revision: message.Known, Tips: message.Tips, BaseTips: message.BaseTips}, preparing: message.Preparing, hashes: make(map[MembershipHash]struct{})}
+		download = &lobbyDownload{cursor: LobbyCursor{Revision: message.Known, Tips: message.Tips, BaseTips: message.BaseTips}, preparing: message.Preparing, hashes: make(map[MembershipHash]struct{})}
 	}
 	if download == nil || download.cursor.Offset != message.Offset || download.cursor.Revision != message.Known || download.preparing != message.Preparing || !slices.Equal(download.cursor.BaseTips, message.BaseTips) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	retained := download.bytes
 	for other, active := range current.lobby.downloads {
@@ -324,17 +316,17 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 		retained += len(encoded)
 		if retained > lobbyDownloadBytes {
 			delete(current.lobby.downloads, sessionID)
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		var entry MembershipEntry
 		if json.Unmarshal(encoded, &entry) != nil || !entry.ValidShape() || entry.NetworkID != state.NetworkID {
 			delete(current.lobby.downloads, sessionID)
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		hash := entry.Hash()
 		if _, duplicate := download.hashes[hash]; duplicate {
 			delete(current.lobby.downloads, sessionID)
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		download.hashes[hash] = struct{}{}
 		download.bytes += len(encoded)
@@ -355,20 +347,20 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 	}
 	remote, valid := base.ReplayLobbyHistory(message.Tips, download.entries)
 	if !valid {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	remoteState := remote.State()
 	if remoteState.Revision != message.Known || !state.HasMember(peer) && !remoteState.HasMember(peer) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if offer := message.Offer; offer != nil {
-		if scope.Invite != pending.Invite.ID() || !mesh.LobbyCanAdmit(remoteState, peer) || !mesh.LobbyCanAdmit(remoteState, pending.Invite.Issuer) ||
+		if scope.Invite != pending.Invite.ID() || !LobbyCanAdmit(remoteState, peer) || !LobbyCanAdmit(remoteState, pending.Invite.Issuer) ||
 			offer.Number <= remoteState.Epoch.Number || offer.Entry == (MembershipHash{}) {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 		key := offer.Key
-		if !mesh.ValidateEpochKey(state.NetworkID, offer.Number, offer.Commitment, key) {
-			return lobbyMessage{}, false
+		if !ValidateEpochKey(state.NetworkID, offer.Number, offer.Commitment, key) {
+			return LobbyMessage{}, false
 		}
 		current.joinOfferedSettings = &remoteState.Settings
 		preflight := manager.checkRangeSettings(current, remoteState.Settings)
@@ -376,9 +368,9 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 		if preflight != nil || current.rangeConflict != "" {
 			clear(key[:])
 			current.lobby.staged, current.lobby.ack = nil, MembershipHash{}
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
-		current.lobby.staged, current.lobby.ack = remote, mesh.LobbyKeyAck(key, offer.Entry)
+		current.lobby.staged, current.lobby.ack = remote, LobbyKeyAck(key, offer.Entry)
 		current.lobby.stagedSession = session.ID()
 		if candidate := current.membershipState.JoinCandidate; candidate == nil || *candidate != *offer {
 			staged := *offer
@@ -390,24 +382,24 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 		return current.lobbyRequestLocked(peer, session, scope)
 	}
 	if pending != nil && (!remoteState.HasMember(peer) || !remote.ProvesLobbyAdmission(admitter, current.device, pending.Invite.ID())) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if pending != nil && current.admissionRecoveryLocked(scope) {
 		candidate := current.membershipState.JoinCandidate
 		if !remote.ProvesLobbyAdmissionEntry(admitter, current.device, pending.Invite.ID(), candidate.Entry) || remoteState.NeedsRotation ||
 			(!scope.Mailbox && (remoteState.Epoch.Number != candidate.Number || remoteState.Epoch.Commitment != candidate.Commitment)) {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 	}
 	if !state.HasMember(current.device) && !current.membershipState.Left && !remoteState.HasMember(current.device) {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	if pending != nil {
 		if !current.membership.MergeLobbyAdmission(remote, admitter, peer, current.device, pending.Invite.ID()) {
-			return lobbyMessage{}, false
+			return LobbyMessage{}, false
 		}
 	} else if err := current.membership.Merge(download.entries); err != nil {
-		return lobbyMessage{}, false
+		return LobbyMessage{}, false
 	}
 	merged := current.membership.State()
 	changed := state.Revision != merged.Revision
@@ -429,5 +421,5 @@ func (manager *Manager) handleLobby(current *network, session *mesh.Session, sco
 		current.lobby.staged, current.lobby.ack, current.lobby.failure = nil, MembershipHash{}, ""
 		manager.refreshMembershipLocked(current)
 	}
-	return lobbyMessage{}, false
+	return LobbyMessage{}, false
 }

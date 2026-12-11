@@ -1,61 +1,59 @@
-package overlay
+package mesh
 
 import (
 	"crypto/rand"
 	"slices"
 	"time"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
-func (current *network) rendezvousScopesLocked(now time.Time) []mesh.RendezvousScope {
+func (current *network) rendezvousScopesLocked(now time.Time) []RendezvousScope {
 	if current.membership == nil || !current.lobbyEnabledLocked() {
 		return nil
 	}
 	state := current.membership.State()
 	if pending := current.membershipState.PendingJoin; pending != nil && !state.HasMember(current.device) {
-		var scopes []mesh.RendezvousScope
-		if invite, secret, err := mesh.InviteAdmission(current.membershipState.Invite); err == nil && invite.ValidAt(now.UnixMilli()) {
-			scopes = append(scopes, mesh.AdmissionRendezvous(invite, secret, invite.Issuer))
+		var scopes []RendezvousScope
+		if invite, secret, err := InviteAdmission(current.membershipState.Invite); err == nil && invite.ValidAt(now.UnixMilli()) {
+			scopes = append(scopes, AdmissionRendezvous(invite, secret, invite.Issuer))
 		}
 		if candidate := current.membershipState.JoinCandidate; candidate != nil && current.membershipRevision == current.membershipSaved &&
-			candidate.Entry != (MembershipHash{}) && mesh.ValidateEpochKey(state.NetworkID, candidate.Number, candidate.Commitment, candidate.Key) {
-			scopes = append(scopes, mesh.EpochRendezvous(state.NetworkID, candidate.Number, candidate.Key))
+			candidate.Entry != (MembershipHash{}) && ValidateEpochKey(state.NetworkID, candidate.Number, candidate.Commitment, candidate.Key) {
+			scopes = append(scopes, EpochRendezvous(state.NetworkID, candidate.Number, candidate.Key))
 			if candidate.AdmissionPair != ([32]byte{}) {
 				issuer := pending.Invite.Issuer
-				scopes = append(scopes, mesh.MailboxRendezvous(state.NetworkID, issuer, issuer, candidate.AdmissionPair))
+				scopes = append(scopes, MailboxRendezvous(state.NetworkID, issuer, issuer, candidate.AdmissionPair))
 			}
 		}
 		return scopes
 	}
-	var scopes []mesh.RendezvousScope
+	var scopes []RendezvousScope
 	if key, err := current.membership.StoredEpochKey(current.key); err == nil {
-		scopes = append(scopes, mesh.EpochRendezvous(state.NetworkID, state.Epoch.Number, key))
-	} else if key := current.membershipState.EpochSecret; current.membershipState.Left && state.NeedsRotation && mesh.ValidateEpochKey(state.NetworkID, state.Epoch.Number, state.Epoch.Commitment, key) {
-		return []mesh.RendezvousScope{mesh.EpochRendezvous(state.NetworkID, state.Epoch.Number, key)}
+		scopes = append(scopes, EpochRendezvous(state.NetworkID, state.Epoch.Number, key))
+	} else if key := current.membershipState.EpochSecret; current.membershipState.Left && state.NeedsRotation && ValidateEpochKey(state.NetworkID, state.Epoch.Number, state.Epoch.Commitment, key) {
+		return []RendezvousScope{EpochRendezvous(state.NetworkID, state.Epoch.Number, key)}
 	}
 	for peer, secret := range current.membershipState.MailboxPairs {
 		if !state.HasMember(peer) || !state.HasMember(current.device) {
 			continue
 		}
 		for _, receiver := range []DeviceID{current.device, peer} {
-			scope := mesh.MailboxRendezvous(state.NetworkID, receiver, peer, secret)
+			scope := MailboxRendezvous(state.NetworkID, receiver, peer, secret)
 			scope.Listen = receiver == current.device
 			scopes = append(scopes, scope)
 		}
 	}
-	if mesh.LobbyCanAdmit(state, current.device) && !current.membershipState.Left {
+	if LobbyCanAdmit(state, current.device) && !current.membershipState.Left {
 		for _, token := range current.membershipState.IssuedInvites {
-			if invite, secret, err := mesh.InviteAdmission(token); err == nil && invite.ValidAt(now.UnixMilli()) &&
+			if invite, secret, err := InviteAdmission(token); err == nil && invite.ValidAt(now.UnixMilli()) &&
 				(!current.membership.InviteSpent(invite) || current.membershipRevision != current.membershipSaved) {
-				scopes = append(scopes, mesh.AdmissionRendezvous(invite, secret, ""))
+				scopes = append(scopes, AdmissionRendezvous(invite, secret, ""))
 			}
 		}
 	}
 	return scopes
 }
 
-func (current *network) admissionRecoveryLocked(scope mesh.RendezvousScope) bool {
+func (current *network) admissionRecoveryLocked(scope RendezvousScope) bool {
 	candidate := current.membershipState.JoinCandidate
 	if scope.Invite != (MembershipHash{}) || candidate == nil {
 		return false
@@ -64,9 +62,9 @@ func (current *network) admissionRecoveryLocked(scope mesh.RendezvousScope) bool
 	if scope.Mailbox {
 		issuer := current.membershipState.JoinAdmitter
 		return issuer != "" && candidate.AdmissionPair != ([32]byte{}) && scope.Peer == issuer &&
-			scope.Room == mesh.MailboxRendezvous(state.NetworkID, issuer, issuer, candidate.AdmissionPair).Room
+			scope.Room == MailboxRendezvous(state.NetworkID, issuer, issuer, candidate.AdmissionPair).Room
 	}
-	return scope.Epoch == candidate.Number && scope.Room == mesh.EpochRendezvous(state.NetworkID, candidate.Number, candidate.Key).Room
+	return scope.Epoch == candidate.Number && scope.Room == EpochRendezvous(state.NetworkID, candidate.Number, candidate.Key).Room
 }
 
 // PendingAdmission is the local view of a live approval-bound session.
@@ -121,7 +119,7 @@ func (manager *Manager) ResolveAdmission(id, admissionID string, approve bool) e
 	if item == nil || !item.incoming || item.decision != 0 || time.Since(item.seen) > lobbyTransferIdle {
 		return ErrMembershipNotFound
 	}
-	if !mesh.LobbyCanAdmit(current.membership.State(), current.device) || current.membershipState.Left {
+	if !LobbyCanAdmit(current.membership.State(), current.device) || current.membershipState.Left {
 		return ErrMembershipForbidden
 	}
 	item.decision = -1

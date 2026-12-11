@@ -1,4 +1,4 @@
-package overlay
+package mesh
 
 import (
 	"context"
@@ -12,8 +12,6 @@ import (
 	"net/netip"
 	"slices"
 	"time"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 var (
@@ -29,11 +27,11 @@ type MembershipConfig struct {
 	Invite         string                `yaml:"invite,omitempty"`
 	PendingJoin    *JoinRequest          `yaml:"pending_join,omitempty"`
 	JoinAdmitter   DeviceID              `yaml:"join_admitter,omitempty"`
-	JoinCandidate  *mesh.LobbyOffer      `yaml:"join_candidate,omitempty"`
+	JoinCandidate  *LobbyOffer           `yaml:"join_candidate,omitempty"`
 	MyIPv4         netip.Addr            `yaml:"my_ipv4,omitempty"`
 	Forgotten      []DeviceID            `yaml:"forgotten,omitempty"`
 	Left           bool                  `yaml:"left,omitempty"`
-	EpochSecret    mesh.GroupKey         `yaml:"epoch_secret,omitempty"`
+	EpochSecret    GroupKey              `yaml:"epoch_secret,omitempty"`
 	MailboxPairs   map[DeviceID][32]byte `yaml:"mailbox_pairs,omitempty"`
 	IssuedInvites  []string              `yaml:"issued_invites,omitempty"`
 }
@@ -45,7 +43,7 @@ func (state MembershipConfig) clone() MembershipConfig {
 	}
 	state.Entries = slices.Clone(state.Entries)
 	for index := range state.Entries {
-		state.Entries[index] = cloneMembershipEntry(state.Entries[index])
+		state.Entries[index] = CloneMembershipEntry(state.Entries[index])
 	}
 	if state.PendingJoin != nil {
 		pending := *state.PendingJoin
@@ -92,7 +90,7 @@ func NewMembershipNetwork(deviceSeed, name, ipv4Range string) (NetworkConfig, er
 	settings := MembershipSettings{Name: name}
 	if ipv4Range != "" {
 		settings.IPv4, err = netip.ParsePrefix(ipv4Range)
-		if err != nil || !validMembershipSettings(&settings) {
+		if err != nil || !ValidMembershipSettings(&settings) {
 			return NetworkConfig{}, ErrMembershipInvalid
 		}
 	}
@@ -148,7 +146,7 @@ func restoreMembership(room RoomID, key ed25519.PrivateKey, state MembershipConf
 	if _, valid := parseDevice(state.Founder); !valid {
 		return nil, state, ErrMembershipInvalid
 	}
-	ledger := emptyMembership(room, state.Founder)
+	ledger := EmptyMembership(room, state.Founder)
 	if len(state.Entries) != 0 {
 		ledger, err = ReplayMembership(room, state.Founder, state.Entries)
 		if err != nil {
@@ -170,9 +168,9 @@ func restoreMembership(room RoomID, key ed25519.PrivateKey, state MembershipConf
 	} else if len(state.Entries) == 0 && !state.Left {
 		return nil, state, ErrMembershipInvalid
 	}
-	if state.EpochSecret != (mesh.GroupKey{}) {
+	if state.EpochSecret != (GroupKey{}) {
 		projection := ledger.State()
-		if state.Left && projection.NeedsRotation && !projection.HasMember(device) && mesh.ValidateEpochKey(room, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
+		if state.Left && projection.NeedsRotation && !projection.HasMember(device) && ValidateEpochKey(room, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
 			return ledger, state, nil
 		}
 		if !ledger.InstallEpochKey(key, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
@@ -249,9 +247,9 @@ func (manager *Manager) deriveMembershipLocked(current *network) {
 	if current.ctx.Err() == nil && current.wantedEnabled && current.rangeConflict == "" && current.memberLocked(current.device) && !state.NeedsRotation &&
 		!current.membershipStoppingEpoch && !current.membershipSaveFailed && state.Epoch.Commitment == current.membershipDurableEpoch {
 		if key, err := current.membership.EpochKey(current.key); err == nil {
-			wire.RoomID = RoomID(membershipDerive("data-room", state.NetworkID, key[:]))
-			wire.auth = membershipDerive("data-auth", state.NetworkID, key[:])
-			wire.frame = membershipDerive("data-frame", state.NetworkID, key[:])
+			wire.RoomID = RoomID(MembershipDerive("data-room", state.NetworkID, key[:]))
+			wire.auth = MembershipDerive("data-auth", state.NetworkID, key[:])
+			wire.frame = MembershipDerive("data-frame", state.NetworkID, key[:])
 			clear(key[:])
 		}
 	}
@@ -322,8 +320,8 @@ func (current *network) persistentMembershipLocked() MembershipConfig {
 	projection := current.membership.State()
 	if key, err := current.membership.StoredEpochKey(current.key); err == nil {
 		state.EpochSecret = key
-	} else if !state.Left || !projection.NeedsRotation || !mesh.ValidateEpochKey(projection.NetworkID, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
-		state.EpochSecret = mesh.GroupKey{}
+	} else if !state.Left || !projection.NeedsRotation || !ValidateEpochKey(projection.NetworkID, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret) {
+		state.EpochSecret = GroupKey{}
 	}
 	pruneMailboxPairs(&state, projection, current.device)
 	return state
@@ -431,7 +429,7 @@ func (manager *Manager) IssueInviteWithApproval(id, expires string, requiresAppr
 			return false, ErrMembershipForbidden
 		}
 		local.IssuedInvites = slices.DeleteFunc(local.IssuedInvites, func(candidate string) bool {
-			invite, err := mesh.ParseInvite(candidate)
+			invite, err := ParseInvite(candidate)
 			return err != nil || !invite.ValidAt(now.UnixMilli()) || ledger.InviteSpent(invite)
 		})
 		if len(local.IssuedInvites) >= 32 {
@@ -471,7 +469,7 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 	}
 	beforeRevision := current.membershipRevision
 	state := current.persistentMembershipLocked()
-	ledger := emptyMembership(current.id.RoomID, state.Founder)
+	ledger := EmptyMembership(current.id.RoomID, state.Founder)
 	if len(state.Entries) != 0 {
 		ledger, err = ReplayMembership(current.id.RoomID, state.Founder, state.Entries)
 		if err != nil {
@@ -479,7 +477,7 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 			return err
 		}
 		projection := ledger.State()
-		if state.EpochSecret != (mesh.GroupKey{}) {
+		if state.EpochSecret != (GroupKey{}) {
 			ledger.InstallEpochKey(current.key, projection.Epoch.Number, projection.Epoch.Commitment, state.EpochSecret)
 		}
 	}
@@ -501,8 +499,8 @@ func (manager *Manager) editMembership(id string, edit func(*network, *Membershi
 	state.Entries = ledger.Entries()
 	if key, keyErr := ledger.StoredEpochKey(current.key); keyErr == nil {
 		state.EpochSecret = key
-	} else if !state.Left || !projected.NeedsRotation || !mesh.ValidateEpochKey(projected.NetworkID, projected.Epoch.Number, projected.Epoch.Commitment, state.EpochSecret) {
-		state.EpochSecret = mesh.GroupKey{}
+	} else if !state.Left || !projected.NeedsRotation || !ValidateEpochKey(projected.NetworkID, projected.Epoch.Number, projected.Epoch.Commitment, state.EpochSecret) {
+		state.EpochSecret = GroupKey{}
 	}
 	err = manager.writeMembership(id, state.clone())
 	current.mu.Lock()
@@ -571,7 +569,7 @@ func (manager *Manager) ChangeMembership(id, kind, device, value, ipv4Range, myI
 				}
 				settings.IPv4 = prefix
 			}
-			if !validMembershipSettings(&settings) {
+			if !ValidMembershipSettings(&settings) {
 				return false, ErrMembershipInvalid
 			}
 			if myIPv4 != "" {

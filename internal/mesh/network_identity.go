@@ -1,5 +1,4 @@
-// Package overlay implements the client network independently of the node tree.
-package overlay
+package mesh
 
 import (
 	"crypto/ed25519"
@@ -14,16 +13,10 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 const domain = "hy2scale/client-network/v1/"
 const codePrefix = "h2n1-"
-
-type RoomID = mesh.RoomID
-
-type DeviceID = mesh.DeviceID
 
 type Identity struct {
 	RoomID RoomID
@@ -44,7 +37,7 @@ func NewCode() string { return codePrefix + randomSeed() }
 func NewDeviceSeed() string { return randomSeed() }
 
 func deviceKey(seed string) (ed25519.PrivateKey, error) {
-	decoded, ok := mesh.ParseSeed(seed)
+	decoded, ok := ParseSeed(seed)
 	if !ok {
 		return nil, errors.New("invalid overlay device seed")
 	}
@@ -52,16 +45,12 @@ func deviceKey(seed string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(decoded), nil
 }
 
-func parseDevice(id DeviceID) (ed25519.PublicKey, bool) {
-	return mesh.ParseDevice(id)
-}
-
 func Derive(input string) (Identity, error) {
 	code := strings.TrimSpace(input)
 	var root []byte
 	if strings.HasPrefix(code, codePrefix) {
 		var ok bool
-		root, ok = mesh.ParseSeed(strings.TrimPrefix(code, codePrefix))
+		root, ok = ParseSeed(strings.TrimPrefix(code, codePrefix))
 		if !ok {
 			return Identity{}, errors.New("invalid generated network code")
 		}

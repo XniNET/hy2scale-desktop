@@ -7,8 +7,6 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
-const membershipDomain = mesh.MembershipDomain
-
 type (
 	MembershipHash     = mesh.MembershipHash
 	MembershipRole     = mesh.MembershipRole
@@ -65,16 +63,4 @@ func NewMembership(author ed25519.PrivateKey, settings MembershipSettings, now t
 
 func ReplayMembership(network RoomID, founder DeviceID, entries []MembershipEntry) (*Membership, error) {
 	return mesh.ReplayMembership(network, founder, entries)
-}
-
-func emptyMembership(network RoomID, founder DeviceID) *Membership {
-	return mesh.EmptyMembership(network, founder)
-}
-
-func cloneMembershipEntry(entry MembershipEntry) MembershipEntry {
-	return mesh.CloneMembershipEntry(entry)
-}
-
-func validMembershipSettings(settings *MembershipSettings) bool {
-	return mesh.ValidMembershipSettings(settings)
 }

@@ -39,8 +39,9 @@ type packetLink struct {
 
 type packetTun struct {
 	platform.Tun
-	client *Client
-	write  sync.Mutex
+	client    *Client
+	write     sync.Mutex
+	meshLinks atomic.Pointer[meshTunRoutes]
 }
 
 func packetDestination(packet []byte) netip.Addr {
@@ -63,7 +64,7 @@ func packetDestination(packet []byte) netip.Addr {
 func (t *packetTun) Read(buf []byte) (int, error) {
 	for {
 		n, err := t.Tun.Read(buf)
-		if err != nil || !t.offer(buf[:n]) {
+		if err != nil || (!t.offerMesh(buf[:n]) && !t.offer(buf[:n])) {
 			return n, err
 		}
 	}
