@@ -32,6 +32,9 @@ func appleQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
+// startService: a launchd system daemon starts only as root.
+func startService() error { return errors.New("needs an administrator") }
+
 // installedDaemon is the daemon's root-owned copy.
 func installedDaemon() string { return "/Library/Application Support/hy2scale/hy2scaled" }
 

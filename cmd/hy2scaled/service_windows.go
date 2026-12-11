@@ -226,7 +226,7 @@ func install(cfg string, operators []string) (err error) {
 	defer manager.Disconnect()
 	if existing, openErr := manager.OpenService(serviceName); openErr == nil {
 		existing.Close()
-		return fmt.Errorf("%s is already installed; uninstall it before reinstalling", serviceName)
+		return upgrade(manager, operators)
 	} else if !errors.Is(openErr, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return openErr
 	}
@@ -312,6 +312,9 @@ func install(cfg string, operators []string) (err error) {
 		}
 	}()
 	if err := registerServiceLog(); err != nil {
+		return err
+	}
+	if err := setServiceSecurity(service); err != nil {
 		return err
 	}
 	if err := service.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 5 * time.Second}}, 86400); err != nil {
@@ -510,16 +513,23 @@ func restart() error {
 		return err
 	}
 	defer service.Close()
+	if err := stopWait(service); err != nil {
+		return err
+	}
+	return startWait(service)
+}
+
+// stopWait stops the service and waits until it has.
+func stopWait(service *mgr.Service) error {
 	stopSent := false
-	stopped := false
-	for deadline := time.Now().Add(serviceTimeout); !stopped && time.Now().Before(deadline); time.Sleep(servicePoll) {
+	for deadline := time.Now().Add(serviceTimeout); time.Now().Before(deadline); time.Sleep(servicePoll) {
 		status, err := service.Query()
 		if err != nil {
 			return err
 		}
 		switch status.State {
 		case svc.Stopped:
-			stopped = true
+			return nil
 		case svc.StartPending, svc.StopPending:
 		default:
 			if !stopSent {
@@ -533,9 +543,11 @@ func restart() error {
 			}
 		}
 	}
-	if !stopped {
-		return fmt.Errorf("timed out waiting for %s to stop", serviceName)
-	}
+	return fmt.Errorf("timed out waiting for %s to stop", serviceName)
+}
+
+// startWait starts the service and waits until it runs.
+func startWait(service *mgr.Service) error {
 	if err := service.Start(); err != nil {
 		return err
 	}
@@ -552,4 +564,86 @@ func restart() error {
 		}
 	}
 	return fmt.Errorf("timed out waiting for %s to start", serviceName)
+}
+
+// serviceSDDL is the service's own security: the system and
+// administrators manage it; interactive users may query and start it (a
+// stopped service comes back without an administrator), not stop or
+// change it.
+const serviceSDDL = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)"
+
+func setServiceSecurity(service *mgr.Service) error {
+	sd, err := windows.SecurityDescriptorFromString(serviceSDDL)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetSecurityInfo(service.Handle, windows.SE_SERVICE, windows.DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+}
+
+// upgrade replaces the installed service's program (and Wintun DLL) with
+// this one, adds operators and starts it again; the configuration stays.
+// It is what install does when the service exists: an update, or a
+// repair of a broken installation.
+func upgrade(manager *mgr.Mgr, operators []string) error {
+	service, err := manager.OpenService(serviceName)
+	if err != nil {
+		return err
+	}
+	defer service.Close()
+	paths, err := windowsServicePaths()
+	if err != nil {
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := makeServiceDir(paths.dataDir); err != nil {
+		return err
+	}
+	if err := makeServiceDir(paths.binDir); err != nil {
+		return err
+	}
+	if err := stopWait(service); err != nil {
+		return err
+	}
+	same := false
+	if a, b := filepath.Clean(self), filepath.Clean(paths.bin); strings.EqualFold(a, b) {
+		same = true // repairing from the installed copy itself
+	}
+	if !same {
+		if err := replaceServiceFile(self, paths.bin); err != nil {
+			return fmt.Errorf("replace daemon: %w", err)
+		}
+		if err := replaceServiceFile(filepath.Join(filepath.Dir(self), "wintun.dll"), paths.wintun); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("replace Wintun DLL: %w", err)
+		}
+	}
+	if err := writeOperators(paths, operators); err != nil {
+		return fmt.Errorf("operators: %w", err)
+	}
+	if err := windows.ChangeServiceConfig(service.Handle, windows.SERVICE_NO_CHANGE, windows.SERVICE_AUTO_START,
+		windows.SERVICE_NO_CHANGE, nil, nil, nil, nil, nil, nil, nil); err != nil {
+		return err
+	}
+	if err := setServiceSecurity(service); err != nil {
+		return err
+	}
+	if err := registerServiceLog(); err != nil {
+		return err
+	}
+	return startWait(service)
+}
+
+func replaceServiceFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return publishServiceFile(dst, in, true)
 }

@@ -56,6 +56,10 @@ type ServiceInfo struct {
 	Running   bool   `json:"running"`
 	Denied    bool   `json:"denied,omitempty"`
 	Path      string `json:"path,omitempty"`
+	// Version: the running daemon's; Outdated: it is not this app's
+	// (an update installed the app, not yet the service).
+	Version  string `json:"version,omitempty"`
+	Outdated bool   `json:"outdated,omitempty"`
 }
 
 func (s *shell) Info() any {
@@ -66,9 +70,16 @@ func (s *shell) Info() any {
 	inf.Service.Installed, inf.Service.Path = serviceInstalled()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	err := s.daemon.Do(ctx, "GET", "/v1/status", nil, nil)
+	var sys struct {
+		Version string `json:"version"`
+	}
+	err := s.daemon.Do(ctx, "GET", "/v1/system", nil, &sys)
 	inf.Service.Running = err == nil
 	inf.Service.Denied = err != nil && inf.Service.Installed && refused(err)
+	if err == nil {
+		inf.Service.Version = sys.Version
+		inf.Service.Outdated = sys.Version != "" && sys.Version != Version
+	}
 	return inf
 }
 
@@ -122,13 +133,20 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		setLang(a.Lang)
 		return nil, nil
-	case "install-service", "uninstall-service", "restart-service", "allow-account":
+	case "install-service", "update-service", "uninstall-service", "restart-service", "start-service", "allow-account":
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		var err error
 		switch name {
-		case "install-service":
+		case "install-service", "update-service":
+			// over an installed service this updates or repairs it in
+			// place, keeping its configuration and operators
 			err = installService()
+		case "start-service":
+			// without a prompt where the system lets users start it
+			if err = startService(); err != nil {
+				err = runInstalledElevated("restart")
+			}
 		case "uninstall-service":
 			err = runInstalledElevated("uninstall")
 		case "allow-account":

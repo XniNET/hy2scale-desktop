@@ -34,6 +34,26 @@ func serviceInstalled() (bool, string) {
 	return true, daemonService
 }
 
+// startService starts the stopped service with the user's own rights
+// (the service grants interactive users start).
+func startService() error {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseServiceHandle(m)
+	name, _ := windows.UTF16PtrFromString(daemonService)
+	s, err := windows.OpenService(m, name, windows.SERVICE_START|windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseServiceHandle(s)
+	if err := windows.StartService(s, 0, nil); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return err
+	}
+	return nil
+}
+
 // installedDaemon is the service's program, in Program Files.
 func installedDaemon() string {
 	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
