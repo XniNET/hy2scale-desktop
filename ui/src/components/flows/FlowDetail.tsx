@@ -21,6 +21,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
   const live = !endMs(f);
   const dash = <span className="text-muted">—</span>;
   const mono = (v?: string) => (v ? <span className="flow-mono">{v}</span> : dash);
+  const viaExit = !!f.paths?.length;
   const items: DetailItem[] = [
     [t('flows.f.state'), live ? <Badge variant="green">{t('flows.live')}</Badge> : <Badge variant="muted">{t('flows.ended')}</Badge>],
     [t('flows.f.protocol'), <ProtoBadge net={f.net} />],
@@ -28,8 +29,11 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
     [t('flows.f.host'), f.host || dash],
     [t('flows.f.destination'), mono(f.dst)],
     [t('flows.f.source'), mono(f.src)],
-    [t('flows.f.path'), f.paths?.length ? <span className="detail-lines">{f.paths.map((p) => <PathHops key={p} path={p} />)}</span> : dash],
-    [t('flows.f.mode'), f.mode === 'quality' ? t('exit.modeStability') : f.mode === 'aggregate' ? t('exit.modeSpeed') : dash],
+    // exit path and mode only mean something for a flow through a gateway
+    ...(viaExit ? [
+      [t('flows.f.path'), <span className="detail-lines">{f.paths!.map((p) => <PathHops key={p} path={p} />)}</span>],
+      [t('flows.f.mode'), f.mode === 'quality' ? t('exit.modeStability') : f.mode === 'aggregate' ? t('exit.modeSpeed') : t('exit.modeNone')],
+    ] as DetailItem[] : []),
     [t('flows.f.policy'), f.policy_name || f.policy || dash],
     [t('flows.f.rule'), f.rule_name || f.rule || dash],
     [t('flows.f.position'), rulePos(f) ? <span className="flow-mono">{rulePos(f)}</span> : dash],
@@ -54,7 +58,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
   };
 
   return (
-    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={t('nav.connections')}
+    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={<span className="flow-mono">{f.host || f.dst}</span>}
       footer={<>
         {live && <Button variant="danger" onClick={closeIt}>{t('flows.closeConnection')}</Button>}
         <span className="spacer" />
