@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -421,10 +423,41 @@ func uninstall() error {
 	if dirErr != nil {
 		return removeServiceLog()
 	}
+	// The app runs the installed copy to uninstall (only administrators
+	// can change it), and Windows does not delete a running program: that
+	// one file and its folder go once this process has exited.
+	if self, err := os.Executable(); err == nil && strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.bin)) {
+		if err := errors.Join(removeServiceBinary(paths.wintun), removeServiceLog()); err != nil {
+			return err
+		}
+		return deleteAfterExit(paths.bin, paths.binDir)
+	}
 	if err := errors.Join(removeServiceBinary(paths.bin), removeServiceBinary(paths.wintun), removeServiceLog()); err != nil {
 		return err
 	}
 	return os.Remove(paths.binDir)
+}
+
+// deleteAfterExit removes file and then its (empty) folder after this
+// process has exited, from a detached cmd that waits a moment first.
+// Both paths are the fixed install location, quoted for cmd.
+func deleteAfterExit(file, dir string) error {
+	sys, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	if strings.ContainsAny(file+dir, `"%&|<>^`) {
+		return fmt.Errorf("unexpected characters in %s", file)
+	}
+	cmdExe := filepath.Join(sys, "cmd.exe")
+	c := exec.Command(cmdExe)
+	c.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NO_WINDOW,
+		CmdLine: fmt.Sprintf(`"%s" /d /c "%s -n 3 127.0.0.1 >nul & del /f /q "%s" & rmdir "%s""`,
+			cmdExe, filepath.Join(sys, "PING.EXE"), file, dir),
+	}
+	return c.Start()
 }
 
 func serviceRun() (bool, error) {
