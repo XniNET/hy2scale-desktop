@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -61,8 +62,7 @@ func Load(path string) (*File, error) {
 		var id [8]byte
 		rand.Read(id[:])
 		f.Instance = hex.EncodeToString(id[:])
-		k := &Control{path: path, file: &f}
-		if err := k.saveLocked(); err != nil {
+		if err := saveFile(path, &f); err != nil {
 			return nil, fmt.Errorf("save the new instance id: %w", err)
 		}
 	}
@@ -76,8 +76,9 @@ type Control struct {
 	logs    *LogBuf
 	started time.Time
 
-	mu   sync.Mutex // the file
-	file *File
+	mu         sync.Mutex // committed file and control-plane mutations
+	file       *File
+	eventSlots chan struct{}
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -89,7 +90,7 @@ const historyMax = 300
 // New returns the control of client c, whose configuration f was read
 // from path; logs receives the daemon's log (NewLogBuf).
 func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
-	return &Control{c: c, path: path, file: f, logs: logs, started: time.Now()}
+	return &Control{c: c, path: path, file: f, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
 }
 
 // Sample computes the traffic rates once a second until ctx ends.
@@ -201,7 +202,11 @@ func revision(b []byte) string {
 func (k *Control) configDoc() (api.ConfigDoc, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	b, err := json.Marshal(k.file)
+	return k.doc(k.file)
+}
+
+func (k *Control) doc(file *File) (api.ConfigDoc, error) {
+	b, err := json.Marshal(file)
 	if err != nil {
 		return api.ConfigDoc{}, err
 	}
@@ -213,58 +218,95 @@ var errStale = errors.New("the configuration changed meanwhile")
 
 // putConfig applies a configuration given as JSON (the File shape) and,
 // when it took effect, writes it to the configuration file.
-func (k *Control) putConfig(p api.ConfigPut) error {
+func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	var f File
 	dec := json.NewDecoder(bytes.NewReader(p.Config))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		return fmt.Errorf("config: %w", err)
+		return api.ConfigDoc{}, fmt.Errorf("config: %w", err)
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if p.Revision != "" {
 		cur, _ := json.Marshal(k.file)
 		if revision(cur) != p.Revision {
-			return errStale
+			return api.ConfigDoc{}, errStale
 		}
 	}
 	if f.Instance == "" {
 		f.Instance = k.file.Instance
 	}
 	f.Connect = k.file.Connect // the switch sets it, not the editor
+	doc, err := k.doc(&f)
+	if err != nil {
+		return api.ConfigDoc{}, err
+	}
+	tmp, err := stageFile(k.path, &f)
+	if err != nil {
+		return api.ConfigDoc{}, fmt.Errorf("stage configuration: %w", err)
+	}
+	defer os.Remove(tmp)
+	if err := k.c.ReloadAndCommit(&f.Config, func() error { return os.Rename(tmp, k.path) }); err != nil {
+		return api.ConfigDoc{}, err
+	}
 	if f.Tun != k.file.Tun {
 		log.Printf("[config] TUN settings take effect at the next connect")
 	}
-	if err := k.c.Reload(&f.Config); err != nil {
-		return err
-	}
 	k.file = &f
-	return k.saveLocked()
+	return doc, nil
 }
 
-func (k *Control) saveLocked() error {
-	b, err := yaml.Marshal(k.file)
+func stageFile(path string, file *File) (string, error) {
+	b, err := yaml.Marshal(file)
+	if err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = tmp.Write(b)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
+}
+
+func saveFile(path string, file *File) error {
+	tmp, err := stageFile(path, file)
 	if err != nil {
 		return err
 	}
-	tmp := k.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, k.path)
+	defer os.Remove(tmp)
+	return os.Rename(tmp, path)
 }
 
 // setConnect remembers the switch, so that the daemon starts the same way.
-func (k *Control) setConnect(on bool) {
+func (k *Control) setConnect(on bool) (client.State, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if on {
+		if err := k.c.ConnectWithTun(k.file.Tun.Name, k.file.Tun.MTU); err != nil {
+			return k.c.State(), nil
+		}
+	} else {
+		k.c.Disconnect()
+	}
+	state := k.c.State()
 	if k.file.Connect == on {
-		return
+		return state, nil
 	}
-	k.file.Connect = on
-	if err := k.saveLocked(); err != nil {
-		log.Printf("[config] save: %v", err)
+	next := *k.file
+	next.Connect = on
+	if err := saveFile(k.path, &next); err != nil {
+		return state, fmt.Errorf("capture state is %s but saving the startup setting failed: %w", state.State, err)
 	}
+	k.file = &next
+	return state, nil
 }
 
 func (k *Control) capture() api.Capture {
@@ -306,17 +348,17 @@ func (k *Control) explain(ctx context.Context, x api.Explain) api.Decision {
 		d = eng.Explain(ctx, x.Net, "", ip, x.Port)
 		out.Captured = k.c.Capture().Contains(ip)
 	} else {
-		d = eng.Explain(ctx, x.Net, host, netip.Addr{}, x.Port)
-		addrs, lerr := eng.LookupHost(ctx, host)
+		var chosen netip.Addr
+		var lerr error
+		d, chosen, lerr = eng.ExplainTarget(ctx, x.Net, host, netip.Addr{}, x.Port)
 		if lerr != nil {
 			out.Error = lerr.Error()
 		}
-		out.Captured = k.c.Analyzer().Domain(host, addrs)
-		for _, a := range addrs {
-			if k.c.Capture().Contains(a) {
-				out.Captured = true
-			}
+		var addrs []netip.Addr
+		if chosen.IsValid() {
+			addrs = []netip.Addr{chosen}
 		}
+		out.Captured = k.c.Capture().Contains(chosen) || k.c.Analyzer().Domain(host, addrs)
 	}
 	out.Action, out.Reason, out.Fields = client.ActionDefault, d.Reason, d.Fields
 	switch d.Terminal.Type {
@@ -360,7 +402,8 @@ func (k *Control) Handler() http.Handler {
 		if !readJSON(w, r, &p) {
 			return
 		}
-		if err := k.putConfig(p); err != nil {
+		doc, err := k.putConfig(p)
+		if err != nil {
 			code := http.StatusUnprocessableEntity
 			if errors.Is(err, errStale) {
 				code = http.StatusConflict
@@ -368,20 +411,20 @@ func (k *Control) Handler() http.Handler {
 			writeErr(w, code, err)
 			return
 		}
-		doc, _ := k.configDoc()
 		writeJSON(w, doc)
 	})
-	mux.HandleFunc("POST /v1/connect", func(w http.ResponseWriter, r *http.Request) {
-		if err := k.c.Connect(); err == nil {
-			k.setConnect(true)
+	setConnect := func(on bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			state, err := k.setConnect(on)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, state)
 		}
-		writeJSON(w, k.c.State())
-	})
-	mux.HandleFunc("POST /v1/disconnect", func(w http.ResponseWriter, r *http.Request) {
-		k.c.Disconnect()
-		k.setConnect(false)
-		writeJSON(w, k.c.State())
-	})
+	}
+	mux.HandleFunc("POST /v1/connect", setConnect(true))
+	mux.HandleFunc("POST /v1/disconnect", setConnect(false))
 	mux.HandleFunc("GET /v1/flows", func(w http.ResponseWriter, r *http.Request) {
 		live, recent := k.c.Flows()
 		writeJSON(w, api.Flows{Live: nonNil(live), Recent: nonNil(recent)})
@@ -472,20 +515,23 @@ func nonNil[T any](s []T) []T {
 // lines as they come, the tree when it changes (checked every 3 s) and,
 // with ?flows=1, the flows every second.
 func (k *Control) events(w http.ResponseWriter, r *http.Request) {
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		writeErr(w, http.StatusInternalServerError, errors.New("no streaming"))
+	select {
+	case k.eventSlots <- struct{}{}:
+		defer func() { <-k.eventSlots }()
+	default:
+		writeErr(w, http.StatusServiceUnavailable, errors.New("too many event subscribers"))
 		return
 	}
+	controller := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	enc := json.NewEncoder(w)
 	send := func(typ string, data any) bool {
-		if err := enc.Encode(api.Event{Type: typ, Data: data}); err != nil {
+		if r.Context().Err() != nil || controller.SetWriteDeadline(time.Now().Add(time.Second)) != nil {
 			return false
 		}
-		fl.Flush()
-		return true
+		return enc.Encode(api.Event{Type: typ, Data: data}) == nil &&
+			controller.Flush() == nil && controller.SetWriteDeadline(time.Time{}) == nil
 	}
 	logs, cancel := k.logs.Subscribe()
 	defer cancel()

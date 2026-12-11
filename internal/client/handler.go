@@ -10,15 +10,65 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
+	"github.com/xninets/hy2scale-desktop/internal/client/datagram"
+	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
 	"github.com/xninets/hy2scale-desktop/internal/netstack"
 	"github.com/xninets/hy2scale-desktop/internal/platform"
 )
 
-// handler serves the flows the network stack terminates.
-type handler Client
+// handler serves the flows of one capture session.
+type handler struct {
+	client *Client
+	ctx    context.Context
+	cancel context.CancelFunc
+	stack  *netstack.Stack
+	dns    dnssrv.Server
 
-func (h *handler) c() *Client { return (*Client)(h) }
+	mu     sync.Mutex
+	active sync.WaitGroup
+}
+
+func (h *handler) begin() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ctx.Err() != nil {
+		return false
+	}
+	h.active.Add(1)
+	return true
+}
+
+func (h *handler) stop() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.cancel()
+}
+
+// recordDial serializes flow publication with session shutdown.
+func (h *handler) recordDial(info FlowInfo, err error, closeFlow func()) (*flow, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ctx.Err() != nil {
+		return nil, false
+	}
+	if err != nil {
+		h.client.flows.ended(info, err)
+		return nil, true
+	}
+	return h.client.flows.add(info, closeFlow), true
+}
+
+// closeOnCancel closes the endpoint when the session ends and returns a
+// cleanup that also closes it on normal completion.
+func closeOnCancel(ctx context.Context, conn net.Conn) func() {
+	closeConn := sync.OnceFunc(func() { conn.Close() })
+	stop := context.AfterFunc(ctx, closeConn)
+	return func() {
+		stop()
+		closeConn()
+	}
+}
 
 func isDNS(dst netip.AddrPort) bool {
 	a := dst.Addr()
@@ -26,17 +76,28 @@ func isDNS(dst netip.AddrPort) bool {
 }
 
 func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
-	ctx := context.Background()
-	if isDNS(dst) {
-		h.c().dns.ServeTCP(ctx, conn)
+	if !h.begin() {
+		conn.Close()
 		return
 	}
-	t := h.c().flows
-	host := h.c().eng.Names().Lookup(dst.Addr())
-	up, peeked, d, err := h.c().eng.DialTCP(ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	defer h.active.Done()
+	defer closeOnCancel(h.ctx, conn)()
+	if isDNS(dst) {
+		h.dns.ServeTCP(h.ctx, conn)
+		return
+	}
+	t := h.client.flows
+	host := h.client.eng.Names().Lookup(dst.Addr())
+	up, peeked, d, err := h.client.eng.DialTCP(h.ctx, engine.Flow{Network: "tcp", Src: src, Dst: dst}, conn)
+	if up != nil {
+		defer closeOnCancel(h.ctx, up)()
+	}
 	fi := describe("tcp", src, dst, host, d)
+	f, active := h.recordDial(fi, err, func() { conn.Close(); up.Close() })
+	if !active {
+		return
+	}
 	if err != nil {
-		t.ended(fi, err)
 		if deny, reject := engine.IsDeny(err); deny && !reject {
 			blackhole(conn)
 			return
@@ -44,7 +105,6 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		conn.Reset() // a reject, or the destination is unreachable
 		return
 	}
-	f := t.add(fi, func() { conn.Close(); up.Close() })
 	if len(peeked) > 0 {
 		n, err := up.Write(peeked)
 		t.count(f, true, n)
@@ -125,84 +185,57 @@ func halfClose(c net.Conn) {
 const udpIdle = 2 * time.Minute
 
 func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
-	ctx := context.Background()
-	if isDNS(dst) {
-		h.c().dns.ServeUDP(ctx, conn)
+	if !h.begin() {
+		conn.Close()
 		return
 	}
-	defer conn.Close()
-	t := h.c().flows
-	host := h.c().eng.Names().Lookup(dst.Addr())
-	up, d, err := h.c().eng.DialUDP(ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	defer h.active.Done()
+	defer closeOnCancel(h.ctx, conn)()
+	if isDNS(dst) {
+		h.dns.ServeUDP(h.ctx, conn)
+		return
+	}
+	t := h.client.flows
+	host := h.client.eng.Names().Lookup(dst.Addr())
+	up, d, err := h.client.eng.DialUDP(h.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	if up != nil {
+		defer closeOnCancel(h.ctx, up)()
+	}
 	fi := describe("udp", src, dst, host, d)
+	f, active := h.recordDial(fi, err, func() { conn.Close(); up.Close() })
+	if !active {
+		return
+	}
 	if err != nil {
-		t.ended(fi, err)
 		if deny, reject := engine.IsDeny(err); deny && reject {
-			if ns := h.c().stack(); ns != nil {
-				ns.Unreachable(src, dst, 17)
-			}
+			h.stack.Unreachable(src, dst, 17)
 		}
 		return // dropped, or unreachable
 	}
-	defer up.Close()
-	f := t.add(fi, func() { conn.Close(); up.Close() })
-	defer t.done(f, nil)
-	var last atomicTime
-	last.touch()
-	done := make(chan struct{}, 2)
-	cp := func(dst, src net.Conn) {
-		buf := make([]byte, 65535)
-		for {
-			src.SetReadDeadline(time.Now().Add(udpIdle))
-			n, err := src.Read(buf)
-			if err != nil {
-				if ne, ok := err.(net.Error); ok && ne.Timeout() && time.Since(last.get()) < udpIdle {
-					continue // the other direction is alive
-				}
-				done <- struct{}{}
-				return
-			}
-			last.touch()
-			if _, err := dst.Write(buf[:n]); err != nil {
-				done <- struct{}{}
-				return
-			}
-			t.count(f, dst == up, n)
-		}
-	}
-	go cp(up, conn)
-	go cp(conn, up)
-	<-done
-}
-
-type atomicTime struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (a *atomicTime) touch() { a.mu.Lock(); a.t = time.Now(); a.mu.Unlock() }
-func (a *atomicTime) get() time.Time {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.t
+	datagram.Relay(conn, up, udpIdle, func(upload bool, count int) { t.count(f, upload, count) })
+	t.done(f, nil)
 }
 
 func (h *handler) HandleEcho(e *netstack.Echo) {
+	if !h.begin() {
+		return
+	}
+	defer h.active.Done()
 	if e.Dst == DNSAddr4 || e.Dst == DNSAddr6 || e.Dst == TunAddr4 || e.Dst == TunAddr6 {
 		e.Reply(nil)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
 	defer cancel()
-	conn, d, err := h.c().eng.DialEcho(ctx, e.Src, e.Dst)
+	conn, d, err := h.client.eng.DialEcho(ctx, e.Src, e.Dst)
 	if err != nil {
 		return // denied or the exit is unreachable: no reply, as on a real network
 	}
 	if conn == nil {
-		h.c().echoHere(ctx, e, d)
+		h.client.echoHere(ctx, e, d)
 		return
 	}
-	defer conn.Close()
+	defer closeOnCancel(ctx, conn)()
 	// hy2scale echo flow: 2-byte sequence number + data, both ways
 	msg := make([]byte, 2+len(e.Data))
 	binary.BigEndian.PutUint16(msg, e.Seq)
@@ -238,11 +271,4 @@ func (c *Client) echoHere(ctx context.Context, e *netstack.Echo, d policy.Decisi
 		return
 	}
 	e.Reply(data)
-}
-
-// stack returns the running network stack (nil when stopped).
-func (c *Client) stack() *netstack.Stack {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.ns
 }

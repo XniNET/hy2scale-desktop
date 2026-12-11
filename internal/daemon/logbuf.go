@@ -12,14 +12,21 @@ import (
 // LogBuf keeps the daemon's recent log lines for the control API and
 // hands new ones to subscribers. It is an io.Writer for the log package.
 type LogBuf struct {
-	mu   sync.Mutex
-	seq  uint64
-	ring []api.LogEntry // oldest first, at most logMax
-	subs map[chan api.LogEntry]struct{}
-	part []byte // an unfinished line
+	mu        sync.Mutex
+	seq       uint64
+	ring      []api.LogEntry // oldest first, at most logMax
+	ringBytes int
+	subs      map[chan api.LogEntry]struct{}
+	part      []byte // bounded prefix of an unfinished line
+	truncated bool
 }
 
-const logMax = 2000
+const (
+	logMax      = 2000
+	logMaxBytes = 2 << 20
+	logLineMax  = 16 << 10
+	logMarker   = " [truncated]"
+)
 
 // NewLogBuf returns an empty log buffer.
 func NewLogBuf() *LogBuf { return &LogBuf{subs: map[chan api.LogEntry]struct{}{}} }
@@ -27,17 +34,23 @@ func NewLogBuf() *LogBuf { return &LogBuf{subs: map[chan api.LogEntry]struct{}{}
 func (b *LogBuf) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.part = append(b.part, p...)
-	for {
-		i := bytes.IndexByte(b.part, '\n')
-		if i < 0 {
+	for rest := p; len(rest) != 0; {
+		line, next, complete := bytes.Cut(rest, []byte{'\n'})
+		keep := min(len(line), logLineMax-len(b.part))
+		b.part = append(b.part, line[:keep]...)
+		b.truncated = b.truncated || keep < len(line)
+		if !complete {
 			break
 		}
-		line := string(b.part[:i])
-		b.part = b.part[i+1:]
-		if strings.TrimSpace(line) != "" {
-			b.addLocked(line)
+		if b.truncated {
+			b.part = append(b.part[:logLineMax-len(logMarker)], logMarker...)
 		}
+		if len(bytes.TrimSpace(b.part)) != 0 {
+			b.addLocked(string(b.part))
+		}
+		b.part = b.part[:0]
+		b.truncated = false
+		rest = next
 	}
 	return len(p), nil
 }
@@ -54,18 +67,28 @@ func (b *LogBuf) addLocked(line string) {
 	}
 	if strings.HasPrefix(line, "[") {
 		if i := strings.IndexByte(line, ']'); i > 1 && i < 24 {
-			e.Source = line[1:i]
+			e.Source = strings.Clone(line[1:i])
 			line = strings.TrimSpace(line[i+1:])
 		}
 	}
-	e.Msg = line
+	e.Msg = strings.Clone(line)
 	e.Level = levelOf(line)
 	b.seq++
 	e.Seq = b.seq
-	if len(b.ring) >= logMax {
-		b.ring = append(b.ring[:0], b.ring[len(b.ring)-logMax+1:]...)
+	size := len(e.Msg) + len(e.Source)
+	drop := 0
+	for len(b.ring)-drop >= logMax || b.ringBytes+size > logMaxBytes {
+		old := b.ring[drop]
+		b.ringBytes -= len(old.Msg) + len(old.Source)
+		drop++
+	}
+	if drop != 0 {
+		n := copy(b.ring, b.ring[drop:])
+		clear(b.ring[n:])
+		b.ring = b.ring[:n]
 	}
 	b.ring = append(b.ring, e)
+	b.ringBytes += size
 	for ch := range b.subs {
 		select {
 		case ch <- e:
@@ -104,7 +127,7 @@ func (b *LogBuf) After(seq uint64) []api.LogEntry {
 
 // Subscribe returns a channel of new entries; cancel ends it.
 func (b *LogBuf) Subscribe() (ch chan api.LogEntry, cancel func()) {
-	ch = make(chan api.LogEntry, 256)
+	ch = make(chan api.LogEntry, 16)
 	b.mu.Lock()
 	b.subs[ch] = struct{}{}
 	b.mu.Unlock()

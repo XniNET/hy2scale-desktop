@@ -59,7 +59,6 @@ type Client struct {
 	opts Options
 	plat platform.Platform
 	eng  *engine.Engine
-	dns  *dnssrv.Server
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -67,11 +66,11 @@ type Client struct {
 
 	// mu serialises the system state: publishing and releasing the TUN,
 	// every Apply, and reloads.
-	mu    sync.Mutex
-	tun   platform.Tun // nil while not running
-	ns    *netstack.Stack
-	extra []netip.Prefix // kept during a reload: the old capture set
-	stats Stats
+	mu     sync.Mutex
+	tun    platform.Tun // nil while not running
+	tunMTU int
+	extra  []netip.Prefix // kept during a reload: the old capture set
+	stats  Stats
 
 	uplinkDNS atomic.Pointer[[]string]
 	flows     *flows
@@ -154,7 +153,6 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 		return nil, err
 	}
 	c.eng = eng
-	c.dns = &dnssrv.Server{Dial: eng.DialDNS, OnAnswer: c.onAnswer}
 	an, set, err := c.analyze(cfg)
 	if err != nil {
 		return nil, err
@@ -220,7 +218,7 @@ func (c *Client) wantLocked() platform.Config {
 	routes = append(routes, c.extra...)
 	routes = append(routes, c.hosts.wanted()...)
 	return platform.Config{
-		MTU:    c.opts.MTU,
+		MTU:    c.tunMTU,
 		Addrs:  []netip.Prefix{netip.PrefixFrom(TunAddr4, 32), netip.PrefixFrom(TunAddr6, 128)},
 		Routes: routes,
 		DNS:    []netip.Addr{DNSAddr4, DNSAddr6},
@@ -272,7 +270,12 @@ func (c *Client) applyLocked(why string, repair bool) error {
 // installs host routes before the answer leaves. A route is only treated
 // as installed after an Apply that included it succeeded; a query for an
 // address still pending waits for (and repeats) that Apply.
-func (c *Client) onAnswer(name string, addrs []netip.Addr, ttl time.Duration) error {
+func (c *Client) onAnswer(ctx context.Context, name string, addrs []netip.Addr, ttl time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	c.eng.Names().Record(name, addrs, ttl)
 	if !c.an.Load().Domain(name, addrs) {
 		return nil
@@ -280,7 +283,7 @@ func (c *Client) onAnswer(name string, addrs []netip.Addr, ttl time.Duration) er
 	if !c.hosts.add(addrs, ttl) {
 		return nil // every address already installed
 	}
-	if err := c.apply("dns", false); err != nil {
+	if err := c.applyLocked("dns", false); err != nil {
 		return fmt.Errorf("host routes for %s: %w", name, err)
 	}
 	c.hosts.confirm(addrs)
@@ -305,6 +308,11 @@ func (c *Client) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c.connMu.Lock()
+	if c.eng.Config().DNSUpstreams == "" {
+		if err := c.refreshUplinkDNS(); err != nil {
+			c.logf("initial DNS discovery: %v", err)
+		}
+	}
 	c.runCtx = ctx
 	c.connMu.Unlock()
 	var wg sync.WaitGroup
@@ -328,6 +336,11 @@ var ErrNoRun = errors.New("client: not running")
 // applies the system state. It returns once traffic is captured, or with
 // the reason it is not (the state is then StateError).
 func (c *Client) Connect() error {
+	return c.ConnectWithTun(c.opts.TunName, c.opts.MTU)
+}
+
+// ConnectWithTun uses the given device options for a new session only.
+func (c *Client) ConnectWithTun(name string, mtu int) error {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
 	if c.sess != nil {
@@ -337,7 +350,10 @@ func (c *Client) Connect() error {
 		return ErrNoRun
 	}
 	c.setState(StateConnecting, nil)
-	err := c.connectLocked()
+	if mtu == 0 {
+		mtu = 1400
+	}
+	err := c.connectLocked(name, mtu)
 	if err != nil {
 		c.setState(StateError, err)
 		return err
@@ -346,42 +362,61 @@ func (c *Client) Connect() error {
 	return nil
 }
 
-func (c *Client) connectLocked() error {
+func (c *Client) refreshUplinkDNS() error {
+	upstreams, err := c.plat.UplinkDNS()
+	if err != nil {
+		return err
+	}
+	if len(upstreams) == 0 {
+		return errors.New("uplink reports no DNS servers")
+	}
+	servers := make([]string, 0, len(upstreams))
+	for _, addr := range upstreams {
+		servers = append(servers, addr.String())
+	}
+	c.uplinkDNS.Store(&servers)
+	return nil
+}
+
+func (c *Client) connectLocked(name string, mtu int) error {
 	// Without a usable upstream the client's DNS could only fail: refuse
 	// before touching the system.
 	if c.eng.Config().DNSUpstreams == "" {
-		ups, err := c.plat.UplinkDNS()
-		if err != nil || len(ups) == 0 {
-			return fmt.Errorf("no DNS upstream: the uplink reports none (%v) and the configuration names none", err)
+		if err := c.refreshUplinkDNS(); err != nil {
+			return fmt.Errorf("no DNS upstream: %w", err)
 		}
-		ss := make([]string, 0, len(ups))
-		for _, a := range ups {
-			ss = append(ss, a.String())
-		}
-		c.uplinkDNS.Store(&ss)
 	}
-	tun, err := c.plat.OpenTun(c.opts.TunName, c.opts.MTU)
+	tun, err := c.plat.OpenTun(name, mtu)
 	if err != nil {
 		return fmt.Errorf("tun: %w", err)
 	}
-	ns, err := netstack.New(tun, (*handler)(c))
+	ctx, cancel := context.WithCancel(c.runCtx)
+	h := &handler{client: c, ctx: ctx, cancel: cancel, dns: dnssrv.Server{
+		Dial: c.eng.DialDNS,
+		OnAnswer: func(name string, addrs []netip.Addr, ttl time.Duration) error {
+			return c.onAnswer(ctx, name, addrs, ttl)
+		},
+	}}
+	ns, err := netstack.New(tun, h)
 	if err != nil {
+		h.stop()
 		tun.Close()
 		return err
 	}
+	h.stack = ns
 	c.mu.Lock()
-	c.tun, c.ns = tun, ns
+	c.tun, c.tunMTU = tun, mtu
 	err = c.applyLocked("start", false)
 	c.mu.Unlock()
 	if err != nil {
+		h.stop()
 		c.stop()
 		ns.Close()
 		return fmt.Errorf("apply: %w", err)
 	}
 	c.plat.FlushDNSCache()
 
-	ctx, cancel := context.WithCancel(c.runCtx)
-	sess := &session{cancel: cancel, done: make(chan struct{})}
+	sess := &session{cancel: h.stop, done: make(chan struct{})}
 	c.sess = sess
 	go func() {
 		var wg sync.WaitGroup
@@ -394,13 +429,13 @@ func (c *Client) connectLocked() error {
 		case <-ctx.Done():
 		case err = <-errc:
 		}
-		cancel()
+		h.stop()
 		// Release and close under the lock: a late Apply then finds no
 		// TUN. Closing the TUN unblocks the stack's reader.
 		c.stop()
 		ns.Close()
 		wg.Wait()
-		c.flows.CloseAll()
+		h.active.Wait()
 		// done first: Disconnect waits for it holding connMu
 		close(sess.done)
 		if err != nil {
@@ -490,7 +525,7 @@ func (c *Client) stop() {
 		c.logf("release: %v", err)
 	}
 	c.tun.Close()
-	c.tun, c.ns = nil, nil
+	c.tun = nil
 }
 
 // reconcile re-applies on system changes and periodically, and expires
@@ -529,6 +564,13 @@ func (c *Client) reconcile(ctx context.Context) {
 // sends to an exit, or denies, can leave directly in between. When the
 // union cannot be installed the old configuration stays.
 func (c *Client) Reload(cfg *engine.Config) error {
+	return c.ReloadAndCommit(cfg, nil)
+}
+
+// ReloadAndCommit applies cfg, then calls commit while other reloads and
+// platform updates are excluded. A failing apply or commit restores the
+// previous runtime configuration where possible. commit must not call Client.
+func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -538,34 +580,64 @@ func (c *Client) Reload(cfg *engine.Config) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.tun == nil { // not running: nothing to keep consistent
-		if err := c.eng.Reload(cfg); err != nil {
-			return err
+	oldConfig, oldAnalyzer, oldSet := c.eng.Config(), c.an.Load(), c.set.Load()
+	active := c.tun != nil
+	if !active && cfg.DNSUpstreams == "" && len(c.UplinkDNS()) == 0 {
+		if err := c.refreshUplinkDNS(); err != nil {
+			c.logf("reload DNS discovery: %v", err)
 		}
-		c.an.Store(an)
-		c.set.Store(set)
-		return nil
 	}
-	old := c.set.Load()
-	c.extra = old.Prefixes
-	c.set.Store(set)
-	if err := c.applyLocked("reload", false); err != nil {
-		c.set.Store(old)
+	swapped := false
+	rollback := func(cause error) error {
+		if swapped {
+			if active && c.extra == nil {
+				c.extra = oldSet.Prefixes
+				_ = c.applyLocked("reload rollback union", false)
+			}
+			if err := c.eng.Reload(oldConfig); err != nil {
+				c.extra = nil
+				return errors.Join(cause, fmt.Errorf("rollback incomplete: runtime still uses the uncommitted configuration: %w", err))
+			}
+		}
+		c.an.Store(oldAnalyzer)
+		c.set.Store(oldSet)
 		c.extra = nil
-		c.applyLocked("reload rollback", false)
-		return fmt.Errorf("reload: capture routes: %w", err)
+		if active {
+			err := c.applyLocked("reload rollback", false)
+			if swapped {
+				c.plat.FlushDNSCache()
+			}
+			if err != nil {
+				return errors.Join(cause, fmt.Errorf("rollback incomplete: previous engine configuration restored but platform state may differ: %w", err))
+			}
+		}
+		return cause
+	}
+	c.set.Store(set)
+	if active {
+		c.extra = oldSet.Prefixes
+		if err := c.applyLocked("reload union", false); err != nil {
+			return rollback(fmt.Errorf("reload: capture routes: %w", err))
+		}
 	}
 	if err := c.eng.Reload(cfg); err != nil {
-		c.set.Store(old)
-		c.extra = nil
-		c.applyLocked("reload rollback", false)
-		return err
+		return rollback(err)
 	}
+	swapped = true
 	c.an.Store(an)
 	c.extra = nil
-	err = c.applyLocked("reload", false)
-	// names already resolved were analysed under the old policy: make
-	// applications ask again
-	c.plat.FlushDNSCache()
-	return err
+	if active {
+		if err := c.applyLocked("reload", false); err != nil {
+			return rollback(fmt.Errorf("reload: finalize capture routes: %w", err))
+		}
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return rollback(fmt.Errorf("publish configuration: %w", err))
+		}
+	}
+	if active {
+		c.plat.FlushDNSCache()
+	}
+	return nil
 }
