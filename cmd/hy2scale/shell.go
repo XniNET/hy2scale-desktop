@@ -34,6 +34,7 @@ var (
 type shell struct {
 	app    *application.App
 	win    *application.WebviewWindow
+	tray   *application.WebviewWindow // the tray (menu bar) popover
 	srv    *uiserver.Server
 	daemon *ipc.Client
 
@@ -170,6 +171,35 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		return s.Info(), nil
 	case "reveal-config":
 		return nil, revealConfig()
+	case "window-minimise":
+		if s.win != nil {
+			s.win.Minimise()
+		}
+		return nil, nil
+	case "window-maximise":
+		if s.win != nil {
+			s.win.ToggleMaximise()
+		}
+		return nil, nil
+	case "show":
+		// from the tray popover: open the main window (at a page)
+		var a struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if s.tray != nil {
+			s.tray.Hide()
+		}
+		s.showWindow()
+		if a.Path != "" && s.win != nil {
+			s.srv.Publish("navigate", a.Path)
+		}
+		return nil, nil
+	case "tray-hide":
+		if s.tray != nil {
+			s.tray.Hide()
+		}
+		return nil, nil
 	case "hide":
 		s.win.Hide()
 		return nil, nil

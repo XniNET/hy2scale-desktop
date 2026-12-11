@@ -66,6 +66,20 @@ func main() {
 		URL:              srv.URL(),
 		BackgroundColour: application.NewRGB(0xf5, 0xf6, 0xfa),
 		Hidden:           startHidden(),
+		// The page draws the title bar: no frame on Windows (the page
+		// asks for drags, resizes and the caption actions), a hidden
+		// title with the traffic lights kept on macOS.
+		Frameless: runtime.GOOS == "windows",
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBar{
+				AppearsTransparent:   true,
+				HideTitle:            true,
+				FullSizeContent:      true,
+				UseToolbar:           true,
+				HideToolbarSeparator: true,
+				ToolbarStyle:         application.MacToolbarStyleUnifiedCompact,
+			},
+		},
 	})
 	sh.win = win
 	// Closing the window keeps the app (and the tray) running.
@@ -83,9 +97,29 @@ func main() {
 	tray.SetTooltip("hy2scale")
 	t := newTrayMenu(app, sh)
 	tray.SetMenu(t.menu)
-	if runtime.GOOS != "darwin" {
-		tray.OnClick(sh.showWindow)
-	}
+	// A click opens the popover under (or above) the icon; the menu stays
+	// on the secondary click.
+	pop := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "tray",
+		Title:            "hy2scale",
+		Width:            340,
+		Height:           480,
+		URL:              srv.PageURL("/tray"),
+		BackgroundColour: application.NewRGB(0xf5, 0xf6, 0xfa),
+		Hidden:           true,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		DisableResize:    true,
+		HideOnFocusLost:  true,
+		HideOnEscape:     true,
+		Windows:          application.WindowsWindow{HiddenOnTaskbar: true},
+	})
+	sh.tray = pop
+	pop.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		pop.Hide()
+		e.Cancel()
+	})
+	tray.AttachWindow(pop).WindowOffset(6)
 	go t.follow(ctx, dc)
 
 	if err := app.Run(); err != nil {

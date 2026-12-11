@@ -62,8 +62,9 @@ type Server struct {
 
 	csp string // Content-Security-Policy of the page
 
-	mu   sync.Mutex
-	used bool
+	mu    sync.Mutex
+	used  bool
+	pages map[string]string // one-time keys of other windows: key -> page path
 
 	subMu sync.Mutex
 	subs  map[chan []byte]struct{}
@@ -120,6 +121,25 @@ func (s *Server) URL() string {
 		return fmt.Sprintf("http://%s/", s.ln.Addr())
 	}
 	return fmt.Sprintf("http://%s/?k=%s", s.ln.Addr(), s.key)
+}
+
+// PageURL is a start URL for another window of the app that opens path
+// (such as "/tray"). Each one works once, like URL.
+func (s *Server) PageURL(path string) string {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		path = "/"
+	}
+	if s.Dev {
+		return fmt.Sprintf("http://%s%s", s.ln.Addr(), path)
+	}
+	k := random()
+	s.mu.Lock()
+	if s.pages == nil {
+		s.pages = map[string]string{}
+	}
+	s.pages[k] = path
+	s.mu.Unlock()
+	return fmt.Sprintf("http://%s/?k=%s", s.ln.Addr(), k)
 }
 
 // Publish sends a shell event to every open event stream.
@@ -220,15 +240,18 @@ func (s *Server) handler() http.Handler {
 		}
 		if k := r.URL.Query().Get("k"); k != "" && r.URL.Path == "/" {
 			s.mu.Lock()
-			ok := !s.used && subtle.ConstantTimeCompare([]byte(k), []byte(s.key)) == 1
+			ok, to := !s.used && subtle.ConstantTimeCompare([]byte(k), []byte(s.key)) == 1, "/"
 			if ok {
 				s.used = true
+			} else if p, found := s.pages[k]; found {
+				ok, to = true, p
+				delete(s.pages, k)
 			}
 			s.mu.Unlock()
 			if ok {
 				http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.session, Path: "/",
 					HttpOnly: true, SameSite: http.SameSiteStrictMode})
-				http.Redirect(w, r, "/", http.StatusFound)
+				http.Redirect(w, r, to, http.StatusFound)
 				return
 			}
 		}
