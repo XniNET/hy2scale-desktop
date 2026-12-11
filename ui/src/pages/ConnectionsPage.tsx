@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, Input, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
+  Badge, Button, Card, IconPause, IconPlay, Input, SegmentedControl, Select, Table, toast, useConfirm, useModalState, useSelection,
   type Column, type SegmentedItem,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
@@ -43,6 +43,7 @@ export default function ConnectionsPage() {
   const [view, setView] = useState<View>('live');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [app, setApp] = useState(''); // '' = every app
   // Pause freezes the list (and the clock) as it is
   const [frozen, setFrozen] = useState<{ flows: Flows; now: number } | null>(null);
   const paused = frozen !== null;
@@ -65,9 +66,16 @@ export default function ConnectionsPage() {
   }, [streamed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = query.trim().toLowerCase();
-  const pass = (f: FlowInfo) => (filter === 'all' || flowKind(f) === filter) && flowMatches(f, q);
-  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, filter, q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, filter, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pass = (f: FlowInfo) => (filter === 'all' || flowKind(f) === filter) && (!app || f.process === app) && flowMatches(f, q);
+  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, filter, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, filter, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the apps seen in the list, for the filter (the chosen one stays listed)
+  const apps = useMemo(() => {
+    const names = new Set<string>();
+    for (const f of [...flows.live, ...flows.recent]) if (f.process) names.add(f.process);
+    if (app) names.add(app);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [flows, app]);
   const rows = view === 'live' ? live : ended;
 
   const keys = useMemo(() => rows.map((f) => String(f.id)), [rows]);
@@ -104,11 +112,9 @@ export default function ConnectionsPage() {
     } catch (err) { failMsg(err); }
   };
 
-  // the App column appears once the daemon reports processes
-  const hasApps = useMemo(() => flows.live.some((f) => f.process) || flows.recent.some((f) => f.process), [flows]);
   const columns: Column<FlowInfo>[] = [
     { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
-    ...(hasApps ? [{ key: 'app', title: t('flows.col.app'), render: (f: FlowInfo) => <AppCell f={f} />, sortValue: (f: FlowInfo) => f.process || '' }] : []),
+    { key: 'app', title: t('flows.col.app'), render: (f) => <AppCell f={f} />, sortValue: (f) => f.process || '' },
     { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
     { key: 'rule', title: t('flows.col.rule'), render: (f) => <RuleCell f={f} />, sortValue: (f) => (f.reason === 'default' ? 'Default' : ruleText(f)) },
     { key: 'route', title: t('flows.col.route'), render: (f) => <RouteCell f={f} />, sortValue: (f) => (f.action === 'exit' ? f.paths?.[0] ?? '' : f.action) },
@@ -130,7 +136,7 @@ export default function ConnectionsPage() {
     { key: 'failed', label: t('flows.act.failed'), tone: 'warn' },
   ];
 
-  const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all')
+  const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all' || app)
     ? t('app.noResults') : view === 'live' ? t('flows.empty.live') : t('flows.empty.ended');
 
   return (
@@ -153,6 +159,8 @@ export default function ConnectionsPage() {
         <div className="flows-bar">
           <SegmentedControl items={viewTabs} value={view} onChange={setView} />
           <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
+          <Select className="flows-app" value={app} onChange={(e) => setApp(e.target.value)}
+            options={[{ value: '', label: t('flows.allApps') }, ...apps.map((a) => ({ value: a, label: a }))]} />
           <Input className="flows-search" value={query} placeholder={t('app.search')} onChange={(e) => setQuery(e.target.value)} data-testid="flows-search" />
           {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
         </div>

@@ -5,6 +5,7 @@
   "flows.act.failed": "Failed",
   "flows.act.reject": "Rejected",
   "flows.all": "All",
+  "flows.allApps": "All apps",
   "flows.closeAll": "Close all",
   "flows.closeAllConfirm": "Close all {{count}} live connections?",
   "flows.closeConnection": "Close connection",

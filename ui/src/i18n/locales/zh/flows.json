@@ -5,6 +5,7 @@
   "flows.act.failed": "失败",
   "flows.act.reject": "已驳回",
   "flows.all": "全部",
+  "flows.allApps": "全部应用",
   "flows.closeAll": "全部关闭",
   "flows.closeAllConfirm": "关闭全部 {{count}} 个活跃连接？",
   "flows.closeConnection": "关闭连接",

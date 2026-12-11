@@ -5,6 +5,7 @@
   "flows.act.failed": "실패",
   "flows.act.reject": "거부됨",
   "flows.all": "전체",
+  "flows.allApps": "모든 앱",
   "flows.closeAll": "모두 닫기",
   "flows.closeAllConfirm": "활성 연결 {{count}}개를 모두 닫을까요?",
   "flows.closeConnection": "연결 닫기",
