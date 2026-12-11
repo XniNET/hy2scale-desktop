@@ -27,12 +27,14 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
     [t('flows.f.protocol'), <ProtoBadge net={f.net} />],
     [t('flows.f.action'), t(`flows.act.${f.action}`)],
     [t('flows.f.host'), f.host || dash],
+    ...(f.process ? [[t('flows.f.process'), <span title={f.process_path || undefined}>{f.process}{f.pid ? <span className="text-muted"> · {f.pid}</span> : null}</span>]] as DetailItem[] : []),
     [t('flows.f.destination'), mono(f.dst)],
     [t('flows.f.source'), mono(f.src)],
     // exit path and mode only mean something for a flow through a gateway
     ...(viaExit ? [
       [t('flows.f.path'), <span className="detail-lines">{f.paths!.map((p) => <PathHops key={p} path={p} />)}</span>],
       [t('flows.f.mode'), f.mode === 'quality' ? t('exit.modeStability') : f.mode === 'aggregate' ? t('exit.modeSpeed') : t('exit.modeNone')],
+      ...(f.via?.length && f.mode ? [[t('flows.f.via'), <span className="detail-lines">{f.via.map((p) => <PathHops key={p} path={p} />)}</span>]] : []),
     ] as DetailItem[] : []),
     [t('flows.f.policy'), f.policy_name || f.policy || dash],
     [t('flows.f.rule'), f.rule_name || f.rule || dash],

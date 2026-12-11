@@ -34,12 +34,15 @@ export function RouteCell({ f }: { f: FlowInfo }) {
     case 'exit': {
       const paths = f.paths || [];
       if (!paths.length) return <span className="text-muted">—</span>;
+      const used = new Set(f.via || []);
+      // the path actually taken leads (quality picks one of several)
+      const shown = f.via?.[0] ?? paths[0];
       const extra = paths.length - 1;
       const mode = f.mode === 'quality' ? <Badge variant="green">{t('exit.modeQualityShort')}</Badge>
         : f.mode === 'aggregate' ? <Badge variant="blue">{t('exit.modeAggregateShort')}</Badge> : null;
       return (
         <span className="exit-cell">
-          <PathHops path={paths[0]} />
+          <PathHops path={shown} />
           {mode}
           {extra > 0 && (
             <Tooltip content={
@@ -48,6 +51,7 @@ export function RouteCell({ f }: { f: FlowInfo }) {
                   <div key={i} className="cell-small">
                     <span className="text-muted">{i === 0 ? t('exit.primary') : t('exit.fallback', { n: i })} </span>
                     <PathHops path={p} />
+                    {used.has(p) && <Badge variant="green">{t('flows.inUse')}</Badge>}
                   </div>
                 ))}
               </div>
@@ -80,6 +84,17 @@ export function DestCell({ f }: { f: FlowInfo }) {
     <span className="flow-dest">
       <b>{f.host}</b>
       <span className="flow-sub">{f.dst}</span>
+    </span>
+  );
+}
+
+/** The program that opened the flow: name over its process id. */
+export function AppCell({ f }: { f: FlowInfo }) {
+  if (!f.process) return <span className="text-muted">—</span>;
+  return (
+    <span className="flow-dest" title={f.process_path || undefined}>
+      <b>{f.process}</b>
+      {f.pid ? <span className="flow-sub">{f.pid}</span> : null}
     </span>
   );
 }

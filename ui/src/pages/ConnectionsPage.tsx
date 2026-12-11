@@ -11,7 +11,7 @@ import { subscribeFlows, useLive } from '@/store/live';
 import { fmtClock, fmtDur } from '@/utils/time';
 import ResponsiveActions from '@/components/ResponsiveActions';
 import FlowDetail from '@/components/flows/FlowDetail';
-import { DestCell, ProtoBadge, RouteCell, RuleCell } from '@/components/flows/FlowCells';
+import { AppCell, DestCell, ProtoBadge, RouteCell, RuleCell } from '@/components/flows/FlowCells';
 import {
   byNewest, durSec, flowKind, flowMatches, ruleText, startMs, type FlowKind,
 } from '@/components/flows/flowUtils';
@@ -104,8 +104,11 @@ export default function ConnectionsPage() {
     } catch (err) { failMsg(err); }
   };
 
+  // the App column appears once the daemon reports processes
+  const hasApps = useMemo(() => flows.live.some((f) => f.process) || flows.recent.some((f) => f.process), [flows]);
   const columns: Column<FlowInfo>[] = [
     { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
+    ...(hasApps ? [{ key: 'app', title: t('flows.col.app'), render: (f: FlowInfo) => <AppCell f={f} />, sortValue: (f: FlowInfo) => f.process || '' }] : []),
     { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
     { key: 'rule', title: t('flows.col.rule'), render: (f) => <RuleCell f={f} />, sortValue: (f) => (f.reason === 'default' ? 'Default' : ruleText(f)) },
     { key: 'route', title: t('flows.col.route'), render: (f) => <RouteCell f={f} />, sortValue: (f) => (f.action === 'exit' ? f.paths?.[0] ?? '' : f.action) },

@@ -55,7 +55,7 @@ export function ruleText(f: FlowInfo): string {
 /** Case-insensitive match on host, addresses, rule, policy and path. */
 export function flowMatches(f: FlowInfo, q: string): boolean {
   if (!q) return true;
-  const hay = [f.host, f.dst, f.src, f.policy, f.policy_name, f.rule, f.rule_name, ...(f.paths || [])]
+  const hay = [f.host, f.dst, f.src, f.process, f.policy, f.policy_name, f.rule, f.rule_name, ...(f.paths || [])]
     .filter(Boolean).join('\n').toLowerCase();
   return hay.includes(q);
 }

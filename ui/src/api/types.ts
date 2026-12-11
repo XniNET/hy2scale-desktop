@@ -209,6 +209,12 @@ export interface FlowInfo {
   up: number;
   down: number;
   error?: string;
+  /** the program that opened the flow (best effort) */
+  process?: string;
+  pid?: number;
+  process_path?: string;
+  /** the exit paths the flow actually took (quality: the one chosen) */
+  via?: string[];
 }
 
 export interface Flows {
