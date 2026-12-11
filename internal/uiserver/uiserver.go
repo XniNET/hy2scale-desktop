@@ -13,7 +13,9 @@ package uiserver
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,6 +24,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +60,8 @@ type Server struct {
 	key     string // the one-time key of the start URL
 	session string
 
+	csp string // Content-Security-Policy of the page
+
 	mu   sync.Mutex
 	used bool
 
@@ -89,12 +94,21 @@ func (s *Server) Start(ctx context.Context) error {
 		s.key, s.session = random(), random()
 	}
 	s.subs = map[chan []byte]struct{}{}
-	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	s.csp = pagePolicy(s.Assets)
+	// Requests (event streams above all) end with the server: their
+	// context is cancelled before shutting down, and connections still
+	// open when the grace period ends are closed.
+	base, cancelBase := context.WithCancel(context.Background())
+	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return base }}
 	go s.srv.Serve(ln)
 	go func() {
 		<-ctx.Done()
+		cancelBase()
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		s.srv.Shutdown(c)
+		if s.srv.Shutdown(c) != nil {
+			s.srv.Close()
+		}
 		cancel()
 	}()
 	return nil
@@ -144,7 +158,11 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("/api/", s.proxy)
 	mux.HandleFunc("GET /shell/info", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Shell.Info()) })
 	mux.HandleFunc("POST /shell/{action}", func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		body, err := readBody(w, r, 1<<20)
+		if err != nil { // an incomplete request runs nothing
+			writeErr(w, bodyStatus(err), err)
+			return
+		}
 		if len(body) == 0 {
 			body = []byte("null")
 		}
@@ -169,6 +187,9 @@ func (s *Server) handler() http.Handler {
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if s.csp != "" {
+			w.Header().Set("Content-Security-Policy", s.csp)
+		}
 		if dev {
 			if s.Assets == nil || missingIndex(s.Assets) {
 				http.Error(w, "UI assets not found. Open the Vite dev server or build the UI.", http.StatusNotFound)
@@ -189,6 +210,12 @@ func (s *Server) handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if dev {
 			mux.ServeHTTP(w, r)
+			return
+		}
+		// The cookie is not tied to the port (RFC 6265 8.5): requests
+		// with effects must also come from this origin.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.sameOrigin(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		if k := r.URL.Query().Get("k"); k != "" && r.URL.Path == "/" {
@@ -218,9 +245,37 @@ func missingIndex(assets fs.FS) bool {
 	return errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir())
 }
 
-// proxy passes /api/v1/... to the daemon's /v1/....
+// sameOrigin: the request's Origin (when the browser sends one) is this
+// server, and the fetch metadata does not mark it cross-site.
+func (s *Server) sameOrigin(r *http.Request) bool {
+	if o := r.Header.Get("Origin"); o != "" && o != "http://"+s.ln.Addr().String() {
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+		return true
+	}
+	return false
+}
+
+// readBody reads at most limit bytes of the request body; a longer or
+// broken body is an error.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	return io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+}
+
+func bodyStatus(err error) int {
+	var mb *http.MaxBytesError
+	if errors.As(err, &mb) {
+		return http.StatusRequestEntityTooLarge
+	}
+	return http.StatusBadRequest
+}
+
+// proxy passes /api/v1/... to the daemon's /v1/..., keeping the path's
+// escaping (a gateway name may hold reserved characters).
 func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api")
+	path := strings.TrimPrefix(r.URL.EscapedPath(), "/api")
 	if !strings.HasPrefix(path, "/v1/") {
 		http.NotFound(w, r)
 		return
@@ -230,9 +285,9 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	var body []byte
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		b, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		b, err := readBody(w, r, 8<<20)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
+			writeErr(w, bodyStatus(err), err)
 			return
 		}
 		body = b
@@ -262,19 +317,28 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 // events; while the daemon is unreachable it says so every few seconds
 // and keeps trying.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		writeErr(w, http.StatusInternalServerError, errors.New("no streaming"))
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
 	ctx := r.Context()
 	lines := make(chan []byte, 256)
 	mine := make(chan []byte, 64)
 	s.subMu.Lock()
+	if len(s.subs) >= maxStreams {
+		s.subMu.Unlock()
+		writeErr(w, http.StatusServiceUnavailable, errors.New("too many event streams"))
+		return
+	}
 	s.subs[mine] = struct{}{}
 	s.subMu.Unlock()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	rc := http.NewResponseController(w)
+	// send writes one chunk; a reader that stops reading ends the stream.
+	send := func(chunk string) bool {
+		rc.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if _, err := io.WriteString(w, chunk); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
 	defer func() {
 		s.subMu.Lock()
 		delete(s.subs, mine)
@@ -308,8 +372,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	io.WriteString(w, "retry: 2000\n\n")
-	fl.Flush()
+	if !send("retry: 2000\n\n") {
+		return
+	}
 	ping := time.NewTicker(20 * time.Second)
 	defer ping.Stop()
 	for {
@@ -320,14 +385,40 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case b = <-lines:
 		case b = <-mine:
 		case <-ping.C:
-			io.WriteString(w, ": ping\n\n")
-			fl.Flush()
+			if !send(": ping\n\n") {
+				return
+			}
 			continue
 		}
-		fmt.Fprintf(w, "data: %s\n\n", b)
-		fl.Flush()
+		if !send("data: " + string(b) + "\n\n") {
+			return
+		}
 	}
 }
+
+const (
+	maxStreams   = 16
+	writeTimeout = 10 * time.Second
+)
+
+// pagePolicy is the page's Content-Security-Policy: its own files only,
+// plus the inline scripts index.html carries (by hash).
+func pagePolicy(assets fs.FS) string {
+	script := "'self'"
+	if assets != nil {
+		if b, err := fs.ReadFile(assets, "index.html"); err == nil {
+			for _, m := range inlineScript.FindAllSubmatch(b, -1) {
+				sum := sha256.Sum256(m[1])
+				script += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+			}
+		}
+	}
+	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
+		"form-action 'none'; frame-ancestors 'none'"
+}
+
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
