@@ -187,6 +187,21 @@ export interface Config {
   dns_upstreams?: string;
   tun: { name: string; mtu: number; on_loss?: '' | 'block' | 'open' };
   connect: boolean;
+  /** How traffic is captured while connected (absent: a service without modes). */
+  capture?: CaptureMode;
+}
+
+/**
+ * The mode behind the title bar's capsule. rule: the policy decides
+ * (dynamic: only what the rules may send elsewhere is captured; all: every
+ * flow enters the client). global: every flow leaves through one exit
+ * (lan: whether the local network stays direct).
+ */
+export interface CaptureMode {
+  mode?: 'rule' | 'global';
+  scope?: 'dynamic' | 'all';
+  exit?: string[];
+  lan?: 'direct' | 'exit';
 }
 
 export interface ConfigDoc {
@@ -311,7 +326,55 @@ export type LiveEvent =
   | { type: 'log'; data: LogEntry }
   | { type: 'flows'; data: Flows }
   | { type: 'daemon'; data: { up: boolean; error?: string } }
-  | { type: 'shell'; data: Partial<ShellInfo> };
+  | { type: 'shell'; data: Partial<ShellInfo> }
+  | { type: 'navigate'; data: string };
+
+/** A member's exit choice for this device in a client network. */
+export interface ClientNetworkExit {
+  device: string;
+  /** all traffic, or only prefixes */
+  all: boolean;
+  prefixes: string[] | null;
+}
+
+/** A device of a client network, as this device sees it. */
+export interface ClientMember {
+  device: string;
+  name: string;
+  ipv4: string;
+  ipv6: string;
+  /** the member lets others use it as exit */
+  allow_exit: boolean;
+  online: boolean;
+  /** how it is reached: direct, relay path, or offline */
+  path: string;
+  latency_ms: number | null;
+  last_seen: string | null;
+}
+
+/** A client network this device has joined. */
+export interface ClientNetwork {
+  id: string;
+  name: string;
+  enabled: boolean;
+  allow_exit: boolean;
+  exit: ClientNetworkExit | null;
+  /** online, waiting_for_room ... */
+  state: string;
+  device: string;
+  ipv4: string;
+  ipv6: string;
+  ipv4_prefix: string;
+  ipv6_prefix: string;
+  members: ClientMember[];
+}
+
+export interface ClientNetworkPatch {
+  name?: string;
+  enabled?: boolean;
+  allow_exit?: boolean;
+  exit?: ClientNetworkExit | null;
+}
 
 /** An interface a node offers as exit interface (hy2scale's exit_ifaces). */
 export interface ExitIface {

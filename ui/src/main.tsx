@@ -12,8 +12,11 @@ import '@/i18n';
 import { queryClient } from './queryClient';
 import { startLive } from '@/store/live';
 import App from './App';
+import { installWindowDrag } from '@/shell/native';
 
 startLive();
+// The main window draws its own title bar; the tray popover is fixed.
+if (location.pathname !== '/tray') installWindowDrag();
 
 // Translated words for framework components (tables, controls, dialogs)
 function UiLabels({ children }: { children: React.ReactNode }) {

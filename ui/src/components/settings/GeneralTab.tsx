@@ -5,12 +5,14 @@ import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
+import { useLayoutStore } from '@/store/layout';
 import type { GeneralForm } from './forms';
 
 export default function GeneralTab({ form }: { form: GeneralForm }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { pref } = useTheme();
+  const { layout, setLayout } = useLayoutStore();
   const lang = currentLanguage();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
 
@@ -48,6 +50,10 @@ export default function GeneralTab({ form }: { form: GeneralForm }) {
           <FormGroup label={t('app.theme')}>
             <Select value={pref} onChange={(e) => setThemePref(e.target.value as typeof pref)}
               options={themePrefs.map((p) => ({ value: p, label: t(themeLabelKey[p]) }))} />
+          </FormGroup>
+          <FormGroup label={t('settings.layout')}>
+            <Select value={layout} onChange={(e) => setLayout(e.target.value === 'console' ? 'console' : 'tabs')} data-testid="settings-layout"
+              options={[{ value: 'tabs', label: t('settings.layoutTabs') }, { value: 'console', label: t('settings.layoutConsole') }]} />
           </FormGroup>
         </FormStack>
       </Card>

@@ -1,0 +1,105 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
+import {
+  IconGlobe, IconPower, IconSplit, IconSettings, IconExternalLink, IconLogOut, Select, Toggle, toast,
+} from '@hy2scale/ui';
+import { patchNetwork, shellAction } from '@/api';
+import { useLive } from '@/store/live';
+import { useNetworks } from '@/hooks/useNetworks';
+import BrandLogo from '@/components/BrandLogo';
+import { LANS, SCOPES, useCaptureMode, type Mode } from '@/shell/captureMode';
+
+/**
+ * The tray (menu bar) popover: the connection at a glance, the mode, the
+ * gateways and the client networks; the main window is one click away.
+ */
+export default function TrayPage() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const st = useLive((s) => s.status);
+  const cm = useCaptureMode();
+  const { data: nets } = useNetworks();
+  const state = st?.state.state || 'off';
+  useEffect(() => { document.documentElement.classList.add('tray-doc'); }, []);
+
+  const modeBtn = (m: Mode, icon: React.ReactNode) => (
+    <button type="button" key={m} className={clsx('tray-mode', m, cm.mode === m && 'on')}
+      disabled={cm.busy || (m === 'global' && !cm.modes)} onClick={() => cm.press(m)} data-testid={`tray-mode-${m}`}>
+      {icon}<span>{t(`mode.${m}`)}</span>
+    </button>
+  );
+  const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled })
+    .then(() => qc.invalidateQueries({ queryKey: ['networks'] }))
+    .catch((e) => toast.error(String((e as Error).message || e)));
+  const open = (path?: string) => shellAction('show', path ? { path } : undefined).catch(() => {});
+
+  return (
+    <div className="tray" data-testid="tray">
+      <div className="tray-head">
+        <BrandLogo size={20} />
+        <span className="tray-brand">{st?.name || 'hy2scale'}</span>
+        <span className={clsx('tray-state', state)}><i />{t(`conn.state.${state}`)}</span>
+      </div>
+
+      <div className="tray-sec">
+        <div className="tray-modes">
+          {modeBtn('off', <IconPower size={15} />)}
+          {modeBtn('rule', <IconSplit size={15} />)}
+          {modeBtn('global', <IconGlobe size={15} />)}
+        </div>
+        {cm.mode === 'rule' && cm.modes && (
+          <div className="tray-sub">
+            {SCOPES.map((s) => (
+              <button type="button" key={s} className={clsx('mode-chip', cm.scope === s && 'on')} title={t(`mode.scope.${s}Hint`)}
+                onClick={() => cm.choose({ mode: 'rule', scope: s })}>{t(`mode.scope.${s}`)}</button>
+            ))}
+          </div>
+        )}
+        {cm.mode === 'global' && (
+          <div className="tray-sub">
+            {LANS.map((l) => (
+              <button type="button" key={l} className={clsx('mode-chip', cm.lan === l && 'on')} title={t(`mode.lan.${l}Hint`)}
+                onClick={() => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}>{t(`mode.lan.${l}`)}</button>
+            ))}
+            <Select className="tray-exit" value={cm.exit[0] || ''} aria-label={t('mode.exit')}
+              onChange={(e) => cm.choose({ mode: 'global', exit: [e.target.value], lan: cm.lan })}
+              options={cm.paths.map((p) => ({ value: p, label: p }))} />
+          </div>
+        )}
+      </div>
+
+      <div className="tray-list">
+        <div className="tray-label">{t('nav.gateways')}</div>
+        {(st?.gateways || []).map((g) => (
+          <button type="button" key={g.name} className="tray-row" onClick={() => open('/gateways')}>
+            <span className={clsx('tray-dot', g.connected ? 'green' : g.phase === 'disabled' ? 'gray' : 'red')} />
+            <span className="tray-name">{g.name}</span>
+            <span className="tray-meta">{g.connected ? (g.latency_ms !== undefined ? `${g.latency_ms} ms` : '') : t('overview.offline')}</span>
+          </button>
+        ))}
+        {(nets || []).length > 0 && <div className="tray-label">{t('nav.network')}</div>}
+        {(nets || []).map((n) => {
+          const on = n.members.filter((m) => m.online).length;
+          return (
+            <div key={n.id} className="tray-row static">
+              <span className={clsx('tray-dot', n.enabled && n.state === 'online' ? 'green' : 'gray')} />
+              <span className="tray-name" title={n.ipv4}>{n.name}</span>
+              <span className="tray-meta">{on}/{n.members.length}</span>
+              <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="tray-foot">
+        <button type="button" className="tray-open" onClick={() => open()} data-testid="tray-open">
+          <IconExternalLink size={14} />{t('tray.open')}
+        </button>
+        <button type="button" className="tray-icon" title={t('nav.settings')} onClick={() => open('/settings')}><IconSettings size={15} /></button>
+        <button type="button" className="tray-icon" title={t('tray.quit')} onClick={() => shellAction('quit').catch(() => {})}><IconLogOut size={15} /></button>
+      </div>
+    </div>
+  );
+}

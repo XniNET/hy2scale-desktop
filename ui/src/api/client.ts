@@ -35,6 +35,7 @@ export const daemon = {
   post: <T>(path: string, body?: unknown) => request<T>(`/api/v1${path}`, 'POST', body),
   put: <T>(path: string, body?: unknown) => request<T>(`/api/v1${path}`, 'PUT', body),
   del: <T>(path: string) => request<T>(`/api/v1${path}`, 'DELETE'),
+  patch: <T>(path: string, body?: unknown) => request<T>(`/api/v1${path}`, 'PATCH', body),
 };
 
 /** The app's native actions. */

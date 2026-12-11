@@ -104,6 +104,10 @@ function onEvent(ev: LiveEvent) {
         useLive.setState({ connected: false, daemonDown: true, daemonError: ev.data.error, status: null, flows: null });
       }
       break;
+    case 'navigate':
+      // the tray popover asked the main window to open a page
+      window.dispatchEvent(new CustomEvent('hy-navigate', { detail: ev.data }));
+      break;
     default:
       break;
   }

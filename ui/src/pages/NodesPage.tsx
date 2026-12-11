@@ -18,6 +18,9 @@ import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } fr
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
+import NetworksSection from '@/components/network/NetworksSection';
+import { useNetworks } from '@/hooks/useNetworks';
+import { memberEntries } from '@/components/network/members';
 
 const SYNC_MS = 3000;
 
@@ -38,7 +41,10 @@ export default function NodesPage() {
   const [view] = usePageView('nodes');
 
   const { self, roots } = useMemo(() => buildNodeTree(status, tree, cfg), [status, tree, cfg]);
-  const topology = useMemo(() => [self, ...roots], [self, roots]);
+  // Client network members are reached as @name: in the topology they
+  // hang off this device beside the gateways.
+  const { data: nets } = useNetworks();
+  const topology = useMemo(() => [self, ...roots, ...memberEntries(nets)], [self, roots, nets]);
 
   // Nested toggles in flight: the row says "syncing" for a moment.
   const [syncingKeys, setSyncingKeys] = useState<Set<string>>(new Set());
@@ -276,6 +282,7 @@ export default function NodesPage() {
             />
           </Card>
         )}
+        {view !== 'topo' && <NetworksSection />}
       </div>
 
       <NodeDetailModal

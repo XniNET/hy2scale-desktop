@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  Capture, CaptureSummary, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, CaptureSummary, ClientNetwork, ClientNetworkPatch, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -27,6 +27,14 @@ export const retryGateway = (name: string) => daemon.post<void>(`/gateways/${enc
 export const flushDNS = () => daemon.post<void>('/dns/flush');
 /** GeoIP of up to 512 addresses (available: a database is loaded). */
 export const geoLookup = (ips: string[], lang: string) => daemon.post<GeoAnswer>('/geoip', { ips, lang });
+
+// Client networks (rooms of devices that share a code).
+export const getNetworks = () => daemon.get<ClientNetwork[]>('/networks');
+export const createNetwork = (name: string) => daemon.post<{ id: string; code: string }>('/networks/create', { name });
+export const joinNetwork = (name: string, code: string) => daemon.post<{ id: string }>('/networks/join', { name, code });
+export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);
+export const getNetworkCode = (id: string) => daemon.get<{ code: string }>(`/networks/${encodeURIComponent(id)}/code`);
+export const leaveNetwork = (id: string) => daemon.del<void>(`/networks/${encodeURIComponent(id)}`);
 
 export const getShellInfo = () => shell.info<ShellInfo>();
 export const shellAction = shell.act;
