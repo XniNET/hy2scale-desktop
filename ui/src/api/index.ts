@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  Capture, CaptureSummary, ClientNetwork, ClientNetworkPatch, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -28,13 +28,20 @@ export const flushDNS = () => daemon.post<void>('/dns/flush');
 /** GeoIP of up to 512 addresses (available: a database is loaded). */
 export const geoLookup = (ips: string[], lang: string) => daemon.post<GeoAnswer>('/geoip', { ips, lang });
 
-// Client networks (rooms of devices that share a code).
+// Client networks.
 export const getNetworks = () => daemon.get<ClientNetwork[]>('/networks');
-export const createNetwork = (name: string) => daemon.post<{ id: string; code: string }>('/networks/create', { name });
-export const joinNetwork = (name: string, code: string) => daemon.post<{ id: string }>('/networks/join', { name, code });
+export const createNetwork = (name: string, ipv4_range?: string) => daemon.post<{ id: string }>('/networks/create', { name, ipv4_range });
+export const joinNetwork = (invite: string) => daemon.post<{ id: string }>('/networks/join', { invite });
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);
-export const getNetworkCode = (id: string) => daemon.get<{ code: string }>(`/networks/${encodeURIComponent(id)}/code`);
+export const createNetworkInvite = (id: string, expires: InviteExpiry) =>
+  daemon.post<{ invite: string }>(`/networks/${encodeURIComponent(id)}/invites`, { expires });
 export const leaveNetwork = (id: string) => daemon.del<void>(`/networks/${encodeURIComponent(id)}`);
+const memberPath = (id: string, device: string) => `/networks/${encodeURIComponent(id)}/members/${encodeURIComponent(device)}`;
+export const setNetworkMemberRole = (id: string, device: string, role: Exclude<ClientMemberRole, 'creator'>) =>
+  daemon.patch<void>(memberPath(id, device), { role });
+export const removeNetworkMember = (id: string, device: string) => daemon.del<void>(memberPath(id, device));
+export const forgetNetworkMember = (id: string, device: string) => daemon.post<void>(`${memberPath(id, device)}/forget`);
+export const transferNetwork = (id: string, device: string) => daemon.post<void>(`/networks/${encodeURIComponent(id)}/transfer`, { device });
 
 export const getShellInfo = () => shell.info<ShellInfo>();
 export const shellAction = shell.act;

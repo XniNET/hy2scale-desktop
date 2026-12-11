@@ -5,8 +5,9 @@ import {
   Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Textarea, Toggle, useConfirm, useToast,
 } from '@hy2scale/ui';
 import {
-  createNetwork, getNetworkCode, joinNetwork, leaveNetwork, patchNetwork,
-  type ClientMember, type ClientNetwork, type ClientNetworkPatch,
+  createNetwork, createNetworkInvite, forgetNetworkMember, joinNetwork, leaveNetwork, patchNetwork, removeNetworkMember,
+  setNetworkMemberRole, transferNetwork,
+  type ClientMember, type ClientNetwork, type ClientNetworkPatch, type InviteExpiry,
 } from '@/api';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PathHops } from '@/components/flows/FlowCells';
@@ -23,83 +24,132 @@ export function MemberPath({ m }: { m: ClientMember }) {
 
 export type NetworkActions = ReturnType<typeof useNetworkActions>;
 
+/** What this device may do in a network (the service's rights table). */
+export const can = (n: ClientNetwork, right: string) => (n.my_rights || []).includes(right);
+/** Whether this device may remove a member, given the member's role. */
+export const canRemove = (n: ClientNetwork, m: ClientMember) => can(n, 'remove') && m.role !== 'creator'
+  && (n.role === 'creator' || m.role === 'member' || !m.role);
+const EXPIRIES: InviteExpiry[] = ['1h', '24h', '7d', 'never'];
+
 /**
- * Create, join, invite, change and leave client networks, with the
- * dialogs that go with them (render `dialogs` once).
+ * Create, join, invite, change and leave client networks, and manage
+ * members, with the dialogs that go with them (render `dialogs` once).
  */
-export function useNetworkActions() {
+export function useNetworkActions(onAdded: (id: string) => void) {
   const { t } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<'create' | 'join' | 'invite' | null>(null);
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [created, setCreated] = useState<string | null>(null);
+  const [range, setRange] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [inviteNet, setInviteNet] = useState<ClientNetwork | null>(null);
+  const [expiry, setExpiry] = useState<InviteExpiry>('24h');
   const [busy, setBusy] = useState(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['networks'] });
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
-  const patch = (id: string, p: ClientNetworkPatch) => patchNetwork(id, p).then(refresh).then(() => true).catch((e) => { fail(e); return false; });
-  const open = (d: 'create' | 'join') => { setName(''); setCode(''); setCreated(null); setDialog(d); };
+  const run = (p: Promise<unknown>) => p.then(refresh).then(() => true).catch((e) => { fail(e); return false; });
+  const patch = (id: string, p: ClientNetworkPatch) => run(patchNetwork(id, p));
+  const close = () => { setDialog(null); setInviteCode(''); setInviteNet(null); };
+  const open = (d: 'create' | 'join') => { if (!busy) { setName(''); setRange(''); setInviteCode(''); setDialog(d); } };
   const submit = async () => {
-    if (!name.trim() || (dialog === 'join' && !code.trim())) return;
+    if (busy || (dialog !== 'create' && dialog !== 'join')) return;
+    const value = (dialog === 'create' ? name : inviteCode).trim();
+    if (!value) return;
     setBusy(true);
     try {
-      if (dialog === 'create') { const r = await createNetwork(name.trim()); setCreated(r.code); }
-      else { await joinNetwork(name.trim(), code.trim()); setDialog(null); }
+      const { id } = await (dialog === 'create' ? createNetwork(value, range.trim() || undefined) : joinNetwork(value));
+      close();
+      onAdded(id);
       await refresh();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
-  const invite = (n: ClientNetwork) => getNetworkCode(n.id)
-    .then((r) => { setName(n.name); setCreated(r.code); setDialog('invite'); })
-    .catch(fail);
+  // an invite is made on demand, with the expiry chosen in the dialog
+  const invite = (network: ClientNetwork) => { if (!busy) { setInviteNet(network); setInviteCode(''); setExpiry('24h'); setDialog('invite'); } };
+  const makeInvite = async () => {
+    if (!inviteNet || busy) return;
+    setBusy(true);
+    try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry)).invite); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
   const leave = async (n: ClientNetwork) => {
     const ok = await confirm({ title: t('net.leave'), message: t('net.leaveConfirm', { name: n.name }), danger: true,
       confirmText: t('net.leave'), cancelText: t('app.cancel') });
     if (ok) return leaveNetwork(n.id).then(refresh).then(() => true).catch((e) => { fail(e); return false; });
     return false;
   };
+  const label = (m: ClientMember) => (m.name ? `@${m.name}` : m.device.slice(0, 12));
+  const remove = async (n: ClientNetwork, m: ClientMember) => {
+    const ok = await confirm({ title: t('net.remove'), message: t('net.removeConfirm', { name: label(m), net: n.name }), danger: true,
+      confirmText: t('net.remove'), cancelText: t('app.cancel') });
+    return ok ? run(removeNetworkMember(n.id, m.device)) : false;
+  };
+  const setRole = (n: ClientNetwork, m: ClientMember, role: 'admin' | 'member') => run(setNetworkMemberRole(n.id, m.device, role));
+  const transfer = async (n: ClientNetwork, m: ClientMember) => {
+    const ok = await confirm({ title: t('net.transfer'), message: t('net.transferConfirm', { name: label(m), net: n.name }), danger: true,
+      confirmText: t('net.transfer'), cancelText: t('app.cancel') });
+    return ok ? run(transferNetwork(n.id, m.device)) : false;
+  };
+  const forget = (n: ClientNetwork, m: ClientMember) => run(forgetNetworkMember(n.id, m.device));
   const copy = async (text: string) => { if (await copyToClipboard(text)) toast.success(t('net.copied')); };
 
   const dialogs = (
-    <Modal open={dialog !== null} onClose={() => setDialog(null)}
-      title={dialog === 'invite' ? `${t('net.invite')} · ${name}` : t(dialog === 'join' ? 'net.join' : 'net.create')}
-      footer={created ? <Button variant="primary" onClick={() => setDialog(null)}>{t('app.close')}</Button> : <>
-        <Button onClick={() => setDialog(null)}>{t('app.cancel')}</Button>
+    <Modal open={dialog !== null} onClose={() => { if (!busy) close(); }}
+      title={dialog === 'invite' ? `${t('net.invite')} · ${inviteNet?.name ?? ''}` : t(dialog === 'join' ? 'net.join' : 'net.create')}
+      footer={dialog === 'invite' ? (inviteCode
+        ? <Button variant="primary" onClick={close}>{t('app.close')}</Button>
+        : <>
+          <Button disabled={busy} onClick={close}>{t('app.cancel')}</Button>
+          <Button variant="primary" loading={busy} onClick={makeInvite}>{t('net.inviteMake')}</Button>
+        </>) : <>
+        <Button disabled={busy} onClick={close}>{t('app.cancel')}</Button>
         <Button variant="primary" loading={busy} onClick={submit}>{t(dialog === 'join' ? 'net.join' : 'net.create')}</Button>
       </>}>
-      {created ? (
-        <FormStack gap={12}>
-          <FormGroup label={t('net.code')} hint={t('net.codeHint')}>
-            <div className="input-with-action">
-              <Input value={created} readOnly className="mono" />
-              <Button onClick={() => copy(created)}>{t('net.copy')}</Button>
-            </div>
+      {dialog === 'invite' ? (
+        <FormStack gap={14}>
+          <FormGroup label={t('net.inviteExpiry')}>
+            <SegmentedControl<InviteExpiry> value={expiry} onChange={(v) => { if (!inviteCode) setExpiry(v); }}
+              items={EXPIRIES.map((k) => ({ key: k, label: t(`net.expiry.${k}`), disabled: !!inviteCode && k !== expiry }))} />
           </FormGroup>
+          {inviteCode && (
+            <FormGroup label={t('net.inviteCode')} hint={t('net.inviteHint')}>
+              <div className="input-with-action">
+                <Input value={inviteCode} readOnly className="mono" />
+                <Button onClick={() => copy(inviteCode)}>{t('net.copy')}</Button>
+              </div>
+            </FormGroup>
+          )}
         </FormStack>
       ) : (
         <FormStack gap={16}>
-          <FormGroup label={t('net.name')} hint={t('net.nameHint')}>
-            <Input value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} maxLength={63} autoFocus
-              onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
-          </FormGroup>
-          {dialog === 'join' && (
-            <FormGroup label={t('net.code')}>
-              <Input value={code} onChange={(e) => setCode(e.target.value)} className="mono"
+          {dialog === 'join' ? (
+            <FormGroup label={t('net.inviteCode')}>
+              <Input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} className="mono" autoFocus
                 onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
             </FormGroup>
+          ) : (
+            <>
+              <FormGroup label={t('net.name')} hint={t('net.nameHint')}>
+                <Input value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} maxLength={63} autoFocus
+                  onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
+              </FormGroup>
+              <FormGroup label={`${t('net.prefix')} IPv4`} hint={t('net.rangeHint')}>
+                <Input value={range} onChange={(e) => setRange(e.target.value.trim())} className="mono" placeholder={t('net.rangeAuto')}
+                  onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
+              </FormGroup>
+            </>
           )}
         </FormStack>
       )}
     </Modal>
   );
 
-  return { create: () => open('create'), join: () => open('join'), invite, leave, patch, copy, dialogs };
+  return { create: () => open('create'), join: () => open('join'), invite, leave, remove, setRole, transfer, forget, patch, copy, dialogs };
 }
 
 /** The switches and buttons of one network. */
-export function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActions; extra?: ReactNode }) {
+export function NetworkTools({ n, a, onEdit, extra }: { n: ClientNetwork; a: NetworkActions; onEdit?: () => void; extra?: ReactNode }) {
   const { t } = useTranslation();
   return <>
     <label className="net-switch">{t('net.enabled')}
@@ -109,18 +159,79 @@ export function NetworkTools({ n, a, extra }: { n: ClientNetwork; a: NetworkActi
     <label className="net-switch" title={t('net.allowRelayHint')}>{t('net.allowRelay')}
       <Toggle size="sm" checked={!!n.allow_relay} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} aria-label={t('net.allowRelay')} /></label>
     {extra}
-    <Button size="sm" onClick={() => a.invite(n)}>{t('net.invite')}</Button>
-    <Button size="sm" variant="danger" onClick={() => a.leave(n)}>{t('net.leave')}</Button>
+    {onEdit && <Button size="sm" onClick={onEdit}>{t('net.edit')}</Button>}
+    {can(n, 'invite') && <Button size="sm" onClick={() => a.invite(n)}>{t('net.invite')}</Button>}
+    <Button size="sm" variant="danger" disabled={!can(n, 'leave')} title={can(n, 'leave') ? undefined : t('net.leaveTransferFirst')}
+      onClick={() => a.leave(n)}>{t('net.leave')}</Button>
   </>;
+}
+
+/**
+ * The network's settings: name and IPv4 range are shared (creator and
+ * admins), this device's IPv4 is its own. Sent as two changes.
+ */
+export function EditModal({ n, onClose, a }: { n: ClientNetwork | null; onClose: () => void; a: NetworkActions }) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const [opened, setOpened] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [range, setRange] = useState('');
+  const [mine, setMine] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (n && opened !== n.id) { setOpened(n.id); setName(n.name); setRange(n.ipv4_prefix); setMine(n.ipv4); }
+  if (!n && opened !== null) setOpened(null);
+  const shared = !!n && can(n, 'settings');
+  const save = async () => {
+    if (!n || busy) return;
+    const p: ClientNetworkPatch = {};
+    if (shared && name.trim() && name.trim() !== n.name) p.name = name.trim();
+    if (shared && range.trim() && range.trim() !== n.ipv4_prefix) p.ipv4_range = range.trim();
+    if (p.ipv4_range && !(await confirm({ title: t('net.rangeChange'), message: t('net.rangeChangeConfirm'), confirmText: t('app.save'), cancelText: t('app.cancel') }))) return;
+    setBusy(true);
+    let ok = true;
+    if (Object.keys(p).length) ok = await a.patch(n.id, p);
+    if (ok && mine.trim() && mine.trim() !== n.ipv4) ok = await a.patch(n.id, { my_ipv4: mine.trim() });
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Modal open={!!n} onClose={() => { if (!busy) onClose(); }} title={n ? `${t('net.edit')} · ${n.name}` : ''}
+      footer={<>
+        <Button disabled={busy} onClick={onClose}>{t('app.cancel')}</Button>
+        <Button variant="primary" loading={busy} onClick={save}>{t('app.save')}</Button>
+      </>}>
+      <FormStack gap={16}>
+        <FormGroup label={t('net.name')} hint={shared ? t('net.nameHint') : t('net.sharedReadOnly')}>
+          <Input value={name} disabled={!shared} maxLength={63}
+            onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+        </FormGroup>
+        <FormGroup label={`${t('net.prefix')} IPv4`} hint={shared ? t('net.rangeEditHint') : t('net.sharedReadOnly')}>
+          <Input value={range} disabled={!shared} className="mono" onChange={(e) => setRange(e.target.value.trim())} />
+        </FormGroup>
+        <FormGroup label={`${t('net.thisDevice')} IPv4`} hint={t('net.myIpHint')}>
+          <Input value={mine} className="mono" onChange={(e) => setMine(e.target.value.trim())} />
+        </FormGroup>
+      </FormStack>
+    </Modal>
+  );
+}
+
+/** A role as a badge (plain members show nothing). */
+export function RoleBadge({ role }: { role?: string }) {
+  const { t } = useTranslation();
+  if (role === 'creator') return <Badge variant="blue">{t('net.role.creator')}</Badge>;
+  if (role === 'admin') return <Badge variant="green">{t('net.role.admin')}</Badge>;
+  return null;
 }
 
 export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const { t } = useTranslation();
+  const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed';
   const status = n.state === 'waiting_for_room' && n.reason
     ? t(`net.state.${n.reason}`, { defaultValue: t('net.state.waiting_for_room') })
     : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
   return <span className="net-title">{n.name}
-    <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}>{n.enabled ? status : t('net.disabled')}</Badge></span>;
+    <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge></span>;
 }
 
 export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => void; a: NetworkActions }) {
@@ -216,8 +327,9 @@ export function ExitModal({ n, onClose, a }: { n: ClientNetwork | null; onClose:
 
 /** One member's details. */
 export function memberFields(m: ClientMember, t: (k: string) => string, copy: (s: string) => void) {
-  const addr = (v: string) => <code className="net-addr" onClick={() => copy(v)}>{v}</code>;
+  const addr = (v: string) => v ? <code className="net-addr" onClick={() => copy(v)}>{v}</code> : '—';
   return [
+    { key: 'role', label: t('net.role'), value: m.role ? t(`net.role.${m.role}`) : '—' },
     { key: 'path', label: t('net.path'), value: <MemberPath m={m} /> },
     { key: 'lat', label: t('net.latency'), value: m.online && m.latency_ms != null && m.path !== 'local' ? `${m.latency_ms} ms` : '—' },
     { key: 'v4', label: 'IPv4', value: addr(m.ipv4) },

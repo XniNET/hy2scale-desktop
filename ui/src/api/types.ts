@@ -337,10 +337,22 @@ export interface ClientNetworkExit {
   prefixes: string[] | null;
 }
 
+export type ClientMemberRole = 'creator' | 'admin' | 'member';
+
+export interface ClientMembershipEvent {
+  kind: 'genesis' | 'join' | 'remove' | 'leave' | 'settings' | 'role' | 'transfer' | 'rotate';
+  author: string;
+  target: string;
+  at: number;
+  valid: boolean;
+  reason: string;
+}
+
 /** A device of a client network, as this device sees it. */
 export interface ClientMember {
   device: string;
   name: string;
+  role?: ClientMemberRole;
   ipv4: string;
   ipv6: string;
   /** the member lets others use it as exit */
@@ -358,13 +370,17 @@ export interface ClientMember {
 export interface ClientNetwork {
   id: string;
   name: string;
+  creator: string;
+  role?: ClientMemberRole;
+  my_rights: string[];
+  events: ClientMembershipEvent[];
   enabled: boolean;
   allow_exit: boolean;
   /** members may reach others through this device (@this/@other) */
   allow_relay: boolean;
   derp: string[];
   exit: ClientNetworkExit | null;
-  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error';
+  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed';
   reason?: string;
   device: string;
   ipv4: string;
@@ -374,8 +390,12 @@ export interface ClientNetwork {
   members: ClientMember[];
 }
 
+export type InviteExpiry = '1h' | '24h' | '7d' | 'never';
+
 export interface ClientNetworkPatch {
   name?: string;
+  ipv4_range?: string;
+  my_ipv4?: string;
   enabled?: boolean;
   allow_exit?: boolean;
   allow_relay?: boolean;
