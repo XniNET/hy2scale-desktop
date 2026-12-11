@@ -315,6 +315,8 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		}
 		body = b
 	}
+	// Control answers (an invite code among them) are never cached.
+	w.Header().Set("Cache-Control", "no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	out, err := s.Daemon.Raw(ctx, r.Method, path, body)
