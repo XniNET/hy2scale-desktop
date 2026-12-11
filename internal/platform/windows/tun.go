@@ -208,6 +208,7 @@ func (t *tun) Close() error {
 	var err error
 	t.once.Do(func() {
 		if t.p != nil {
+			err = t.p.closeCaptureGuard(t)
 			t.p.release(t)
 		}
 		t.closed.Store(true)
@@ -217,7 +218,7 @@ func (t *tun) Close() error {
 		if t.session.device != (wintun.Session{}) {
 			t.session.device.End()
 		}
-		err = t.adapter.Close()
+		err = errors.Join(err, t.adapter.Close())
 		t.mu.Unlock()
 		windows.CloseHandle(t.closeEv)
 		if t.p != nil {

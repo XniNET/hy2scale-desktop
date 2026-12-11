@@ -18,9 +18,10 @@ import (
 )
 
 type darwinPlatform struct {
-	mu   sync.Mutex // serialises Apply / Release
-	dns  dnsStore
-	tuns sync.Map // ifindex -> name, devices opened here
+	mu    sync.Mutex // serialises Apply / Release
+	dns   dnsStore
+	guard *captureGuard
+	tuns  sync.Map // ifindex -> name, devices opened here
 }
 
 // New returns the macOS platform. It needs root for everything except

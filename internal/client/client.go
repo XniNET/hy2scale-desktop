@@ -51,7 +51,9 @@ type Options struct {
 	Reconcile time.Duration
 	// Connect: capture traffic as soon as Run starts.
 	Connect bool
-	Logf    func(format string, args ...any)
+	// OnLoss controls capture-loss protection (empty = block).
+	OnLoss string
+	Logf   func(format string, args ...any)
 }
 
 // Client is one running client.
@@ -67,11 +69,15 @@ type Client struct {
 
 	// mu serialises the system state: publishing and releasing the TUN,
 	// every Apply, and reloads.
-	mu     sync.Mutex
-	tun    platform.Tun // nil while not running
-	tunMTU int
-	extra  []netip.Prefix // kept during a reload: the old capture set
-	stats  Stats
+	mu             sync.Mutex
+	tun            platform.Tun // nil while not running
+	tunMTU         int
+	extra          []netip.Prefix // kept during a reload: the old capture set
+	stats          Stats
+	onLoss         string
+	guard          platform.CaptureGuard
+	guarded        []netip.Prefix
+	guardInstalled bool
 
 	uplinkDNS atomic.Pointer[[]string]
 	flows     *flows
@@ -124,6 +130,11 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 	if opts.Platform == nil {
 		return nil, errors.New("client: no platform")
 	}
+	mode, err := NormalizeOnLoss(opts.OnLoss)
+	if err != nil {
+		return nil, err
+	}
+	opts.OnLoss = mode
 	if opts.MTU == 0 {
 		opts.MTU = 1400
 	}
@@ -141,7 +152,7 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 	// would also bind net.DefaultResolver, whose servers are the client's
 	// own DNS inside the TUN once it is installed.
 	sockmark.SetControl(sockmark.ControlFunc(opts.Platform.BypassControl()))
-	c := &Client{opts: opts, plat: opts.Platform, hosts: newHostRoutes(), flows: newFlows()}
+	c := &Client{opts: opts, plat: opts.Platform, onLoss: mode, hosts: newHostRoutes(), flows: newFlows()}
 	c.setState(StateOff, nil)
 	empty := []string{}
 	c.uplinkDNS.Store(&empty)
@@ -245,7 +256,8 @@ func (c *Client) applyLocked(why string, repair bool) error {
 	if c.tun == nil {
 		return errNotRunning
 	}
-	rep, err := c.plat.Apply(c.tun, c.wantLocked())
+	var rep platform.Report
+	err := c.applySystemLocked(&rep)
 	c.stats.Applies++
 	var shadowed []string // a new slice: Stats hands the old one out
 	for _, p := range rep.Shadowed {
@@ -267,6 +279,29 @@ func (c *Client) applyLocked(why string, repair bool) error {
 	return err
 }
 
+func (c *Client) applySystemLocked(report *platform.Report) error {
+	want := c.wantLocked()
+	if c.guard == nil {
+		var err error
+		*report, err = c.plat.Apply(c.tun, want)
+		return err
+	}
+	next := guardSet(want.Routes)
+	union := guardSet(c.guarded, next)
+	if err := c.syncGuardLocked(union); err != nil {
+		return err
+	}
+	var err error
+	*report, err = c.plat.Apply(c.tun, want)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(union, next) {
+		return c.syncGuardLocked(next)
+	}
+	return nil
+}
+
 // onAnswer records a DNS answer and, when the policy may need them,
 // installs host routes before the answer leaves. A route is only treated
 // as installed after an Apply that included it succeeded; a query for an
@@ -281,7 +316,7 @@ func (c *Client) onAnswer(ctx context.Context, name string, addrs []netip.Addr, 
 	if !c.an.Load().Domain(name, addrs) {
 		return nil
 	}
-	if !c.hosts.add(addrs, ttl) {
+	if !c.hosts.add(addrs, ttl) && (c.guard == nil || c.guardInstalled) {
 		return nil // every address already installed
 	}
 	if err := c.applyLocked("dns", false); err != nil {
@@ -342,6 +377,11 @@ func (c *Client) Connect() error {
 
 // ConnectWithTun uses the given device options for a new session only.
 func (c *Client) ConnectWithTun(name string, mtu int) error {
+	return c.ConnectWithTunOnLoss(name, mtu, c.opts.OnLoss)
+}
+
+// ConnectWithTunOnLoss applies the device and guard settings to a new session.
+func (c *Client) ConnectWithTunOnLoss(name string, mtu int, onLoss string) error {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
 	if c.sess != nil {
@@ -354,7 +394,10 @@ func (c *Client) ConnectWithTun(name string, mtu int) error {
 	if mtu == 0 {
 		mtu = 1400
 	}
-	err := c.connectLocked(name, mtu)
+	mode, err := NormalizeOnLoss(onLoss)
+	if err == nil {
+		err = c.connectLocked(name, mtu, mode)
+	}
 	if err != nil {
 		c.setState(StateError, err)
 		return err
@@ -379,7 +422,18 @@ func (c *Client) refreshUplinkDNS() error {
 	return nil
 }
 
-func (c *Client) connectLocked(name string, mtu int) error {
+func (c *Client) connectLocked(name string, mtu int, mode string) error {
+	c.mu.Lock()
+	c.onLoss = mode
+	c.mu.Unlock()
+	var guard platform.CaptureGuard
+	if mode == OnLossBlock {
+		var supported bool
+		guard, supported = c.plat.(platform.CaptureGuard)
+		if !supported {
+			return errors.New("capture guard unavailable on this platform")
+		}
+	}
 	// Without a usable upstream the client's DNS could only fail: refuse
 	// before touching the system.
 	if c.eng.Config().DNSUpstreams == "" {
@@ -407,6 +461,7 @@ func (c *Client) connectLocked(name string, mtu int) error {
 	h.stack = ns
 	c.mu.Lock()
 	c.tun, c.tunMTU = tun, mtu
+	c.guard = guard
 	err = c.applyLocked("start", false)
 	c.mu.Unlock()
 	if err != nil {
@@ -525,6 +580,15 @@ func (c *Client) stop() {
 	if err := c.plat.Release(c.tun); err != nil {
 		c.logf("release: %v", err)
 	}
+	if c.guard != nil {
+		if err := c.guard.RemoveCaptureGuard(c.tun); err != nil {
+			c.stats.LastError = err.Error()
+			c.logf("remove capture guard: %v", err)
+		} else {
+			c.guardInstalled = false
+		}
+	}
+	c.guard, c.guarded = nil, nil
 	c.tun.Close()
 	c.tun = nil
 }
@@ -549,11 +613,13 @@ func (c *Client) reconcile(ctx context.Context) {
 			}
 			c.apply(fmt.Sprintf("event %d %s", e.Kind, e.Detail), true)
 		case <-t.C:
+			c.mu.Lock()
 			if c.hosts.expire() {
-				c.apply("expiry", false)
+				c.applyLocked("expiry", false)
 			} else {
-				c.apply("periodic", true)
+				c.applyLocked("periodic", true)
 			}
+			c.mu.Unlock()
 			c.eng.Names().Expire()
 		}
 	}
@@ -593,7 +659,10 @@ func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error 
 		if swapped {
 			if active && c.extra == nil {
 				c.extra = oldSet.Prefixes
-				_ = c.applyLocked("reload rollback union", false)
+				if err := c.applyLocked("reload rollback union", false); err != nil {
+					c.extra = nil
+					return errors.Join(cause, fmt.Errorf("rollback incomplete: could not restore previous capture coverage: %w", err))
+				}
 			}
 			if err := c.eng.Reload(oldConfig); err != nil {
 				c.extra = nil

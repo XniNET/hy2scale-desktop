@@ -28,7 +28,9 @@ import (
 )
 
 type tunState struct {
-	block *dnsBlock
+	block   *dnsBlock
+	guard   *captureGuard
+	closing bool
 }
 
 type plat struct {

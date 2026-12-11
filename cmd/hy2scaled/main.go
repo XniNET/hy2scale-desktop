@@ -109,7 +109,12 @@ func runContext(parent context.Context, ready func()) error {
 	if err != nil {
 		return fmt.Errorf("platform: %w", err)
 	}
-	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, Connect: f.Connect})
+	if cleaner, ok := plat.(interface{ CleanupStaleCaptureGuard() error }); ok {
+		if err := cleaner.CleanupStaleCaptureGuard(); err != nil {
+			return fmt.Errorf("clean up stale capture guard: %w", err)
+		}
+	}
+	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, OnLoss: f.Tun.OnLoss, Connect: f.Connect})
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}

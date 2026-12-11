@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+
+	"github.com/xninets/hy2scale-desktop/internal/platform/darwin"
 )
 
 // The daemon is a launchd LaunchDaemon (root). The user interface runs
@@ -30,6 +32,7 @@ var plistTmpl = `<?xml version="1.0" encoding="UTF-8"?>
 		<string>%s</string>
 		<string>-config</string><string>%s</string>
 	</array>
+	<key>GroupName</key><string>%s</string>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
 	<key>StandardErrorPath</key><string>/var/log/hy2scaled.log</string>
@@ -79,6 +82,9 @@ func install(cfg string, operators []string) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("install needs root")
 	}
+	if err := darwin.EnsureCaptureGuardGroup(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(installDir, 0o755); err != nil {
 		return err
 	}
@@ -100,7 +106,7 @@ func install(cfg string, operators []string) error {
 		return fmt.Errorf("operators: %w", err)
 	}
 	exec.Command("launchctl", "bootout", "system/"+label).Run() // a previous version
-	if err := os.WriteFile(plistPath, []byte(fmt.Sprintf(plistTmpl, label, bin, conf)), 0o644); err != nil {
+	if err := os.WriteFile(plistPath, []byte(fmt.Sprintf(plistTmpl, label, bin, conf, darwin.CaptureGuardGroup)), 0o644); err != nil {
 		return err
 	}
 	if out, err := exec.Command("launchctl", "bootstrap", "system", plistPath).CombinedOutput(); err != nil {
@@ -115,6 +121,9 @@ func uninstall() error {
 		return fmt.Errorf("uninstall needs root")
 	}
 	exec.Command("launchctl", "bootout", "system/"+label).Run()
+	if err := darwin.CleanupStaleCaptureGuard(); err != nil {
+		return err
+	}
 	os.Remove(plistPath)
 	return os.Remove(filepath.Join(installDir, "hy2scaled"))
 }

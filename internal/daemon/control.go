@@ -39,8 +39,9 @@ var Version = "0.1.0-dev"
 type File struct {
 	engine.Config `yaml:",inline"`
 	Tun           struct {
-		Name string `yaml:"name" json:"name"`
-		MTU  int    `yaml:"mtu" json:"mtu"`
+		Name   string `yaml:"name" json:"name"`
+		MTU    int    `yaml:"mtu" json:"mtu"`
+		OnLoss string `yaml:"on_loss,omitempty" json:"on_loss,omitempty"`
 	} `yaml:"tun" json:"tun"`
 	// Connect: capture is on; kept so that the daemon starts as it was
 	// left (the switch in the user interface sets it).
@@ -56,6 +57,9 @@ func Load(path string) (*File, error) {
 	}
 	var f File
 	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, err
+	}
+	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
 		return nil, err
 	}
 	if f.Instance == "" {
@@ -129,6 +133,7 @@ func (k *Control) Status() api.Status {
 	set := k.c.Capture()
 	s.Capture = api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6,
 		Prefixes: len(set.Prefixes), HostRoutes: len(k.c.HostRoutes())}
+	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
 	if set.Full4 || set.Full6 {
 		s.Capture.Mode = api.ModeFull
 	}
@@ -225,6 +230,9 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	if err := dec.Decode(&f); err != nil {
 		return api.ConfigDoc{}, fmt.Errorf("config: %w", err)
 	}
+	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
+		return api.ConfigDoc{}, err
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if p.Revision != "" {
@@ -290,7 +298,7 @@ func (k *Control) setConnect(on bool) (client.State, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if on {
-		if err := k.c.ConnectWithTun(k.file.Tun.Name, k.file.Tun.MTU); err != nil {
+		if err := k.c.ConnectWithTunOnLoss(k.file.Tun.Name, k.file.Tun.MTU, k.file.Tun.OnLoss); err != nil {
 			return k.c.State(), nil
 		}
 	} else {

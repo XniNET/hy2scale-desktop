@@ -56,11 +56,13 @@ const (
 
 // CaptureSummary is the size of the capture set.
 type CaptureSummary struct {
-	Mode       string `json:"mode"`
-	Full4      bool   `json:"full4,omitempty"`
-	Full6      bool   `json:"full6,omitempty"`
-	Prefixes   int    `json:"prefixes"`
-	HostRoutes int    `json:"host_routes"`
+	Mode           string `json:"mode"`
+	Full4          bool   `json:"full4,omitempty"`
+	Full6          bool   `json:"full6,omitempty"`
+	Prefixes       int    `json:"prefixes"`
+	HostRoutes     int    `json:"host_routes"`
+	OnLoss         string `json:"on_loss"`
+	GuardInstalled bool   `json:"guard_installed"`
 	// FullBy: the rules that capture a whole family.
 	FullBy []Cause `json:"full_by,omitempty"`
 }
