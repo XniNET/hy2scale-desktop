@@ -3,10 +3,8 @@ package mesh
 import (
 	"crypto/ecdh"
 	"crypto/ed25519"
-	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
@@ -14,19 +12,11 @@ import (
 	"slices"
 )
 
-const epochSealSize = 32 + 32 + 16
-
 type GroupKey [32]byte
 
-type SealedEpochKey struct {
-	Recipient  DeviceID `json:"recipient" yaml:"recipient"`
-	Ciphertext []byte   `json:"ciphertext" yaml:"ciphertext"`
-}
-
 type MembershipEpoch struct {
-	Number     uint64           `json:"number" yaml:"number"`
-	Commitment MembershipHash   `json:"commitment" yaml:"commitment"`
-	Seals      []SealedEpochKey `json:"seals" yaml:"seals"`
+	Number     uint64         `json:"number" yaml:"number"`
+	Commitment MembershipHash `json:"commitment" yaml:"commitment"`
 }
 
 func NewGroupKey() GroupKey {
@@ -88,73 +78,6 @@ func Ed25519ToX25519Public(public ed25519.PublicKey) (*ecdh.PublicKey, error) {
 	return converted, nil
 }
 
-func Ed25519ToX25519Private(private ed25519.PrivateKey) (*ecdh.PrivateKey, error) {
-	if _, err := MembershipDeviceID(private); err != nil {
-		return nil, err
-	}
-	digest := sha512.Sum512(private[:ed25519.SeedSize])
-	defer clear(digest[:])
-	digest[0] &= 248
-	digest[31] &= 127
-	digest[31] |= 64
-	return ecdh.X25519().NewPrivateKey(digest[:32])
-}
-
-func epochSealInfo(network RoomID, epoch uint64, commitment MembershipHash, recipient DeviceID) []byte {
-	info := append([]byte(membershipDomain+"sealed-epoch-key\x00"), network[:]...)
-	info = binary.BigEndian.AppendUint64(info, epoch)
-	info = append(info, commitment[:]...)
-	return append(info, recipient...)
-}
-
-func SealEpochKey(network RoomID, epoch uint64, recipient DeviceID, key GroupKey) (SealedEpochKey, error) {
-	public, ok := parseDevice(recipient)
-	if !ok || epoch == 0 || key == (GroupKey{}) {
-		return SealedEpochKey{}, errors.New("invalid recipient or epoch key")
-	}
-	converted, err := Ed25519ToX25519Public(public)
-	if err != nil {
-		return SealedEpochKey{}, err
-	}
-	hpkePublic, err := hpke.NewDHKEMPublicKey(converted)
-	if err != nil {
-		return SealedEpochKey{}, err
-	}
-	defer clear(key[:])
-	info := epochSealInfo(network, epoch, EpochKeyCommitment(network, epoch, key), recipient)
-	ciphertext, err := hpke.Seal(hpkePublic, hpke.HKDFSHA256(), hpke.AES256GCM(), info, key[:])
-	if err != nil {
-		return SealedEpochKey{}, err
-	}
-	return SealedEpochKey{Recipient: recipient, Ciphertext: ciphertext}, nil
-}
-
-func OpenEpochKey(network RoomID, epoch uint64, commitment MembershipHash, seal SealedEpochKey, private ed25519.PrivateKey) (GroupKey, error) {
-	recipient, err := MembershipDeviceID(private)
-	if err != nil || recipient != seal.Recipient || len(seal.Ciphertext) != epochSealSize || epoch == 0 {
-		return GroupKey{}, errors.New("invalid epoch key recipient or seal")
-	}
-	converted, err := Ed25519ToX25519Private(private)
-	if err != nil {
-		return GroupKey{}, err
-	}
-	hpkePrivate, err := hpke.NewDHKEMPrivateKey(converted)
-	if err != nil {
-		return GroupKey{}, err
-	}
-	info := epochSealInfo(network, epoch, commitment, recipient)
-	plain, err := hpke.Open(hpkePrivate, hpke.HKDFSHA256(), hpke.AES256GCM(), info, seal.Ciphertext)
-	defer clear(plain)
-	if err != nil || len(plain) != len(GroupKey{}) {
-		return GroupKey{}, errors.New("invalid epoch key ciphertext")
-	}
-	key := GroupKey(plain)
-	if !ValidateEpochKey(network, epoch, commitment, key) {
-		return GroupKey{}, errors.New("epoch key commitment mismatch")
-	}
-	return key, nil
-}
-
 func MembershipDerive(label string, room RoomID, key []byte) [32]byte {
 	hash := sha256.New()
 	hash.Write([]byte(membershipDomain + label + "\x00"))
@@ -163,16 +86,4 @@ func MembershipDerive(label string, room RoomID, key []byte) [32]byte {
 	var output [32]byte
 	copy(output[:], hash.Sum(nil))
 	return output
-}
-
-func (invite Invite) LobbyID() RoomID {
-	return MembershipLobbyID(invite.NetworkID, invite.Founder)
-}
-
-func MembershipLobbyID(room RoomID, founder DeviceID) RoomID {
-	public, valid := parseDevice(founder)
-	if !valid {
-		return RoomID{}
-	}
-	return RoomID(MembershipDerive("lobby", room, public))
 }

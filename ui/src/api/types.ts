@@ -392,6 +392,12 @@ export interface ClientNetwork {
 
 export type InviteExpiry = '1h' | '24h' | '7d' | 'never';
 
+export interface PendingAdmission {
+  id: string;
+  device: string;
+  sas: string;
+}
+
 export interface ClientNetworkPatch {
   name?: string;
   ipv4_range?: string;

@@ -202,7 +202,8 @@ func (manager *Manager) Apply(cfg Config) error {
 			}
 		}
 		current.refreshMembershipSelfLocked()
-		if start && config.Membership.Invite != "" {
+		if start && config.Membership.Invite != "" &&
+			(config.Membership.PendingJoin == nil || config.Membership.JoinAdmitter != restored.state.JoinAdmitter) {
 			manager.refreshMembershipLocked(current)
 		}
 		current.mu.Unlock()

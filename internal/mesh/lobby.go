@@ -3,21 +3,17 @@ package mesh
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/hpke"
+	"crypto/hmac"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"time"
 )
 
 const (
-	lobbyHelloFrame  = 1
-	lobbyDataFrame   = 2
-	lobbyChunk       = 12 * 1024
-	lobbyHeader      = 21
-	lobbyMaxMessage  = 2 * 1024 * 1024
-	lobbyMaxBuffered = 2 * lobbyMaxMessage
+	lobbyBeacon     byte = 7
+	lobbyChunk           = MemoryRoomMaxFrameSize - 4 - SessionRecordOverhead
+	lobbyMaxMessage      = 2 * 1024 * 1024
 )
 
 type LobbyCursor struct {
@@ -28,14 +24,16 @@ type LobbyCursor struct {
 }
 
 type LobbyOffer struct {
-	Entry      MembershipHash `json:"entry"`
-	Number     uint64         `json:"number"`
-	Commitment MembershipHash `json:"commitment"`
-	Seal       SealedEpochKey `json:"seal"`
+	Entry         MembershipHash `json:"entry"`
+	Number        uint64         `json:"number"`
+	Commitment    MembershipHash `json:"commitment"`
+	Key           GroupKey       `json:"key"`
+	AdmissionPair [32]byte       `json:"admission_pair,omitempty,omitzero"`
 }
 
 type LobbyMessage struct {
 	Request   bool              `json:"request,omitempty"`
+	WantKey   bool              `json:"want_key,omitempty"`
 	Known     MembershipHash    `json:"known"`
 	Tips      []MembershipHash  `json:"tips,omitempty"`
 	BaseTips  []MembershipHash  `json:"base_tips,omitempty"`
@@ -47,155 +45,56 @@ type LobbyMessage struct {
 	More      bool              `json:"more,omitempty"`
 	Preparing bool              `json:"preparing,omitempty"`
 	Offer     *LobbyOffer       `json:"offer,omitempty"`
+	EpochKey  *LobbyOffer       `json:"epoch_key,omitempty"`
+	Pair      *[32]byte         `json:"pair,omitempty"`
 	Ack       MembershipHash    `json:"ack"`
 	Failure   bool              `json:"failure,omitempty"`
+	Denied    bool              `json:"denied,omitempty"`
 	Entries   []json.RawMessage `json:"entries,omitempty"`
 }
 
-func (message LobbyMessage) admissionResponse() bool {
-	return !message.Request && (message.Preparing || message.Failure)
-}
-
-func lobbyHelloProof(room RoomID, sender Tag, admitter bool) []byte {
-	value := lobbyContext(room, sender, Tag{}, "hello")
-	if admitter {
-		return append(value, 1)
-	}
-	return append(value, 0)
-}
-
-type lobbyHello struct {
-	Device   DeviceID `json:"device"`
-	Admitter bool     `json:"admitter,omitempty"`
-	Proof    []byte   `json:"proof"`
-}
-
-type lobbyAssembly struct {
-	id    [16]byte
-	total int
-	next  int
-	data  []byte
-}
-
-type LobbyPeer struct {
-	Device    DeviceID
-	Admitter  bool
-	FirstSeen time.Time
-	seen      time.Time
-	requested time.Time
-	rotation  lobbyRotationOffer
-	assembly  lobbyAssembly
-}
-
-func lobbyContext(room RoomID, sender, recipient Tag, label string) []byte {
-	value := append([]byte(membershipDomain+"lobby/"+label+"\x00"), room[:]...)
-	value = append(value, sender[:]...)
-	return append(value, recipient[:]...)
-}
-
-func sealLobby(room RoomID, from, to Tag, peer DeviceID, key ed25519.PrivateKey, message LobbyMessage) ([]byte, error) {
-	public, _ := parseDevice(peer)
-	converted, err := Ed25519ToX25519Public(public)
-	if err != nil {
-		return nil, err
-	}
-	recipient, err := hpke.NewDHKEMPublicKey(converted)
-	if err != nil {
-		return nil, err
-	}
-	payload, err := json.Marshal(message)
-	if err != nil {
-		return nil, err
-	}
-	proof := ed25519.Sign(key, append(lobbyContext(room, from, to, "proof"), payload...))
-	return hpke.Seal(recipient, hpke.HKDFSHA256(), hpke.AES256GCM(), lobbyContext(room, from, to, "seal"), append(proof, payload...))
-}
-
-func openLobby(room RoomID, from, to Tag, peer DeviceID, key ed25519.PrivateKey, ciphertext []byte) (LobbyMessage, bool) {
-	converted, err := Ed25519ToX25519Private(key)
-	if err != nil {
-		return LobbyMessage{}, false
-	}
-	recipient, err := hpke.NewDHKEMPrivateKey(converted)
-	if err != nil {
-		return LobbyMessage{}, false
-	}
-	plain, err := hpke.Open(recipient, hpke.HKDFSHA256(), hpke.AES256GCM(), lobbyContext(room, from, to, "seal"), ciphertext)
-	if err != nil || len(plain) < ed25519.SignatureSize {
-		return LobbyMessage{}, false
-	}
-	payload := plain[ed25519.SignatureSize:]
-	public, ok := parseDevice(peer)
-	if !ok || !ed25519.Verify(public, append(lobbyContext(room, from, to, "proof"), payload...), plain[:ed25519.SignatureSize]) {
-		return LobbyMessage{}, false
-	}
-	var message LobbyMessage
-	err = json.Unmarshal(payload, &message)
-	return message, err == nil
-}
-
-func sendLobby(ctx context.Context, room RoomID, stream MemberStream, to Tag, peer DeviceID, key ed25519.PrivateKey, message LobbyMessage) error {
-	ciphertext, err := sealLobby(room, stream.Tag(), to, peer, key, message)
-	if err != nil {
-		return err
-	}
-	if len(ciphertext) > lobbyMaxMessage {
-		return errors.New("membership lobby message exceeds transport limit")
-	}
-	var id [16]byte
-	rand.Read(id[:])
-	for offset := 0; offset < len(ciphertext); offset += lobbyChunk {
-		frame := make([]byte, lobbyHeader, lobbyHeader+lobbyChunk)
-		frame[0] = lobbyDataFrame
-		copy(frame[1:17], id[:])
-		binary.BigEndian.PutUint16(frame[17:19], uint16(offset/lobbyChunk))
-		binary.BigEndian.PutUint16(frame[19:21], uint16((len(ciphertext)+lobbyChunk-1)/lobbyChunk))
-		frame = append(frame, ciphertext[offset:min(offset+lobbyChunk, len(ciphertext))]...)
-		for attempts := 0; ; attempts++ {
-			err := stream.Send(ctx, to, frame)
-			if err == nil {
-				break
-			}
-			if err != ErrRoomBackpressure || attempts >= 8 {
-				return err
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(15 * time.Millisecond):
-			}
-		}
-	}
-	return nil
-}
-
-// LobbyHooks connects the room protocol to membership policy and storage.
-// Peer pointers are read-only and valid only during the SelectAdmitter call.
-// DeliveryError may be called from a separate goroutine.
 type LobbyHooks struct {
-	Device         DeviceID
-	PeerLimit      int
-	PeerTTL        time.Duration
-	Now            func() time.Time
-	CanAdmit       func() bool
-	SelectAdmitter func(map[Tag]*LobbyPeer, time.Time)
-	Request        func(DeviceID) (LobbyMessage, bool)
-	Handle         func(DeviceID, LobbyMessage) (LobbyMessage, bool)
-	Expire         func(time.Time)
-	RotationState  func() (MembershipState, bool)
-	Rotate         func(MembershipHash, time.Time)
-	DeliveryError  func(error)
+	PeerLimit     int
+	Now           func() time.Time
+	Authorize     func(DeviceID) bool
+	Request       func(*Session) (LobbyMessage, bool)
+	Handle        func(*Session, LobbyMessage) (LobbyMessage, bool)
+	Expire        func(time.Time)
+	RotationState func() (MembershipState, bool)
+	Rotate        func(MembershipHash, time.Time)
+	Device        DeviceID
 }
 
-// RunLobby exchanges membership over an already-open room stream, which it owns.
-func RunLobby(ctx context.Context, stream MemberStream, room RoomID, key ed25519.PrivateKey, hooks LobbyHooks) {
-	now := time.Now
-	if hooks.Now != nil {
-		now = hooks.Now
+type lobbyPacket struct {
+	Message  *LobbyMessage  `json:"message,omitempty"`
+	Rotation MembershipHash `json:"rotation"`
+}
+
+type lobbyPeer struct {
+	session   *Session
+	initiator *SessionInitiator
+	responder *SessionResponder
+	seen      time.Time
+	started   time.Time
+	rotation  lobbyRotationOffer
+	assembly  []byte
+	chunks    uint16
+	next      uint16
+}
+
+func RunLobby(ctx context.Context, stream MemberStream, scope RendezvousScope, key ed25519.PrivateKey, hooks LobbyHooks) {
+	now := hooks.Now
+	if now == nil {
+		now = time.Now
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer stream.Close()
+	local := stream.Tag()
+	endpoint, err := NewSessionEndpoint(SessionConfig{Room: scope.Room, Epoch: scope.Epoch, PSK: scope.Secret, Local: local, Identity: key, Now: now})
+	if err != nil {
+		return
+	}
 	frames := make(chan Frame)
 	go func() {
 		defer close(frames)
@@ -211,148 +110,197 @@ func RunLobby(ctx context.Context, stream MemberStream, room RoomID, key ed25519
 			}
 		}
 	}()
-	type outbound struct {
-		tag     Tag
-		device  DeviceID
-		message LobbyMessage
-	}
-	outbox := make(chan outbound, 32)
-	go func() {
-		for {
-			select {
-			case item := <-outbox:
-				if err := sendLobby(ctx, room, stream, item.tag, item.device, key, item.message); err != nil && ctx.Err() == nil && item.message.admissionResponse() {
-					hooks.DeliveryError(err)
-				}
-			case <-ctx.Done():
+	peers := make(map[Tag]*lobbyPeer)
+	buffered := 0
+	var election lobbyRotationElection
+	send := func(tag Tag, peer *lobbyPeer, packet lobbyPacket) {
+		if !hooks.Authorize(peer.session.Peer()) {
+			return
+		}
+		body, err := json.Marshal(packet)
+		if err != nil || len(body) > lobbyMaxMessage {
+			return
+		}
+		defer clear(body)
+		total := uint16((len(body) + lobbyChunk - 1) / lobbyChunk)
+		for offset := 0; offset < len(body); offset += lobbyChunk {
+			chunk := binary.BigEndian.AppendUint16(nil, total)
+			chunk = binary.BigEndian.AppendUint16(chunk, uint16(offset/lobbyChunk))
+			chunk = append(chunk, body[offset:min(offset+lobbyChunk, len(body))]...)
+			record, err := peer.session.Seal(chunk)
+			clear(chunk)
+			if err != nil || stream.Send(ctx, tag, record) != nil {
 				return
 			}
 		}
-	}()
-	send := func(tag Tag, device DeviceID, message LobbyMessage) {
-		select {
-		case outbox <- outbound{tag, device, message}:
-		default:
-			if message.admissionResponse() {
-				hooks.DeliveryError(ErrRoomBackpressure)
-			}
+	}
+	beacon := func() {
+		var nonce [32]byte
+		rand.Read(nonce[:])
+		body := sessionHeaderFor(lobbyBeacon, nonce, now())
+		mac := sessionMAC(endpoint.state.macKey, local, Tag{}, body)
+		_ = stream.Send(ctx, Tag{}, append(body, mac[:]...))
+	}
+	remove := func(tag Tag, peer *lobbyPeer) {
+		if peer != nil {
+			buffered -= len(peer.assembly)
+			clear(peer.assembly)
+			delete(peers, tag)
 		}
 	}
-	announce := func() {
-		admitter := hooks.CanAdmit()
-		hello, _ := json.Marshal(lobbyHello{Device: hooks.Device, Admitter: admitter, Proof: ed25519.Sign(key, lobbyHelloProof(room, stream.Tag(), admitter))})
-		_ = stream.Send(ctx, Tag{}, append([]byte{lobbyHelloFrame}, hello...))
-	}
-	announce()
+	beacon()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	peers := make(map[Tag]*LobbyPeer)
-	buffered := 0
-	var rotation lobbyRotationElection
-	requestPeer := func(tag Tag, peer *LobbyPeer, now time.Time) {
-		if now.Sub(peer.requested) < time.Second {
-			return
-		}
-		if message, request := hooks.Request(peer.Device); request {
-			peer.requested = now
-			send(tag, peer.Device, message)
-		}
-	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-ticker.C:
-			if hooks.Now != nil {
-				now = hooks.Now()
+		case <-ticker.C:
+			stamp := now()
+			beacon()
+			var projection MembershipState
+			var ready bool
+			if hooks.RotationState != nil {
+				projection, ready = hooks.RotationState()
 			}
-			announce()
 			for tag, peer := range peers {
-				if now.Sub(peer.seen) > hooks.PeerTTL {
-					buffered -= len(peer.assembly.data)
-					delete(peers, tag)
+				if stamp.Sub(peer.seen) > 8*time.Second || stamp.Sub(peer.started) > 15*time.Minute || peer.session != nil && !hooks.Authorize(peer.session.Peer()) {
+					remove(tag, peer)
+					continue
 				}
+				if peer.session == nil {
+					continue
+				}
+				var packet lobbyPacket
+				if ready {
+					packet.Rotation = projection.Revision
+				}
+				if message, ok := hooks.Request(peer.session); ok {
+					packet.Message = &message
+				}
+				send(tag, peer, packet)
 			}
-			hooks.SelectAdmitter(peers, now)
-			for tag, peer := range peers {
-				requestPeer(tag, peer, now)
+			if hooks.Expire != nil {
+				hooks.Expire(stamp)
 			}
-			hooks.Expire(now)
-			rotation.reconcile(ctx, stream, room, key, hooks, peers, now)
+			if hooks.RotationState != nil {
+				election.reconcile(hooks, peers, projection, ready, stamp)
+			}
 		case frame, ok := <-frames:
 			if !ok {
 				return
 			}
-			if frame.Left {
-				if peer := peers[frame.Sender]; peer != nil {
-					buffered -= len(peer.assembly.data)
-					delete(peers, frame.Sender)
-				}
-				continue
-			}
-			if len(frame.Body) == 0 || frame.Sender == (Tag{}) || frame.Sender == stream.Tag() {
-				continue
-			}
 			peer := peers[frame.Sender]
-			switch frame.Body[0] {
-			case lobbyHelloFrame:
-				var other lobbyHello
-				if len(frame.Body) > 512 || json.Unmarshal(frame.Body[1:], &other) != nil || other.Device == hooks.Device {
+			if frame.Left {
+				remove(frame.Sender, peer)
+				continue
+			}
+			if len(frame.Body) < 2 || frame.Sender == (Tag{}) || frame.Sender == local || frame.Body[0] != SessionVersion {
+				continue
+			}
+			stamp := now()
+			if frame.Body[1] == lobbyBeacon {
+				if scope.Mailbox && scope.Listen || !scope.Mailbox && string(local[:]) >= string(frame.Sender[:]) || peer != nil || len(peers) >= hooks.PeerLimit || len(frame.Body) != sessionHeader+sessionMACSize || !sessionFresh(sessionTimestamp(frame.Body), stamp, sessionWindow) {
 					continue
 				}
-				public, valid := parseDevice(other.Device)
-				if !valid || !ed25519.Verify(public, lobbyHelloProof(room, frame.Sender, other.Admitter), other.Proof) {
+				mac := sessionMAC(endpoint.state.macKey, frame.Sender, Tag{}, frame.Body[:sessionHeader])
+				if !hmac.Equal(mac[:], frame.Body[sessionHeader:]) || endpoint.state.admit(stamp, &sessionHello{from: frame.Sender, id: [32]byte(frame.Body[10:sessionHeader])}, sessionTimestamp(frame.Body)) != nil {
 					continue
 				}
-				if peer == nil {
-					if len(peers) >= hooks.PeerLimit {
-						continue
-					}
-					peer = &LobbyPeer{Device: other.Device, FirstSeen: now()}
-					peers[frame.Sender] = peer
+				var start *SessionInitiator
+				var body []byte
+				var err error
+				if scope.Mailbox {
+					start, body, err = endpoint.StartMailbox(frame.Sender, scope.Secret)
+				} else {
+					start, body, err = endpoint.Start(frame.Sender)
 				}
-				if peer.Device != other.Device {
+				if err == nil && stream.Send(ctx, frame.Sender, body) == nil {
+					peers[frame.Sender] = &lobbyPeer{initiator: start, started: stamp, seen: stamp}
+				}
+				continue
+			}
+			switch SessionFrameType(frame.Body) {
+			case SessionB1, SessionMailboxHello:
+				if peer != nil || len(peers) >= hooks.PeerLimit || (!scope.Mailbox && string(frame.Sender[:]) >= string(local[:])) {
 					continue
 				}
-				peer.seen, peer.Admitter = now(), other.Admitter
-				hooks.SelectAdmitter(peers, peer.seen)
-				requestPeer(frame.Sender, peer, peer.seen)
-			case lobbyRotationFrame:
-				if peer != nil {
-					peer.rotation.receive(room, frame.Sender, peer.Device, frame.Body[1:], now())
-				}
-			case lobbyDataFrame:
-				if peer == nil || len(frame.Body) <= lobbyHeader || len(frame.Body) > lobbyHeader+lobbyChunk {
+				var pending *SessionResponder
+				var body []byte
+				var err error
+				if scope.Mailbox && scope.Listen && frame.Body[1] == SessionMailboxHello {
+					pending, body, err = endpoint.AcceptMailbox(frame.Sender, scope.Secret, frame.Body)
+				} else if !scope.Mailbox && frame.Body[1] == SessionB1 {
+					pending, body, err = endpoint.Accept(frame.Sender, frame.Body)
+				} else {
 					continue
 				}
-				id := [16]byte(frame.Body[1:17])
-				index := int(binary.BigEndian.Uint16(frame.Body[17:19]))
-				total := int(binary.BigEndian.Uint16(frame.Body[19:21]))
-				if total < 1 || index >= total || total > (lobbyMaxMessage+lobbyChunk-1)/lobbyChunk {
+				if err == nil && stream.Send(ctx, frame.Sender, body) == nil {
+					peers[frame.Sender] = &lobbyPeer{responder: pending, started: stamp, seen: stamp}
+				}
+			case SessionB2:
+				if peer == nil || peer.initiator == nil {
 					continue
 				}
-				assembly := &peer.assembly
+				session, body, err := peer.initiator.Finish(frame.Sender, frame.Body)
+				if err == nil && hooks.Authorize(session.Peer()) && stream.Send(ctx, frame.Sender, body) == nil {
+					peer.session, peer.initiator, peer.seen = session, nil, stamp
+				}
+			case SessionB4:
+				if peer == nil || peer.responder == nil {
+					continue
+				}
+				session, err := peer.responder.Confirm(frame.Sender, frame.Body)
+				if err == nil && hooks.Authorize(session.Peer()) {
+					peer.session, peer.responder, peer.seen = session, nil, stamp
+				}
+			case SessionB5:
+				if peer == nil || peer.session == nil || len(frame.Body) > lobbyChunk+4+SessionRecordOverhead {
+					continue
+				}
+				chunk, err := peer.session.Open(frame.Sender, frame.Body)
+				if err != nil || len(chunk) <= 4 {
+					continue
+				}
+				if !hooks.Authorize(peer.session.Peer()) {
+					clear(chunk)
+					continue
+				}
+				peer.seen = stamp
+				total, index := binary.BigEndian.Uint16(chunk[:2]), binary.BigEndian.Uint16(chunk[2:4])
+				if total == 0 || int(total) > (lobbyMaxMessage+lobbyChunk-1)/lobbyChunk || index >= total {
+					clear(chunk)
+					continue
+				}
 				if index == 0 {
-					buffered -= len(assembly.data)
-					*assembly = lobbyAssembly{id: id, total: total}
+					buffered -= len(peer.assembly)
+					clear(peer.assembly)
+					peer.assembly, peer.chunks, peer.next = nil, total, 0
 				}
-				if assembly.id != id || assembly.total != total || assembly.next != index || buffered+len(frame.Body)-lobbyHeader > lobbyMaxBuffered {
+				if index != peer.next || total != peer.chunks || len(peer.assembly)+len(chunk)-4 > lobbyMaxMessage || buffered+len(chunk)-4 > 2*lobbyMaxMessage {
+					clear(chunk)
 					continue
 				}
-				assembly.data = append(assembly.data, frame.Body[lobbyHeader:]...)
-				buffered += len(frame.Body) - lobbyHeader
-				assembly.next++
-				if assembly.next != total {
+				peer.assembly = append(peer.assembly, chunk[4:]...)
+				buffered += len(chunk) - 4
+				clear(chunk)
+				peer.next++
+				if peer.next != total {
 					continue
 				}
-				message, valid := openLobby(room, frame.Sender, stream.Tag(), peer.Device, key, assembly.data)
-				buffered -= len(assembly.data)
-				*assembly = lobbyAssembly{}
-				if !valid {
+				var packet lobbyPacket
+				err = json.Unmarshal(peer.assembly, &packet)
+				buffered -= len(peer.assembly)
+				clear(peer.assembly)
+				peer.assembly, peer.next, peer.chunks = nil, 0, 0
+				if err != nil {
 					continue
 				}
-				if reply, ready := hooks.Handle(peer.Device, message); ready {
-					send(frame.Sender, peer.Device, reply)
+				peer.rotation = lobbyRotationOffer{revision: packet.Rotation, seen: stamp}
+				if packet.Message != nil {
+					if reply, ok := hooks.Handle(peer.session, *packet.Message); ok {
+						send(frame.Sender, peer, lobbyPacket{Message: &reply})
+					}
 				}
 			}
 		}

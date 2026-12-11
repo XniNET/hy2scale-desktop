@@ -50,15 +50,21 @@ func (ledger *Membership) ReplayLobbyHistory(tips []MembershipHash, entries []Me
 	combined := maps.Clone(ledger.entries)
 	network, founder := ledger.state.NetworkID, ledger.state.Founder
 	ledger.mu.RUnlock()
+	received := make(map[MembershipHash]struct{}, len(entries))
 	for _, entry := range entries {
-		combined[entry.Hash()] = entry
+		hash := entry.Hash()
+		if _, duplicate := received[hash]; duplicate {
+			return nil, false
+		}
+		received[hash] = struct{}{}
+		combined[hash] = entry
 	}
 	history, complete := lobbyHistory(combined, tips)
 	if !complete {
 		return nil, false
 	}
-	for _, entry := range entries {
-		if _, exists := history[entry.Hash()]; !exists {
+	for hash := range received {
+		if _, exists := history[hash]; !exists {
 			return nil, false
 		}
 	}
@@ -115,14 +121,8 @@ func PrepareLobbyAdmission(ledger *Membership, private ed25519.PrivateKey, reque
 	if err != nil {
 		return nil, err
 	}
-	defer clear(key[:])
-	for _, seal := range entry.Epoch.Seals {
-		if seal.Recipient == request.Newcomer {
-			offer := LobbyOffer{Entry: entry.Hash(), Number: entry.Epoch.Number, Commitment: entry.Epoch.Commitment, Seal: seal}
-			return &LobbyProposal{Base: ledger.State().Revision, Entry: entry, Offer: offer, Proof: LobbyKeyAck(key, offer.Entry), Seen: now}, nil
-		}
-	}
-	return nil, errors.New("no epoch key sealed for newcomer")
+	offer := LobbyOffer{Entry: entry.Hash(), Number: entry.Epoch.Number, Commitment: entry.Epoch.Commitment, Key: key}
+	return &LobbyProposal{Base: ledger.State().Revision, Entry: entry, Offer: offer, Proof: LobbyKeyAck(key, offer.Entry), Seen: now}, nil
 }
 
 func LobbyPage(ledger *Membership, request LobbyMessage, proposal *LobbyProposal) (LobbyMessage, bool, error) {
@@ -137,10 +137,6 @@ func LobbyPage(ledger *Membership, request LobbyMessage, proposal *LobbyProposal
 	if proposal != nil && revision != proposal.Base {
 		ledger.mu.RUnlock()
 		return LobbyMessage{}, false, errors.New("admission history changed during delivery")
-	}
-	if request.Cursor == nil && revision == request.Known && proposal == nil {
-		ledger.mu.RUnlock()
-		return LobbyMessage{}, false, nil
 	}
 	history, found := lobbyHistory(ledger.entries, tips)
 	known, baseFound := lobbyHistory(ledger.entries, baseTips)

@@ -4,22 +4,29 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/xninets/hy2scale-desktop/internal/mesh"
 )
 
 type roomSession struct {
 	target        RoomTarget
 	wireID        Identity
-	lobby         bool
+	rendezvous    mesh.RendezvousScope
 	stop          context.CancelFunc
 	done          chan struct{}
 	state, reason string
+}
+
+type rendezvousRoute struct {
+	room RoomID
+	node string
 }
 
 func (manager *Manager) runRooms(current *network) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	sessions := make(map[string]*roomSession)
-	lobbies := make(map[string]*roomSession)
+	lobbies := make(map[rendezvousRoute]*roomSession)
 	var extra string
 	var probe RoomTarget
 	provider, realRooms := manager.room.(*CoreRoom)
@@ -28,8 +35,8 @@ func (manager *Manager) runRooms(current *network) {
 		manager.retryRangeConflict(current)
 		current.mu.Lock()
 		enabled, pins := current.cfg.Enabled, current.cfg.DERP
-		lobbyEnabled := current.lobbyEnabledLocked()
-		wireID, lobbyID := current.dataRoomLocked(), current.lobbyIDLocked()
+		wireID := current.dataRoomLocked()
+		scopes := current.rendezvousScopesLocked(time.Now())
 		hints := current.lobbyHintsLocked()
 		current.mu.Unlock()
 		for id, session := range sessions {
@@ -46,21 +53,25 @@ func (manager *Manager) runRooms(current *network) {
 			default:
 			}
 		}
-		var targets, lobbyTargets []RoomTarget
+		var targets []RoomTarget
+		wantedLobby := make(map[rendezvousRoute]*roomSession)
 		var hasRoomCandidate bool
-		if (enabled || lobbyEnabled) && realRooms {
+		if (enabled || len(scopes) != 0) && realRooms {
 			visible := provider.Targets()
-			if lobbyEnabled && lobbyID != (RoomID{}) {
-				lobbyTargets = ChooseRoomTargets(lobbyID, visible, nil, nil)
+			for _, scope := range scopes {
+				lobbyTargets := ChooseRoomTargets(scope.Room, visible, nil, nil)
 				for _, paths := range [][]string{pins, hints} {
 					if len(paths) == 0 {
 						continue
 					}
-					for _, target := range ChooseRoomTargets(lobbyID, visible, paths, nil) {
+					for _, target := range ChooseRoomTargets(scope.Room, visible, paths, nil) {
 						if !containsRoom(lobbyTargets, target.NodeID) {
 							lobbyTargets = append(lobbyTargets, target)
 						}
 					}
+				}
+				for _, target := range lobbyTargets {
+					wantedLobby[rendezvousRoute{scope.Room, target.NodeID}] = &roomSession{target: target, rendezvous: scope}
 				}
 			}
 			hasRoomCandidate = slices.ContainsFunc(visible, func(target RoomTarget) bool { return target.Gateway || target.DERP })
@@ -118,24 +129,25 @@ func (manager *Manager) runRooms(current *network) {
 			if enabled {
 				targets = []RoomTarget{{}}
 			}
-			if lobbyEnabled && lobbyID != (RoomID{}) {
-				lobbyTargets = []RoomTarget{{}}
+			for _, scope := range scopes {
+				wantedLobby[rendezvousRoute{room: scope.Room}] = &roomSession{rendezvous: scope}
 			}
 		}
 		if wireID.RoomID == (RoomID{}) {
 			targets = nil
 		}
 		for id, session := range lobbies {
-			if !slices.ContainsFunc(lobbyTargets, func(target RoomTarget) bool { return target == session.target }) {
+			if wanted := wantedLobby[id]; wanted == nil || wanted.target != session.target || wanted.rendezvous != session.rendezvous {
 				session.stop()
 				delete(lobbies, id)
 			}
 		}
-		for _, target := range lobbyTargets {
-			if lobbies[target.NodeID] == nil {
+		for id, session := range wantedLobby {
+			if lobbies[id] == nil {
 				ctx, stop := context.WithCancel(current.ctx)
-				session := &roomSession{target: target, wireID: Identity{RoomID: lobbyID}, lobby: true, stop: stop, done: make(chan struct{})}
-				lobbies[target.NodeID] = session
+				session.wireID.RoomID = id.room
+				session.stop, session.done = stop, make(chan struct{})
+				lobbies[id] = session
 				go manager.runRoom(ctx, current, session, provider)
 			}
 		}
@@ -221,8 +233,8 @@ func (manager *Manager) runRoom(ctx context.Context, current *network, session *
 		current.mu.Unlock()
 		if err == nil {
 			delay = time.Second
-			if session.lobby {
-				manager.syncLobby(ctx, current, stream, session.wireID.RoomID)
+			if session.rendezvous.Room != (RoomID{}) {
+				manager.syncLobby(ctx, current, stream, session.rendezvous)
 			} else {
 				manager.syncMembers(ctx, current, session.wireID, stream, session.target)
 			}

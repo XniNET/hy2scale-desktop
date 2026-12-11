@@ -100,6 +100,7 @@
   "net.state.range_conflict": "네트워크 범위 충돌",
   "net.state.membership_persistence_failed": "멤버십 복구 필요",
   "net.state.join_delivery_failed": "가입 전송 실패",
+  "net.state.join_denied": "가입 거부됨",
   "net.state.join_admitter_save_failed": "가입 승인 저장 실패",
   "net.thisDevice": "이 기기",
   "net.title": "클라이언트 네트워크",

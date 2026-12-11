@@ -18,10 +18,10 @@ import (
 
 type overlayControl struct {
 	// Serialize API edits, Apply and Close. Member callbacks only take Control.mu.
-	mu              sync.Mutex
-	manager         *overlay.Manager
-	system          []client.OverlaySystemNetwork
-	systemFailed    bool
+	mu           sync.Mutex
+	manager      *overlay.Manager
+	system       []client.OverlaySystemNetwork
+	systemFailed bool
 }
 
 // NewWithOverlayRoom attaches a room implementation to the daemon control.
@@ -325,6 +325,8 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("POST /v1/networks/{id}/invites", k.networkInvite)
+	mux.HandleFunc("GET /v1/networks/{id}/admissions", k.networkAdmissions)
+	mux.HandleFunc("POST /v1/networks/{id}/admissions/{admissionId}", k.resolveNetworkAdmission)
 	mux.HandleFunc("PATCH /v1/networks/{id}", k.patchNetwork)
 	mux.HandleFunc("DELETE /v1/networks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		k.changeNetworkMembership(w, r.PathValue("id"), "leave", "", "")
@@ -362,7 +364,8 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 func (k *Control) networkInvite(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var req struct {
-		Expires json.RawMessage `json:"expires"`
+		Expires          json.RawMessage `json:"expires"`
+		RequiresApproval json.RawMessage `json:"requires_approval"`
 	}
 	if r.ContentLength != 0 && !readOverlayJSON(w, r, &req) {
 		return
@@ -375,18 +378,55 @@ func (k *Control) networkInvite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var requiresApproval *bool
+	if req.RequiresApproval != nil && (json.Unmarshal(req.RequiresApproval, &requiresApproval) != nil || requiresApproval == nil) {
+		writeErr(w, http.StatusBadRequest, errors.New("invalid network request"))
+		return
+	}
 	k.overlay.mu.Lock()
 	defer k.overlay.mu.Unlock()
 	if k.overlay.manager == nil {
 		writeNetworkErr(w, errNetworkOffline)
 		return
 	}
-	invite, err := k.overlay.manager.IssueInvite(r.PathValue("id"), expires)
+	invite, err := k.overlay.manager.IssueInviteWithApproval(r.PathValue("id"), expires, requiresApproval != nil && *requiresApproval)
 	if err != nil {
 		writeNetworkErr(w, err)
 		return
 	}
 	writeNetworkCreated(w, "invite", invite)
+}
+
+func (k *Control) networkAdmissions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	k.overlay.mu.Lock()
+	defer k.overlay.mu.Unlock()
+	if k.overlay.manager == nil {
+		writeNetworkErr(w, errNetworkOffline)
+		return
+	}
+	pending, err := k.overlay.manager.PendingAdmissions(r.PathValue("id"))
+	if err != nil {
+		writeNetworkErr(w, err)
+		return
+	}
+	writeJSON(w, nonNil(pending))
+}
+
+func (k *Control) resolveNetworkAdmission(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Approve *bool `json:"approve"`
+	}
+	if !readOverlayJSON(w, r, &req) {
+		return
+	}
+	if req.Approve == nil {
+		writeErr(w, http.StatusBadRequest, errors.New("invalid network request"))
+		return
+	}
+	k.withOverlayManager(w, func(manager *overlay.Manager) error {
+		return manager.ResolveAdmission(r.PathValue("id"), r.PathValue("admissionId"), *req.Approve)
+	})
 }
 
 func (k *Control) withOverlayManager(w http.ResponseWriter, operation func(*overlay.Manager) error) {

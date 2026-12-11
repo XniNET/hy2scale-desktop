@@ -100,6 +100,7 @@
   "net.state.range_conflict": "Range conflict",
   "net.state.membership_persistence_failed": "Membership needs recovery",
   "net.state.join_delivery_failed": "Join delivery failed",
+  "net.state.join_denied": "Join denied",
   "net.state.join_admitter_save_failed": "Admission save failed",
   "net.thisDevice": "This device",
   "net.title": "Client networks",

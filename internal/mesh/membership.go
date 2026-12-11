@@ -141,16 +141,16 @@ func membershipTick(previous MembershipClock, now time.Time) (MembershipClock, e
 
 // Invite is public protocol data. The bearer seed exists only in the encoded token.
 type Invite struct {
-	NetworkID     RoomID              `json:"network_id" yaml:"network_id"`
-	Founder       DeviceID            `json:"founder" yaml:"founder"`
-	Lobby         RoomID              `json:"lobby" yaml:"lobby"`
-	Issuer        DeviceID            `json:"issuer" yaml:"issuer"`
-	PossessionKey DeviceID            `json:"possession_key" yaml:"possession_key"`
-	DERP          []string            `json:"derp,omitempty" yaml:"derp,omitempty"`
-	Settings      *MembershipSettings `json:"settings,omitempty" yaml:"settings,omitempty"`
-	IssuedAt      int64               `json:"issued_at" yaml:"issued_at"`
-	ExpiresAt     int64               `json:"expires_at" yaml:"expires_at"`
-	Signature     []byte              `json:"signature,omitempty" yaml:"signature,omitempty"`
+	NetworkID        RoomID              `json:"network_id" yaml:"network_id"`
+	Founder          DeviceID            `json:"founder" yaml:"founder"`
+	Issuer           DeviceID            `json:"issuer" yaml:"issuer"`
+	PossessionKey    DeviceID            `json:"possession_key" yaml:"possession_key"`
+	DERP             []string            `json:"derp,omitempty" yaml:"derp,omitempty"`
+	Settings         *MembershipSettings `json:"settings,omitempty" yaml:"settings,omitempty"`
+	IssuedAt         int64               `json:"issued_at" yaml:"issued_at"`
+	ExpiresAt        int64               `json:"expires_at" yaml:"expires_at"`
+	RequiresApproval bool                `json:"requires_approval" yaml:"requires_approval"`
+	Signature        []byte              `json:"signature,omitempty" yaml:"signature,omitempty"`
 }
 
 type JoinRequest struct {
@@ -207,11 +207,13 @@ type MembershipEvent struct {
 // Membership holds an authenticated DAG of entries and projects its effective state.
 // A Membership must not be copied after first use.
 type Membership struct {
-	mu       sync.RWMutex
-	state    membershipState
-	entries  map[MembershipHash]MembershipEntry
-	frontier []MembershipHash
-	events   []MembershipEvent
+	mu          sync.RWMutex
+	state       membershipState
+	entries     map[MembershipHash]MembershipEntry
+	frontier    []MembershipHash
+	events      []MembershipEvent
+	localKey    GroupKey
+	localDevice DeviceID
 }
 
 func MembershipDeviceID(private ed25519.PrivateKey) (DeviceID, error) {
@@ -259,7 +261,6 @@ func (invite Invite) Verify() error {
 	possession, possessionOK := parseDevice(invite.PossessionKey)
 	_, founderOK := parseDevice(invite.Founder)
 	if !issuerOK || !possessionOK || !founderOK || invite.NetworkID == (RoomID{}) ||
-		invite.Lobby != MembershipLobbyID(invite.NetworkID, invite.Founder) ||
 		invite.Issuer == invite.PossessionKey || invite.Founder == invite.PossessionKey ||
 		invite.IssuedAt <= 0 || invite.ExpiresAt <= invite.IssuedAt || !ValidDERPPaths(invite.DERP) ||
 		(invite.Settings != nil && !ValidMembershipSettings(invite.Settings)) ||
@@ -274,7 +275,19 @@ func (invite Invite) ValidAt(now int64) bool {
 	return invite.IssuedAt <= now && now < invite.ExpiresAt
 }
 
+// InviteSpent reports whether the effective history consumed this invite's possession key.
+func (ledger *Membership) InviteSpent(invite Invite) bool {
+	ledger.mu.RLock()
+	defer ledger.mu.RUnlock()
+	_, spent := ledger.state.spent[invite.PossessionKey]
+	return spent && invite.NetworkID == ledger.state.NetworkID && invite.Founder == ledger.state.Founder
+}
+
 func (ledger *Membership) IssueInvite(author ed25519.PrivateKey, derp []string, now, expires time.Time) (string, error) {
+	return ledger.IssueInviteWithApproval(author, derp, now, expires, false)
+}
+
+func (ledger *Membership) IssueInviteWithApproval(author ed25519.PrivateKey, derp []string, now, expires time.Time, requiresApproval bool) (string, error) {
 	issuer, err := MembershipDeviceID(author)
 	if err != nil {
 		return "", err
@@ -293,10 +306,9 @@ func (ledger *Membership) IssueInvite(author ed25519.PrivateKey, derp []string, 
 	defer clear(secret)
 	invite := Invite{
 		NetworkID: state.NetworkID, Founder: state.Founder, Issuer: issuer,
-		Lobby:         MembershipLobbyID(state.NetworkID, state.Founder),
 		PossessionKey: hex.EncodeToString(public), DERP: slices.Clone(derp),
 		Settings: &state.Settings,
-		IssuedAt: now.UnixMilli(), ExpiresAt: expires.UnixMilli(),
+		IssuedAt: now.UnixMilli(), ExpiresAt: expires.UnixMilli(), RequiresApproval: requiresApproval,
 	}
 	invite.Signature = ed25519.Sign(author, invite.signaturePayload())
 	encoded, err := json.Marshal(invite)
@@ -350,6 +362,16 @@ func ParseInvite(token string) (Invite, error) {
 	invite, secret, err := parseInviteToken(token)
 	clear(secret)
 	return invite, err
+}
+
+// InviteAdmission derives a private rendezvous PSK from the verified bearer token.
+func InviteAdmission(token string) (Invite, [32]byte, error) {
+	invite, private, err := parseInviteToken(token)
+	if err != nil {
+		return Invite{}, [32]byte{}, err
+	}
+	defer clear(private)
+	return invite, MembershipDerive("invite/admission-psk", RoomID(invite.ID()), private[:ed25519.SeedSize]), nil
 }
 
 func joinPayload(kind string, invite Invite, newcomer DeviceID) []byte {
@@ -461,14 +483,6 @@ func ReplayMembership(network RoomID, founder DeviceID, entries []MembershipEntr
 	return ledger, nil
 }
 
-func cloneMembershipEpoch(epoch MembershipEpoch) MembershipEpoch {
-	epoch.Seals = slices.Clone(epoch.Seals)
-	for index := range epoch.Seals {
-		epoch.Seals[index].Ciphertext = slices.Clone(epoch.Seals[index].Ciphertext)
-	}
-	return epoch
-}
-
 func CloneMembershipEntry(entry MembershipEntry) MembershipEntry {
 	entry.Frontier = slices.Clone(entry.Frontier)
 	entry.Signature = slices.Clone(entry.Signature)
@@ -489,7 +503,7 @@ func CloneMembershipEntry(entry MembershipEntry) MembershipEntry {
 		entry.Join = &join
 	}
 	if entry.Epoch != nil {
-		epoch := cloneMembershipEpoch(*entry.Epoch)
+		epoch := *entry.Epoch
 		entry.Epoch = &epoch
 	}
 	return entry
@@ -500,7 +514,6 @@ func (ledger *Membership) State() MembershipState {
 	defer ledger.mu.RUnlock()
 	state := ledger.state.MembershipState
 	state.Members = maps.Clone(state.Members)
-	state.Epoch = cloneMembershipEpoch(state.Epoch)
 	return state
 }
 
@@ -546,28 +559,49 @@ func (state MembershipState) HasMember(device DeviceID) bool {
 	return state.Members[device] != ""
 }
 
-// EpochKey only opens the current usable epoch, never an unreconciled fork key.
+// EpochKey returns the current usable epoch key, if locally available.
 func (ledger *Membership) EpochKey(recipient ed25519.PrivateKey) (GroupKey, error) {
-	return ledger.State().OpenEpochKey(recipient)
-}
-
-// OpenEpochKey keeps the key and its head/epoch metadata tied to one snapshot.
-func (state MembershipState) OpenEpochKey(recipient ed25519.PrivateKey) (GroupKey, error) {
-	if state.NeedsRotation {
+	ledger.mu.RLock()
+	defer ledger.mu.RUnlock()
+	if ledger.state.NeedsRotation {
 		return GroupKey{}, errors.New("merged membership requires epoch rotation")
 	}
+	return ledger.storedEpochKeyLocked(recipient)
+}
+
+// StoredEpochKey returns the locally cached key for discovery, including during rotation.
+func (ledger *Membership) StoredEpochKey(recipient ed25519.PrivateKey) (GroupKey, error) {
+	ledger.mu.RLock()
+	defer ledger.mu.RUnlock()
+	return ledger.storedEpochKeyLocked(recipient)
+}
+
+func (ledger *Membership) storedEpochKeyLocked(recipient ed25519.PrivateKey) (GroupKey, error) {
 	identifier, err := MembershipDeviceID(recipient)
 	if err != nil {
 		return GroupKey{}, err
 	}
-	if state.HasMember(identifier) {
-		for _, seal := range state.Epoch.Seals {
-			if seal.Recipient == identifier {
-				return OpenEpochKey(state.NetworkID, state.Epoch.Number, state.Epoch.Commitment, seal, recipient)
-			}
-		}
+	if identifier == ledger.localDevice {
+		return ledger.localKey, nil
 	}
 	return GroupKey{}, errors.New("device has no key for current membership epoch")
+}
+
+// InstallEpochKey caches externally delivered or persisted material after checking replayed state.
+func (ledger *Membership) InstallEpochKey(recipient ed25519.PrivateKey, number uint64, commitment MembershipHash, key GroupKey) bool {
+	identifier, err := MembershipDeviceID(recipient)
+	if err != nil {
+		return false
+	}
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	state := &ledger.state.MembershipState
+	if state.Epoch != (MembershipEpoch{Number: number, Commitment: commitment}) || !state.HasMember(identifier) ||
+		!ValidateEpochKey(state.NetworkID, number, commitment, key) {
+		return false
+	}
+	ledger.localKey, ledger.localDevice = key, identifier
+	return true
 }
 
 func (entry MembershipEntry) ValidShape() bool { return membershipEntryShape(entry) }
@@ -585,16 +619,6 @@ func membershipEntryShape(entry MembershipEntry) bool {
 			len(request.NewcomerSignature) != ed25519.SignatureSize || len(request.PossessionProof) != ed25519.SignatureSize ||
 			!ValidDERPPaths(request.Invite.DERP) {
 			return false
-		}
-	}
-	if entry.Epoch != nil {
-		if len(entry.Epoch.Seals) > MaxMembers {
-			return false
-		}
-		for _, seal := range entry.Epoch.Seals {
-			if len(seal.Recipient) != 64 || len(seal.Ciphertext) != epochSealSize {
-				return false
-			}
 		}
 	}
 	return true
@@ -633,6 +657,10 @@ func (ledger *Membership) mergeLocked(entries []MembershipEntry, now time.Time) 
 	state, frontier, events, err := replayMembershipEntries(root, combined)
 	if err != nil {
 		return err
+	}
+	if state.Epoch != ledger.state.Epoch || !state.HasMember(ledger.localDevice) {
+		clear(ledger.localKey[:])
+		ledger.localDevice = ""
 	}
 	ledger.state, ledger.entries, ledger.frontier, ledger.events = state, combined, frontier, events
 	return nil
@@ -685,6 +713,7 @@ func compareMembershipHash(left, right MembershipHash) int { return bytes.Compar
 func replayMembershipEntries(root membershipState, records map[MembershipHash]MembershipEntry) (membershipState, []MembershipHash, []MembershipEvent, error) {
 	ordered := orderMembershipEntries(records)
 	ancestors := make([]membershipAncestors, len(ordered))
+	epochMembers := make([]map[DeviceID]MembershipRole, len(ordered))
 	indices := make(map[MembershipHash]int, len(ordered))
 	remaining := make(map[MembershipHash]int)
 	for _, item := range ordered {
@@ -728,7 +757,7 @@ func replayMembershipEntries(root membershipState, records map[MembershipHash]Me
 		default:
 			for ancestor := range index {
 				if dependencies.has(ancestor) {
-					causal, _ = projectMembershipEntry(causal, ordered[ancestor], ancestor, &ancestors[ancestor])
+					causal, _ = projectMembershipEntry(causal, ordered[ancestor], ancestor, &ancestors[ancestor], epochMembers[ancestor])
 				}
 			}
 		}
@@ -755,6 +784,9 @@ func replayMembershipEntries(root membershipState, records map[MembershipHash]Me
 		if err != nil {
 			return membershipState{}, nil, nil, fmt.Errorf("invalid causal membership entry: %w", err)
 		}
+		if rotates {
+			epochMembers[index] = next.Members
+		}
 		if membershipUsesQuota(entry.Change.Kind) {
 			ordinaryCount++
 			if ordinaryCount > MaxMembershipOrdinaryEntries {
@@ -766,9 +798,9 @@ func replayMembershipEntries(root membershipState, records map[MembershipHash]Me
 			}
 		}
 		if remaining[item.hash] > 0 {
-			states[item.hash], _ = projectMembershipEntry(causal, item, index, &ancestors[index])
+			states[item.hash], _ = projectMembershipEntry(causal, item, index, &ancestors[index], epochMembers[index])
 		}
-		merged, err = projectMembershipEntry(merged, item, index, &ancestors[index])
+		merged, err = projectMembershipEntry(merged, item, index, &ancestors[index], epochMembers[index])
 		if index >= len(ordered)-MaxMembershipEvents {
 			event := MembershipEvent{Kind: entry.Change.Kind, Author: entry.Author, Target: entry.Change.Target,
 				At: entry.Clock.Physical, Valid: err == nil}
@@ -792,7 +824,7 @@ func replayMembershipEntries(root membershipState, records map[MembershipHash]Me
 // key must observe every earlier barrier and seal to the exact projected roster.
 // Explicit reconciliations are not barriers: concurrent safe rotations resolve
 // by replay order without triggering another round of rotations.
-func projectMembershipEntry(parent membershipState, item membershipEntryRef, index int, ancestors *membershipAncestors) (membershipState, error) {
+func projectMembershipEntry(parent membershipState, item membershipEntryRef, index int, ancestors *membershipAncestors, causalMembers map[DeviceID]MembershipRole) (membershipState, error) {
 	entry := item.entry
 	state, _, err := applyMembershipChange(parent, entry, false)
 	if err != nil {
@@ -806,7 +838,7 @@ func projectMembershipEntry(parent membershipState, item membershipEntryRef, ind
 	}
 	if entry.Epoch != nil {
 		state.maxEpoch = max(state.maxEpoch, entry.Epoch.Number)
-		usable := err == nil && ancestors.covers(state.barriers) && epochRecipientsMatch(state, entry.Epoch) && entry.Epoch.Number >= state.Epoch.Number
+		usable := err == nil && ancestors.covers(state.barriers) && epochMembersMatch(state.Members, causalMembers) && entry.Epoch.Number >= state.Epoch.Number
 		if usable {
 			state.Epoch, state.NeedsRotation = *entry.Epoch, false
 		}
@@ -837,7 +869,7 @@ func applyMembershipChange(parent membershipState, entry MembershipEntry, verify
 			change.Role != "" || entry.Join != nil || !ValidMembershipSettings(change.Settings) {
 			return membershipState{}, false, errors.New("invalid membership genesis")
 		}
-		if public, _ := parseDevice(entry.Author); verifyProof && !validMembershipSealRecipient(public) {
+		if public, _ := parseDevice(entry.Author); verifyProof && !validMembershipKeyRecipient(public) {
 			return membershipState{}, false, errors.New("invalid membership founder key")
 		}
 		state.Settings = *change.Settings
@@ -866,6 +898,9 @@ func applyMembershipChange(parent membershipState, entry MembershipEntry, verify
 			return membershipState{}, false, errors.New("membership or IPv4 subnet capacity exhausted")
 		}
 		invite := entry.Join.Invite
+		if invite.RequiresApproval && entry.Author != invite.Issuer {
+			return membershipState{}, false, errors.New("invite requires issuer approval")
+		}
 		if invite.NetworkID != parent.NetworkID || invite.Founder != parent.Founder || !parent.Members[invite.Issuer].Allows(MembershipJoin) ||
 			!invite.ValidAt(entry.Clock.Physical) {
 			return membershipState{}, false, errors.New("invite expired, not yet valid, or issuer is not an active member")
@@ -929,7 +964,7 @@ func applyMembershipChange(parent membershipState, entry MembershipEntry, verify
 	return state, false, nil
 }
 
-func validMembershipSealRecipient(public ed25519.PublicKey) bool {
+func validMembershipKeyRecipient(public ed25519.PublicKey) bool {
 	_, err := Ed25519ToX25519Public(public)
 	return err == nil
 }
@@ -944,22 +979,17 @@ func validateMembershipEpoch(state membershipState, epoch *MembershipEpoch, rota
 	if epoch == nil || epoch.Number != state.maxEpoch+1 || epoch.Commitment == (MembershipHash{}) {
 		return errors.New("missing or invalid membership epoch")
 	}
-	if !epochRecipientsMatch(state, epoch) {
-		return errors.New("invalid membership epoch recipients")
-	}
 	return nil
 }
 
-func epochRecipientsMatch(state membershipState, epoch *MembershipEpoch) bool {
-	if len(epoch.Seals) != len(state.Members) {
+func epochMembersMatch(members, causalMembers map[DeviceID]MembershipRole) bool {
+	if len(members) != len(causalMembers) {
 		return false
 	}
-	previous := ""
-	for _, seal := range epoch.Seals {
-		if seal.Recipient <= previous || !state.HasMember(seal.Recipient) || len(seal.Ciphertext) != epochSealSize {
+	for device := range causalMembers {
+		if _, exists := members[device]; !exists {
 			return false
 		}
-		previous = seal.Recipient
 	}
 	return true
 }
@@ -1009,23 +1039,19 @@ func (ledger *Membership) appendLocked(author ed25519.PrivateKey, entry Membersh
 	if err != nil {
 		return MembershipEntry{}, err
 	}
+	var key GroupKey
 	if rotates {
-		key := NewGroupKey()
+		key = NewGroupKey()
 		defer clear(key[:])
 		number := state.maxEpoch + 1
-		epoch := MembershipEpoch{Number: number, Commitment: EpochKeyCommitment(entry.NetworkID, number, key)}
-		for _, device := range slices.Sorted(maps.Keys(state.Members)) {
-			seal, err := SealEpochKey(entry.NetworkID, number, device, key)
-			if err != nil {
-				return MembershipEntry{}, err
-			}
-			epoch.Seals = append(epoch.Seals, seal)
-		}
-		entry.Epoch = &epoch
+		entry.Epoch = &MembershipEpoch{Number: number, Commitment: EpochKeyCommitment(entry.NetworkID, number, key)}
 	}
 	entry.Signature = ed25519.Sign(author, entry.signaturePayload())
 	if err := ledger.mergeLocked([]MembershipEntry{entry}, now); err != nil {
 		return MembershipEntry{}, err
+	}
+	if rotates && ledger.state.Epoch == *entry.Epoch && ledger.state.HasMember(entry.Author) {
+		ledger.localKey, ledger.localDevice = key, entry.Author
 	}
 	return entry, nil
 }
@@ -1043,6 +1069,10 @@ func (ledger *Membership) HistoryFrontier() (MembershipHash, []MembershipHash) {
 }
 
 func (ledger *Membership) ProvesLobbyAdmission(admitter, newcomer DeviceID, invite MembershipHash) bool {
+	return ledger.ProvesLobbyAdmissionEntry(admitter, newcomer, invite, MembershipHash{})
+}
+
+func (ledger *Membership) ProvesLobbyAdmissionEntry(admitter, newcomer DeviceID, invite, hash MembershipHash) bool {
 	ledger.mu.RLock()
 	defer ledger.mu.RUnlock()
 	if admitter == "" || invite == (MembershipHash{}) || !ledger.state.HasMember(newcomer) {
@@ -1050,7 +1080,8 @@ func (ledger *Membership) ProvesLobbyAdmission(admitter, newcomer DeviceID, invi
 	}
 	exactJoin := func(entry MembershipEntry) bool {
 		return entry.Join != nil && entry.Change.Kind == MembershipJoin && entry.Change.Target == newcomer &&
-			entry.Author == admitter && entry.Join.Newcomer == newcomer && entry.Join.Invite.ID() == invite
+			entry.Author == admitter && entry.Join.Newcomer == newcomer && entry.Join.Invite.ID() == invite &&
+			(hash == (MembershipHash{}) || entry.Hash() == hash)
 	}
 	found := false
 	for _, entry := range ledger.entries {

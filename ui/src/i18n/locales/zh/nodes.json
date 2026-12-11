@@ -100,6 +100,7 @@
   "net.state.range_conflict": "网络范围冲突",
   "net.state.membership_persistence_failed": "成员状态待恢复",
   "net.state.join_delivery_failed": "加入交付失败",
+  "net.state.join_denied": "加入被拒绝",
   "net.state.join_admitter_save_failed": "准入保存失败",
   "net.thisDevice": "本机",
   "net.title": "客户端网",
