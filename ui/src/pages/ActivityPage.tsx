@@ -16,7 +16,7 @@ export default function ActivityPage() {
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const console_ = useLayout() === 'console';
   useNavCycle('activity', [{ key: 'connections', label: t('nav.connections') }, { key: 'logs', label: t('nav.logs') }],
-    logs ? 'logs' : 'connections', (k) => navigate(k === 'logs' ? '/activity/logs' : '/activity'));
+    logs ? 'logs' : 'connections', (k) => navigate(k === 'logs' ? '/activity/logs' : '/activity'), true);
   return (
     <>
       {console_ && (

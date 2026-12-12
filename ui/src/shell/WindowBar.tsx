@@ -137,7 +137,8 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>{node}</motion.span>
       </AnimatePresence>
     );
-    const steps = on ? cycle : undefined;
+    // only a page that asks for it shows the mark and the hover list
+    const steps = on && cycle?.menu ? cycle : undefined;
     const button = (
       <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
         {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
@@ -147,7 +148,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
         </span></span>
       </button>
     );
-    // the shown page with items: hovering lists them, a click steps to the next
+    // hovering lists the items (a click steps to the next, with or without the list)
     if (steps) {
       return (
         <HoverCard key={k} className="wb-action-menu" content={(close) => steps.items.map((x) => (
