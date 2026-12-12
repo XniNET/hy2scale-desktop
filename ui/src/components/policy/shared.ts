@@ -35,7 +35,7 @@ export const FIELDS: FieldInfo[] = [
   { field: 'dst_ip', input: 'text', placeholder: '198.51.100.0/24' },
   { field: 'dst_port', input: 'text', placeholder: '443, 8000-9000' },
   { field: 'dst_domain', input: 'text', placeholder: 'example.com, =exact.com, ~keyword' },
-  { field: 'dst_geo', input: 'text', placeholder: 'CN, JP', geo: true },
+  { field: 'dst_geo', input: 'text', placeholder: 'JP, DE', geo: true },
   { field: 'dst_asn', input: 'text', placeholder: '13335', geo: true },
 ];
 
