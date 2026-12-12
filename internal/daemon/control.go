@@ -219,9 +219,35 @@ func (k *Control) tree() api.Tree {
 func (k *Control) memberPathStatus(path string) api.MemberPathStatus {
 	status := api.MemberPathStatus{Path: path, Usable: true}
 	if err := k.c.Engine().MemberPathHealth(path); err != nil {
-		status.Usable, status.Reason = false, err.Error()
+		status.Usable, status.Reason, status.Code = false, err.Error(), memberPathCode(err.Error())
 	}
 	return status
+}
+
+// memberPathCode sorts core's reasons (plain errors) into codes the UI
+// can put into words; the first match wins.
+func memberPathCode(reason string) string {
+	for _, c := range []struct{ text, code string }{
+		{"does not allow exit", "no_exit"},
+		{"does not allow relay", "no_relay"},
+		{"after a member", "node_after_member"},
+		{"exceeds", "too_long"},
+		{"invalid member hop", "invalid"},
+		{"repeated or local member", "repeated"},
+		{"ambiguous member", "ambiguous"},
+		{"unknown member", "unknown"},
+		{"no reachable DERP room", "no_derp"},
+		{"not online together", "apart"},
+		{"is disabled", "disabled"},
+		{"is offline", "offline"},
+		{"must share a client network", "apart"},
+		{"unavailable", "unavailable"},
+	} {
+		if strings.Contains(reason, c.text) {
+			return c.code
+		}
+	}
+	return "other"
 }
 
 func (k *Control) memberPaths() []api.MemberPathStatus {
@@ -595,6 +621,15 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
 	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
 	mux.HandleFunc("GET /v1/member-paths", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.memberPaths()) })
+	// any member path (G1/@nas, @relay/@nas ...): usable, or why not
+	mux.HandleFunc("GET /v1/member-paths/check", func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimSpace(r.URL.Query().Get("path"))
+		if !overlay.IsMemberPath(path) {
+			http.Error(w, "not a member path", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, k.memberPathStatus(path))
+	})
 	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
 		doc, err := k.configDoc()
 		if err != nil {

@@ -135,6 +135,10 @@ type MemberPathStatus struct {
 	Path   string `json:"path"`
 	Usable bool   `json:"usable"`
 	Reason string `json:"reason,omitempty"`
+	// Code: why it is not usable, for the UI (no_exit, no_relay, offline,
+	// unknown, ambiguous, no_derp, apart, node_after_member, disabled,
+	// repeated, too_long, invalid, unavailable, other)
+	Code string `json:"code,omitempty"`
 }
 
 // ConfigDoc is the configuration with its revision (for PUT).
