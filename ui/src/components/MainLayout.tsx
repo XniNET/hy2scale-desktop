@@ -7,6 +7,7 @@ import { useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar from '@/shell/WindowBar';
 import SearchPalette from '@/shell/SearchPalette';
+import { ModeButton } from '@/shell/ModeCapsule';
 import { LayoutContext } from '@/shell/area';
 import { endNav, navIcons, navPaths } from '@/shell/nav';
 
@@ -73,6 +74,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         ) : (
           <div className="win-body">
             <Sidebar sections={navGroups.map((g) => ({ key: g.key, label: g.label ? t(g.label) : undefined, items: g.items.map(item) }))}
+              beforeBottom={<div className="rail-mode"><ModeButton /></div>}
               bottomItems={endNav.map(item)} activeKey={active} onSelect={go} collapsed />
             <aside className="win-panel" ref={setPanel} data-testid="area-panel" />
             <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { HoverCard, HoverTip, IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -88,10 +88,6 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
     { key: 'connections', to: '/activity', Icon: IconArrowLeftRight },
     { key: 'logs', to: '/activity/logs', Icon: IconScrollText },
   ];
-  const [menu, setMenu] = useState(false);
-  const menuTimer = useRef<number>();
-  const showMenu = () => { window.clearTimeout(menuTimer.current); setMenu(true); };
-  const hideMenu = () => { menuTimer.current = window.setTimeout(() => setMenu(false), 180); };
   const press = (k: string) => {
     if (k === 'activity' && active === 'activity') navigate(logs ? '/activity' : '/activity/logs');
     else onNavigate(k);
@@ -100,33 +96,27 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
     const on = active === k;
     const Icon = k === 'activity' && on ? subs[logs ? 1 : 0].Icon : navIcons[k];
     const button = (
-      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => { setMenu(false); press(k); }} data-nav={k}
-        title={on || k === 'activity' ? undefined : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
+      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
         <Icon size={16} /><span className="wb-tab-name"><span>{label(k)}</span></span>
       </button>
     );
-    if (k !== 'activity') return button;
-    return (
-      <div key={k} className="wb-tab-wrap" onMouseEnter={showMenu} onMouseLeave={hideMenu}>
-        {button}
-        {menu && (
-          <div className="wb-menu" data-testid="activity-menu">
-            {subs.map(({ key, to, Icon: SubIcon }) => (
-              <div key={key} role="button" tabIndex={0} className={clsx('wb-menu-row', on && (key === 'logs') === logs && 'on')}
-                onClick={() => { setMenu(false); navigate(to); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { setMenu(false); navigate(to); } }}>
-                <SubIcon size={15} /><span>{t(`nav.${key}`)}</span>
-              </div>
-            ))}
+    if (k === 'activity') {
+      return (
+        <HoverCard key={k} className="wb-menu" content={(close) => subs.map(({ key, to, Icon: SubIcon }) => (
+          <div key={key} role="button" tabIndex={0} className={clsx('wb-menu-row', on && (key === 'logs') === logs && 'on')}
+            onClick={() => { close(); navigate(to); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { close(); navigate(to); } }}>
+            <SubIcon size={15} /><span>{t(`nav.${key}`)}</span>
           </div>
-        )}
-      </div>
-    );
+        ))}>{button}</HoverCard>
+      );
+    }
+    return <HoverTip key={k} label={t(`nav.${k}`)} disabled={on}>{button}</HoverTip>;
   };
   return (
     <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} data-drag data-testid="window-bar">
       {mac ? <div className="wb-lights" /> : <span className="wb-brand"><BrandLogo size={18} /></span>}
-      {bare ? <span className="wb-fill" /> : <ModeCapsule />}
+      {bare ? <span className="wb-fill" /> : layout === 'tabs' && <ModeCapsule />}
       {bare ? null : layout === 'tabs' ? (
         <>
           <span className="wb-fill" />
@@ -135,7 +125,9 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
             {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
           </nav>
           <span className="wb-fill" />
-          <button type="button" className="wb-icon" title={`${t('search.title')} (Ctrl K)`} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
+          <HoverTip label={`${t('search.title')}  Ctrl K`}>
+            <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
+          </HoverTip>
         </>
       ) : (
         <>
@@ -147,8 +139,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
         </>
       )}
       {view && onView && (
-        <button type="button" className="wb-view" onClick={onView} data-testid="view-switch"
-          title={t(view === 'topo' ? 'app.viewList' : 'app.viewTopo')}>
+        <button type="button" className="wb-view" onClick={onView} data-testid="view-switch">
           {view === 'topo' ? <IconList size={14} /> : <IconNetwork size={14} />}
           <span>{t(view === 'topo' ? 'app.viewList' : 'app.viewTopo')}</span>
         </button>
@@ -156,9 +147,9 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
       {!bare && <PrefsMenu />}
       {win && (
         <div className="wb-caps">
-          <button type="button" onClick={windowMinimise} title={t('window.minimise')}><Cap d="M0 5.5h10" /></button>
-          <button type="button" onClick={windowMaximise} title={t('window.maximise')}><Cap d="M.5.5h9v9h-9z" /></button>
-          <button type="button" className="close" onClick={windowClose} title={t('window.close')}><Cap d="M0 0l10 10M10 0L0 10" /></button>
+          <HoverTip label={t('window.minimise')}><button type="button" onClick={windowMinimise} aria-label={t('window.minimise')}><Cap d="M0 5.5h10" /></button></HoverTip>
+          <HoverTip label={t('window.maximise')}><button type="button" onClick={windowMaximise} aria-label={t('window.maximise')}><Cap d="M.5.5h9v9h-9z" /></button></HoverTip>
+          <HoverTip label={t('window.close')}><button type="button" className="close" onClick={windowClose} aria-label={t('window.close')}><Cap d="M0 0l10 10M10 0L0 10" /></button></HoverTip>
         </div>
       )}
     </div>

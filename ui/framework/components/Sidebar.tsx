@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import clsx from 'clsx';
+import { HoverTip } from './HoverTip';
 import { IconPanelLeftClose, IconPanelLeftOpen } from '../icons';
 
 export interface SidebarItem {
@@ -37,27 +38,30 @@ export interface SidebarProps {
   onToggleCollapse?: () => void;
   /** Accessible label / tooltip of the toggle. */
   toggleLabel?: string;
+  /** Above the bottom items and their divider (the desktop client's mode button). */
+  beforeBottom?: ReactNode;
 }
 
 export function Sidebar({
   items, sections, bottomItems, activeKey, onSelect, mobile, onClose, logo, header, footer,
-  collapsed, onToggleCollapse, toggleLabel,
+  collapsed, onToggleCollapse, toggleLabel, beforeBottom,
 }: SidebarProps) {
   const groups: SidebarSection[] = sections ?? [{ key: '_', items: items ?? [] }];
 
+  // A collapsed rail names its icons with a hover label, not a system tooltip.
   const renderItem = (item: SidebarItem) => (
-    <button
-      key={item.key}
-      type="button"
-      className={clsx('hy-sidebar-item', activeKey === item.key && 'active', item.disabled && 'disabled')}
-      onClick={() => { if (!item.disabled) { onSelect(item.key); onClose?.(); } }}
-      title={collapsed ? item.label : undefined}
-      aria-label={collapsed ? item.label : undefined}
-      data-nav={item.key}
-    >
-      {item.icon}
-      <span className="hy-sidebar-label">{item.label}</span>
-    </button>
+    <HoverTip key={item.key} label={item.label} side="right" disabled={!collapsed}>
+      <button
+        type="button"
+        className={clsx('hy-sidebar-item', activeKey === item.key && 'active', item.disabled && 'disabled')}
+        onClick={() => { if (!item.disabled) { onSelect(item.key); onClose?.(); } }}
+        aria-label={collapsed ? item.label : undefined}
+        data-nav={item.key}
+      >
+        {item.icon}
+        <span className="hy-sidebar-label">{item.label}</span>
+      </button>
+    </HoverTip>
   );
 
   const hasBottom = (bottomItems && bottomItems.length > 0) || !!onToggleCollapse;
@@ -76,6 +80,7 @@ export function Sidebar({
             </div>
           ))}
         </nav>
+        {beforeBottom}
         {hasBottom && (
           <div className="hy-sidebar-bottom">
             {bottomItems?.map(renderItem)}

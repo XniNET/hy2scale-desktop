@@ -1,0 +1,202 @@
+import {
+  cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState,
+  type CSSProperties, type MutableRefObject, type ReactElement, type ReactNode, type Ref,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+
+/*
+ * Hover overlays anchored to a control: HoverTip (a short label for an icon
+ * button) and HoverCard (an interactive menu). Both open after a delay and
+ * grow out of the side of the control they belong to. Once one is open, a
+ * neighbour opens at once and without the entrance (the row is "warm"),
+ * so scanning a row of icons does not wait at every one.
+ */
+
+export type HoverSide = 'bottom' | 'top' | 'right' | 'left';
+
+const OPEN_DELAY = 450;
+const WARM_FOR = 500;
+let lastClosed = 0;
+const warm = () => performance.now() - lastClosed < WARM_FOR;
+
+interface Placed { style: CSSProperties; origin: string }
+
+/** Centres the panel on the trigger's side, flips and clamps it into view. */
+function place(trigger: DOMRect, w: number, h: number, side: HoverSide, gap: number): Placed {
+  const vw = window.innerWidth, vh = window.innerHeight, pad = 8;
+  let s = side;
+  if (s === 'bottom' && trigger.bottom + gap + h > vh - pad) s = 'top';
+  else if (s === 'top' && trigger.top - gap - h < pad) s = 'bottom';
+  else if (s === 'right' && trigger.right + gap + w > vw - pad) s = 'left';
+  else if (s === 'left' && trigger.left - gap - w < pad) s = 'right';
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, pad), Math.max(pad, max - pad));
+  let x: number, y: number;
+  if (s === 'bottom' || s === 'top') {
+    x = clamp(trigger.left + trigger.width / 2 - w / 2, vw - w);
+    y = s === 'bottom' ? trigger.bottom + gap : trigger.top - gap - h;
+  } else {
+    y = clamp(trigger.top + trigger.height / 2 - h / 2, vh - h);
+    x = s === 'right' ? trigger.right + gap : trigger.left - gap - w;
+  }
+  const cx = trigger.left + trigger.width / 2 - x, cy = trigger.top + trigger.height / 2 - y;
+  const origin = s === 'bottom' ? `${cx}px 0px` : s === 'top' ? `${cx}px ${h}px` : s === 'right' ? `0px ${cy}px` : `${w}px ${cy}px`;
+  return { style: { left: Math.round(x), top: Math.round(y) }, origin };
+}
+
+function setRef<T>(ref: Ref<T> | undefined, value: T) {
+  if (typeof ref === 'function') ref(value);
+  else if (ref) (ref as MutableRefObject<T>).current = value;
+}
+
+/** Open/close timing shared by both overlays. */
+function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean) {
+  const [open, setOpen] = useState(false);
+  const [instant, setInstant] = useState(false);
+  const timer = useRef<number>();
+  const enter = useCallback(() => {
+    if (disabled) return;
+    window.clearTimeout(timer.current);
+    if (open) return;
+    if (warm()) { setInstant(true); setOpen(true); return; }
+    setInstant(false);
+    timer.current = window.setTimeout(() => setOpen(true), delay);
+  }, [delay, disabled, open]);
+  const leave = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (!open) return;
+    timer.current = window.setTimeout(() => { setOpen(false); lastClosed = performance.now(); }, closeDelay);
+  }, [closeDelay, open]);
+  const close = useCallback(() => { window.clearTimeout(timer.current); if (open) lastClosed = performance.now(); setOpen(false); }, [open]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  return { open, instant, enter, leave, close };
+}
+
+interface PanelProps {
+  anchor: HTMLElement | null;
+  side: HoverSide;
+  gap: number;
+  instant: boolean;
+  className: string;
+  role?: string;
+  onEnter?: () => void;
+  onLeave?: () => void;
+  children: ReactNode;
+}
+
+function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, children }: PanelProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [placed, setPlaced] = useState<Placed | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!anchor || !el) return;
+    const update = () => setPlaced(place(anchor.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, side, gap));
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', update);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', update); };
+  }, [anchor, side, gap]);
+  const from = instant ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 };
+  return (
+    <motion.div ref={ref} role={role} className={className}
+      style={{ position: 'fixed', ...(placed?.style ?? { left: -9999, top: -9999 }), transformOrigin: placed?.origin, visibility: placed ? 'visible' : 'hidden' }}
+      initial={from} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
+      transition={{ scale: { duration: 0.22, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: 0.14 } }}
+      onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      {children}
+    </motion.div>
+  );
+}
+
+type Child = ReactElement<Record<string, unknown>> & { ref?: Ref<HTMLElement> };
+
+/** Wires the overlay's handlers and ref into a single child element. */
+function useTrigger(child: Child, on: { enter: () => void; leave: () => void; press?: () => void }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const props = child.props;
+  const call = (name: string, e: unknown) => { const f = props[name]; if (typeof f === 'function') f(e); };
+  const element = cloneElement(child, {
+    ref: (el: HTMLElement | null) => { setAnchor(el); setRef(child.ref, el); },
+    onMouseEnter: (e: unknown) => { call('onMouseEnter', e); on.enter(); },
+    onMouseLeave: (e: unknown) => { call('onMouseLeave', e); on.leave(); },
+    onFocus: (e: unknown) => { call('onFocus', e); if ((e as { target: Element }).target.matches?.(':focus-visible')) on.enter(); },
+    onBlur: (e: unknown) => { call('onBlur', e); on.leave(); },
+    onMouseDown: (e: unknown) => { call('onMouseDown', e); on.press?.(); },
+  });
+  return { element, anchor };
+}
+
+export interface HoverTipProps {
+  /** The label; nothing shows when empty. */
+  label: ReactNode;
+  /** A single element (a button) that takes a ref. */
+  children: ReactElement;
+  side?: HoverSide;
+  delay?: number;
+  disabled?: boolean;
+}
+
+/** A short label shown after hovering (or keyboard focus) on a control. */
+export function HoverTip({ label, children, side = 'bottom', delay = OPEN_DELAY, disabled }: HoverTipProps) {
+  const h = useHoverOpen(delay, 0, disabled || !label);
+  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave, press: h.close });
+  useEffect(() => {
+    if (!h.open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [h.open, h.close]);
+  return (
+    <>
+      {isValidElement(children) ? element : children}
+      {createPortal(
+        <AnimatePresence>
+          {h.open && label && (
+            <Panel anchor={anchor} side={side} gap={6} instant={h.instant} className="hy-hovertip" role="tooltip">{label}</Panel>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+export interface HoverCardProps {
+  /** The panel; it may hold controls. Gets close() to shut after a choice. */
+  content: ReactNode | ((close: () => void) => ReactNode);
+  children: ReactElement;
+  side?: HoverSide;
+  delay?: number;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
+export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className }: HoverCardProps) {
+  const h = useHoverOpen(delay, 180, disabled);
+  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave });
+  useEffect(() => {
+    if (!h.open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [h.open, h.close]);
+  return (
+    <>
+      {element}
+      {createPortal(
+        <AnimatePresence>
+          {h.open && (
+            <Panel anchor={anchor} side={side} gap={8} instant={h.instant} className={['hy-hovercard', className].filter(Boolean).join(' ')}
+              onEnter={h.enter} onLeave={h.leave}>
+              {typeof content === 'function' ? content(h.close) : content}
+            </Panel>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}

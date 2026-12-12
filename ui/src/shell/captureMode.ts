@@ -63,5 +63,7 @@ export function useCaptureMode() {
     mode, scope, lan, exit, modes, running, busy, paths,
     onLoss: (doc?.config.tun.on_loss || 'block') as 'block' | 'open',
     press, choose, setOnLoss,
+    /** On or off; on comes back in the configured mode. */
+    toggle: () => (mode === 'off' ? press(cap?.mode === 'global' && modes ? 'global' : 'rule') : press('off')),
   };
 }

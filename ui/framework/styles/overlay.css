@@ -60,3 +60,7 @@
 .hy-menu-check:hover{background:var(--primary-light)}
 .hy-menu-check input{margin:0;accent-color:var(--primary)}
 .hy-menu-check-count{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-muted)}
+/* HoverTip / HoverCard */
+.hy-hovertip{z-index:99999;padding:5px 9px;border-radius:6px;background:var(--text);color:var(--surface);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-tip)}
+.hy-hovercard{z-index:9999;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:5px}
+.hy-hovercard::before{content:'';position:absolute;inset:-10px;z-index:-1}
