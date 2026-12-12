@@ -235,7 +235,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-admission{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mbr-sas{font-family:var(--mono);font-size:20px;font-weight:600;letter-spacing:.08em;padding:4px 10px;border-radius:6px;background:var(--code-bg)}
 
-/* Settings, top-bar layout: contents on the left, every part on one page */
+/* Settings, client layout: contents on the left, every part on one page */
 .set-flat{display:grid;grid-template-columns:168px minmax(0,1fr);gap:28px;align-items:start}
 .set-toc{position:sticky;top:0;display:flex;flex-direction:column;gap:2px}
 .set-toc-item{text-align:left;height:32px;padding:0 12px;border:none;background:none;border-radius:var(--radius-sm);color:var(--text-secondary);font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
@@ -246,7 +246,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .set-part-title{margin:0;font-size:15px;font-weight:600;color:var(--text)}
 .rail-mode{display:flex;justify-content:center;padding:6px 0 4px}
 
-/* ====== Top-bar layout: one surface ======
+/* ====== Client layout: one surface ======
    The content takes the title bar's colour, so the window reads as one
    plane. Cards lose their frame: a section is its heading and a hairline
    under it; the overview's blocks are divided by lines instead. */
@@ -308,7 +308,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-menu-meta{margin-left:auto;color:var(--text-muted);font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mbr-menu-row.toggle{cursor:default;justify-content:space-between}
 .mbr-menu-sep{height:1px;margin:4px 6px;background:var(--border-light)}
-/* top-bar layout: the room cards keep their frame on the one surface */
+/* client layout: the room cards keep their frame on the one surface */
 .layout-tabs .mbr-rooms{padding-bottom:4px}
 .mbr-detail-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
 .mbr-detail-foot .spacer{flex:1}
@@ -326,7 +326,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-card-more:hover,.mbr-card-more[aria-expanded="true"]{background:var(--surface-hover);color:var(--primary)}
 .mbr-detail-switches{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px}
 
-/* Top-bar layout: a page comes in block by block (shell/stagger.ts), not
+/* Client layout: a page comes in block by block (shell/stagger.ts), not
    as a whole sliding up */
 .layout-tabs .page-enter{animation:none}
 .layout-tabs .ov-grid>.hy-card{animation:none}

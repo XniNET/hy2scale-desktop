@@ -281,7 +281,7 @@ export default function NodesPage() {
   const onlyGateways = gwSel.length > 0 && gwSel.length === items.length;
   const retryable = gwSel.filter((r) => !r.cfg.disabled && !r.st?.connected);
   // the page's own actions sit in the title bar: add a gateway (an import
-  // link on hover) and, in the top-bar layout, the list / topology switch
+  // link on hover) and, in the client layout, the list / topology switch
   usePageActions('network', [
     { key: 'add', icon: <IconPlus size={16} />, label: t('gateways.add'), testId: 'add-gateway-btn',
       onClick: (e) => edit.show({ editing: null, prefill: null }, e),

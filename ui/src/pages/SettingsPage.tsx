@@ -12,8 +12,8 @@ import AboutTab from '@/components/settings/AboutTab';
 import { useLayout } from '@/shell/area';
 
 /**
- * Settings. Top-bar layout: every part on one page, with a contents list
- * on the left. Sidebar layout: the parts are the area panel's items.
+ * Settings. Client layout: every part on one page, with a contents list
+ * on the left. Console layout: the parts are the area panel's items.
  */
 export default function SettingsPage() {
   const { t } = useTranslation();

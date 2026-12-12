@@ -22,10 +22,10 @@ import { latencyClass } from '@/utils/latency';
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
 /**
- * Client networks (rooms) and their members. The top-bar layout shows the
+ * Client networks (rooms) and their members. The client layout shows the
  * rooms as a row of cards to pick from, a dashed card at the end to join
  * or create one; hovering a card opens what can be done with it. The
- * sidebar layout lists the rooms and members in its panel.
+ * console layout lists the rooms and members in its panel.
  */
 export default function MembersPage() {
   const { t } = useTranslation();
@@ -54,7 +54,7 @@ export default function MembersPage() {
   ]);
   const dn = nets.find((x) => x.id === dialog.id) ?? null;
 
-  // sidebar layout: networks and their members are the panel's list
+  // console layout: networks and their members are the panel's list
   const items: AreaItem[] = [];
   for (const x of nets) {
     items.push({

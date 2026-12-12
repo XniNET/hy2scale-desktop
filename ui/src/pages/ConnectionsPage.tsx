@@ -171,7 +171,7 @@ export default function ConnectionsPage() {
     { key: 'close-all', icon: <IconTrash size={16} />, label: t('flows.closeAll'), danger: true, disabled: !flows.live.length,
       onClick: closeAll, testId: 'flows-close-all' },
   ]);
-  // top-bar layout: the apps on the left, like the settings' contents
+  // client layout: the apps on the left, like the settings' contents
   const appList = !console_ && (
     <nav className="flow-apps" data-testid="flow-apps">
       <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => setApp('')}>

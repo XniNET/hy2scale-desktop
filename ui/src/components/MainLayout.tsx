@@ -57,7 +57,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <Icon /> }; };
-  // the top-bar layout brings a page in block by block
+  // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
   useStaggerIn(pageRef, active, layout === 'tabs');
   const page = (

@@ -6,9 +6,9 @@ import { useLayout } from '@/shell/area';
 import type { BarAction } from './barActions';
 
 /**
- * A page's list as a table or as cards. The top-bar layout shows cards
+ * A page's list as a table or as cards. The client layout shows cards
  * unless the page was switched to a table (the choice is kept per page);
- * the sidebar layout always shows tables.
+ * the console layout always shows tables.
  */
 type Mode = 'table' | 'cards';
 const KEY = (page: string) => `hy-list:${page}`;
@@ -18,7 +18,7 @@ const useModes = create<{ modes: Record<string, Mode>; set: (page: string, m: Mo
   set: (page, m) => { writeStored(KEY(page), m); set({ modes: { ...get().modes, [page]: m } }); },
 }));
 
-/** The list's mode and the title-bar action that switches it (false in the sidebar layout). */
+/** The list's mode and the title-bar action that switches it (false in the console layout). */
 export function useListView(page: string): [Mode, BarAction | false] {
   const { t } = useTranslation();
   const console_ = useLayout() === 'console';
