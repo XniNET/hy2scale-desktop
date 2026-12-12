@@ -147,7 +147,7 @@ function Rooms({ nets, current, onPick, a, onDialog }: {
 
   return (
     <div className="mbr-rooms" data-testid="rooms">
-      <button type="button" className={clsx('mbr-rooms-arrow left', edge.left && 'show')} aria-label={t('net.prev')} onClick={() => page(-1)}><IconChevronLeft size={16} /></button>
+      <div className={clsx('mbr-rooms-fade left', edge.left && 'show')} role="button" aria-label={t('net.prev')} onClick={() => page(-1)}><IconChevronLeft size={16} /></div>
       <div className="mbr-rooms-track" ref={track}>
         {nets.map((x) => (
           <HoverCard key={x.id} className="mbr-menu-card"
@@ -159,22 +159,21 @@ function Rooms({ nets, current, onPick, a, onDialog }: {
           <IconPlus size={18} /><span>{t('net.add')}</span>
         </button>
       </div>
-      <button type="button" className={clsx('mbr-rooms-arrow right', edge.right && 'show')} aria-label={t('net.next')} onClick={() => page(1)}><IconChevronRight size={16} /></button>
+      <div className={clsx('mbr-rooms-fade right', edge.right && 'show')} role="button" aria-label={t('net.next')} onClick={() => page(1)}><IconChevronRight size={16} /></div>
     </div>
   );
 }
 
-/** One room: state, name, members online, its switch; its addresses on one line (the selected card scrolls them). */
+/** One room: state, name, members online, its switch; IPv4 and IPv6 on two lines (the selected card scrolls a long IPv6). */
 const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onPick: () => void; a: NetworkActions } & React.HTMLAttributes<HTMLDivElement>>(
   function RoomCard({ n, on, onPick, a, ...rest }, ref) {
     const addrBox = useRef<HTMLSpanElement>(null);
     const addrText = useRef<HTMLSpanElement>(null);
     const [shift, setShift] = useState(0);
-    const addresses = [n.ipv4, n.ipv6].filter(Boolean).join('  ·  ');
     useLayoutEffect(() => {
       const box = addrBox.current, text = addrText.current;
       if (box && text) setShift(Math.max(0, text.scrollWidth - box.clientWidth));
-    }, [addresses]);
+    }, [n.ipv6]);
     const live = n.enabled && n.state === 'online';
     return (
       <div {...rest} ref={ref} role="button" tabIndex={0} className={clsx('mbr-room', on && 'on', !n.enabled && 'muted')}
@@ -189,8 +188,9 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
             </span>
           )}
         </span>
+        <span className="mbr-room-addr">{n.ipv4 || '—'}</span>
         <span className={clsx('mbr-room-addr', on && shift > 0 && 'scroll')} ref={addrBox}>
-          <span ref={addrText} style={{ '--shift': `${-shift}px`, '--dur': `${Math.max(4, shift / 18)}s` } as React.CSSProperties}>{addresses || '—'}</span>
+          <span ref={addrText} style={{ '--shift': `${-shift}px`, '--dur': `${Math.max(4, shift / 18)}s` } as React.CSSProperties}>{n.ipv6 || '—'}</span>
         </span>
       </div>
     );
@@ -211,10 +211,6 @@ function RoomMenu({ n, a, onDialog, close }: { n: ClientNetwork; a: NetworkActio
       <span>{label}</span>{meta && <span className="mbr-menu-meta">{meta}</span>}
     </button>
   );
-  const flag = (label: string, checked: boolean, key: 'allow_exit' | 'allow_relay') => (
-    <label className="mbr-menu-row toggle"><span>{label}</span>
-      <Toggle size="sm" checked={checked} aria-label={label} onChange={(e) => a.patch(n.id, { [key]: e.target.checked })} /></label>
-  );
   return (
     <div className="mbr-menu" data-testid={`room-menu-${n.name}`}>
       <div className="mbr-menu-head"><NetworkTitle n={n} /></div>
@@ -223,9 +219,6 @@ function RoomMenu({ n, a, onDialog, close }: { n: ClientNetwork; a: NetworkActio
       {copy(`${t('net.prefix')} IPv4`, n.ipv4_prefix)}
       {copy(`${t('net.prefix')} IPv6`, n.ipv6_prefix)}
       {!departed && <>
-        <div className="mbr-menu-sep" />
-        {flag(t('net.allowExit'), n.allow_exit, 'allow_exit')}
-        {flag(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}
         <div className="mbr-menu-sep" />
         {can(n, 'invite') && item(t('net.invite'), () => { close(); a.invite(n); })}
         {item(t('net.edit'), () => onDialog('edit'))}
@@ -298,8 +291,13 @@ function NetworkView({ n, a, member, setMember }: {
     { key: 'path', title: t('net.path'), render: (m) => <MemberPath m={m} /> },
     { key: 'latency', title: t('net.latency'), render: (m) => (m.online && m.latency_ms != null && m.path !== 'local' ? <span className="mono">{m.latency_ms} ms</span> : '—'),
       sortValue: (m) => m.latency_ms ?? Infinity },
-    { key: 'exit', title: t('net.exit'), render: (m) => (m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>), defaultHidden: true },
-    { key: 'relay', title: t('net.relay'), render: (m) => (m.allow_relay ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>), defaultHidden: true },
+    // this device's own row carries its switches; the others show what they allow
+    { key: 'exit', title: t('net.exit'), render: (m) => (m.path === 'local'
+      ? <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={n.allow_exit} aria-label={t('net.allowExit')} onChange={(e) => a.patch(n.id, { allow_exit: e.target.checked })} /></span>
+      : m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
+    { key: 'relay', title: t('net.relay'), render: (m) => (m.path === 'local'
+      ? <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={!!n.allow_relay} aria-label={t('net.allowRelay')} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} /></span>
+      : m.allow_relay ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
     { key: 'seen', title: t('net.lastSeen'), render: (m) => (m.path === 'local' || !m.last_seen ? '—' : <span className="mono">{new Date(m.last_seen).toLocaleTimeString()}</span>), defaultHidden: true },
   ];
 

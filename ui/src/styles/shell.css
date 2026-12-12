@@ -268,11 +268,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-rooms{position:relative;display:flex;align-items:stretch;min-width:0}
 .mbr-rooms-track{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1;padding:2px;scroll-behavior:auto}
 .mbr-rooms-track::-webkit-scrollbar{display:none}
-.mbr-rooms-arrow{position:absolute;top:50%;z-index:2;width:28px;height:28px;margin-top:-14px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);box-shadow:var(--shadow-pop);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s,color .15s}
-.mbr-rooms-arrow.left{left:-8px}
-.mbr-rooms-arrow.right{right:-8px}
-.mbr-rooms-arrow.show{opacity:1;pointer-events:auto}
-.mbr-rooms-arrow:hover{color:var(--primary);border-color:var(--primary)}
 .mbr-room{flex:0 0 220px;width:220px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:11px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
 .mbr-room:hover{border-color:color-mix(in srgb,var(--primary) 55%,var(--border))}
 .mbr-room.on{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset;background:color-mix(in srgb,var(--primary) 5%,var(--surface))}
@@ -285,6 +280,13 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-room-addr>span{display:inline-block;white-space:pre}
 .mbr-room:not(.on) .mbr-room-addr{text-overflow:ellipsis}
 .mbr-room:not(.on) .mbr-room-addr>span{display:inline}
+.mbr-rooms-fade{position:absolute;top:0;bottom:0;z-index:2;width:44px;display:flex;align-items:center;color:var(--text-secondary);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s,color .15s}
+.mbr-rooms-fade.left{left:0;justify-content:flex-start;padding-left:4px;background:linear-gradient(to right,var(--surface) 30%,transparent)}
+.mbr-rooms-fade.right{right:0;justify-content:flex-end;padding-right:4px;background:linear-gradient(to left,var(--surface) 30%,transparent)}
+.mbr-rooms-fade.show{opacity:1;pointer-events:auto}
+.mbr-rooms-fade svg{opacity:.45;transition:opacity .15s}
+.mbr-rooms-fade:hover{color:var(--primary)}
+.mbr-rooms-fade:hover svg{opacity:1}
 .mbr-room-addr.scroll>span{animation:mbrAddr var(--dur,6s) ease-in-out 0.8s infinite alternate}
 @keyframes mbrAddr{0%,12%{transform:none}88%,100%{transform:translateX(var(--shift))}}
 @media(prefers-reduced-motion:reduce){.mbr-room-addr.scroll>span{animation:none}}
