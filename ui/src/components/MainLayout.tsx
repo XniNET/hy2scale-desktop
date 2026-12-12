@@ -16,7 +16,7 @@ export { navPaths };
 const navGroups: { key: string; label?: string; items: string[] }[] = [
   { key: 'main', items: ['overview'] },
   { key: 'network', label: 'nav.groupNetwork', items: ['network', 'members', 'rules'] },
-  { key: 'activity', label: 'nav.groupActivity', items: ['connections', 'logs'] },
+  { key: 'activity', items: ['activity'] },
 ];
 
 /**

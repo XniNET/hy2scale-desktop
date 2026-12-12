@@ -86,7 +86,6 @@
   "mode.scope.dynamicHint": "Take over only what the rules can match.",
   "nav.connections": "Connections",
   "nav.gateways": "Gateways",
-  "nav.groupActivity": "Activity",
   "nav.groupNetwork": "Routing",
   "nav.logs": "Logs",
   "nav.members": "Members",
