@@ -288,9 +288,9 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusServiceUnavailable, errRendezvousUnavailable)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		if err := u.Refresh(ctx); err != nil {
+		if err := u.CheckAll(ctx); err != nil {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}

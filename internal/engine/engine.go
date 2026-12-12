@@ -114,7 +114,7 @@ type gatewayState struct {
 // is what the client tells nodes in its hello (they refuse peers older
 // than their minimum compatible version). Update it with the core
 // dependency.
-const CoreVersion = "1.4.7"
+const CoreVersion = "1.5.0"
 
 // New builds an engine; Run starts it.
 func New(cfg *Config, opts Options) (*Engine, error) {
