@@ -3,9 +3,10 @@
 // apps, sources ...). A page puts its panel in <AreaPanel>; in the tabs
 // layout (D) nothing is shown and the page keeps its inline controls
 // (useLayout tells which).
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
+import { useCrumbs } from '@/store/crumbs';
 
 export type Layout = 'tabs' | 'console';
 
@@ -43,18 +44,31 @@ export interface AreaItem {
 export interface AreaGroup { key: string; label?: string; tools?: ReactNode; items: AreaItem[] }
 
 /** The usual panel: a head (title, count, actions) and grouped items. */
-export function AreaList({ title, count, tools, groups, empty }: {
+export function AreaList({ title, count, tools, groups, empty, page }: {
   title: string; count?: number; tools?: ReactNode; groups: AreaGroup[]; empty?: ReactNode;
+  /** the page's own directory: its title and the item shown go to the content bar's path instead of a head here */
+  page?: boolean;
 }) {
   const none = groups.every((g) => g.items.length === 0);
+  const { layout } = useContext(LayoutContext);
+  const shown = groups.flatMap((g) => g.items).find((it) => it.active)?.label;
+  const current = typeof shown === 'string' ? shown : undefined;
+  const crumb = page && layout === 'console';
+  useEffect(() => {
+    if (!crumb) return;
+    useCrumbs.getState().set({ count, current });
+  }, [crumb, count, current]);
+  useEffect(() => (crumb ? () => useCrumbs.getState().set(null) : undefined), [crumb]);
   return (
     <AreaPanel>
-      <div className="area-panel-head">
-        <span>{title}</span>
-        {count !== undefined && <span className="area-panel-count">{count}</span>}
-        <span className="spacer" />
-        {tools}
-      </div>
+      {(!page || tools) && (
+        <div className="area-panel-head">
+          {!page && <span>{title}</span>}
+          {!page && count !== undefined && <span className="area-panel-count">{count}</span>}
+          <span className="spacer" />
+          {tools}
+        </div>
+      )}
       <div className="area-panel-list">
         {none && empty && <div className="area-panel-empty">{empty}</div>}
         {groups.map((g) => (g.items.length > 0 || g.tools) && (

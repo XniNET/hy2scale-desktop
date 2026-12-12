@@ -129,7 +129,7 @@ export default function RulesPage() {
     listAction,
   ]);
   const panel = (
-    <AreaList title={t('nav.rules')}
+    <AreaList page title={t('nav.rules')}
       groups={[
         { key: 'entry', items: [{
           key: 'direct', label: t('policy.directEntry'), lead: <IconRoute size={14} />,

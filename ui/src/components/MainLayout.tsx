@@ -6,7 +6,9 @@ import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
 import { useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
-import WindowBar from '@/shell/WindowBar';
+import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
+import BrandLogo from '@/components/BrandLogo';
+import clsx from 'clsx';
 import SearchPalette from '@/shell/SearchPalette';
 import { useStaggerIn } from '@/shell/stagger';
 import { ModeButton } from '@/shell/ModeCapsule';
@@ -33,6 +35,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const layout = useLayoutStore((s) => s.layout);
+  const { mac } = usePlatform();
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const keys = Object.keys(navPaths);
@@ -90,17 +93,30 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   return (
     <LayoutContext.Provider value={{ layout, panel }}>
-      <div className={`win-shell layout-${layout}`}>
-        <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
-        {layout === 'tabs' ? (
+      <div className={clsx('win-shell', `layout-${layout}`, mac && 'os-mac')}>
+        {layout === 'tabs' ? (<>
+          <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
           <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+        </>
         ) : (
+          // the console layout: the rail (logo on top), the page's directory
+          // with the search above it, and the content under its own bar; the
+          // columns' dividers run the full height
           <div className="win-body">
-            <Sidebar sections={navGroups.map((g) => ({ key: g.key, label: g.label ? t(g.label) : undefined, items: g.items.map(item) }))}
-              beforeBottom={<div className="rail-mode"><ModeButton /></div>}
-              bottomItems={endNav.map(item)} activeKey={active} onSelect={go} collapsed />
-            <aside className="win-panel" ref={setPanel} data-testid="area-panel" />
-            <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+            <div className="con-rail">
+              <div className="con-brand" data-drag>{!mac && <BrandLogo size={28} />}</div>
+              <Sidebar sections={navGroups.map((g) => ({ key: g.key, label: g.label ? t(g.label) : undefined, items: g.items.map(item) }))}
+                beforeBottom={<div className="rail-mode"><ModeButton /></div>}
+                bottomItems={endNav.map(item)} activeKey={active} onSelect={go} collapsed />
+            </div>
+            <div className="con-col">
+              <div className="con-col-bar" data-drag><SearchField onSearch={() => setPalette(true)} /></div>
+              <aside className="win-panel" ref={setPanel} data-testid="area-panel" />
+            </div>
+            <div className="con-main">
+              <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
+              <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+            </div>
           </div>
         )}
         <AnimatePresence>{palette && <SearchPalette key="palette" onClose={() => setPalette(false)} />}</AnimatePresence>

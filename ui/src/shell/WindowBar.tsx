@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconChevronRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -12,6 +12,7 @@ import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
 import { useSearchScope } from '@/store/searchScope';
+import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
@@ -20,6 +21,28 @@ import type { Layout } from './area';
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
 // room after a name for the up/down mark of a page with items
 const MARK = 16;
+
+/** Which window chrome the app runs in (none in a browser). */
+export function usePlatform() {
+  const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, staleTime: 60_000 });
+  const app = inAppWindow();
+  return { mac: app && info?.os === 'darwin', win: app && info?.os === 'windows' };
+}
+
+/** Console layout: the search field; a page filter shows its words and a clear button. */
+export function SearchField({ onSearch, className }: { onSearch: () => void; className?: string }) {
+  const { t } = useTranslation();
+  const scope = useSearchScope((x) => x.scope);
+  const filtering = scope?.setQuery && scope.query?.trim() ? scope : null;
+  return (
+    <button type="button" className={clsx('wb-search', filtering && 'filtering', className)} onClick={onSearch} data-testid="search-open">
+      <IconSearch size={14} /><span>{filtering ? filtering.query : t('search.placeholder')}</span>
+      {filtering
+        ? <span role="button" className="wb-filter-x" aria-label={t('search.clear')} onClick={(e) => { e.stopPropagation(); filtering.setQuery?.(''); }}><IconX size={12} /></span>
+        : <kbd>Ctrl K</kbd>}
+    </button>
+  );
+}
 
 const Cap = ({ d }: { d: string }) => (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true"><path d={d} /></svg>
@@ -43,10 +66,8 @@ interface Props {
  */
 export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
-  const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, staleTime: 60_000 });
-  const app = inAppWindow();
-  const mac = app && info?.os === 'darwin';
-  const win = app && info?.os === 'windows';
+  const { mac, win } = usePlatform();
+  const crumbs = useCrumbs();
   // The selected page shows its name; the others are icons with a tooltip.
   // Every name slot has the width of the longest name, and on a switch the
   // old slot closes while the new one opens in whole pixels that always add
@@ -207,7 +228,8 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
   );
   return (
     <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} ref={barRef} data-drag data-testid="window-bar">
-      {mac ? <div className="wb-lights" /> : (bare || layout !== 'tabs') && <span className="wb-brand"><BrandLogo size={18} /></span>}
+      {/* console layout: the lights and the logo sit at the top of the rail */}
+      {layout === 'console' && !bare ? null : mac ? <div className="wb-lights" /> : bare && <span className="wb-brand"><BrandLogo size={18} /></span>}
       {bare ? <span className="wb-fill" /> : layout === 'tabs' && (
         // the overview has its own power button and modes: while they are
         // on screen the capsule shrinks away, and grows back elsewhere
@@ -244,14 +266,15 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
         </>
       ) : (
         <>
+          {/* the path: the page, then what its directory shows */}
+          <nav className="wb-crumbs" data-testid="crumbs">
+            <span className={clsx('wb-crumb', !crumbs.current && 'last')}>{t(`nav.${active}`)}</span>
+            {crumbs.count !== undefined && <span className="wb-crumb-count">{crumbs.count}</span>}
+            {crumbs.current && <><IconChevronRight size={14} className="wb-crumb-sep" /><span className="wb-crumb last">{crumbs.current}</span></>}
+          </nav>
           <span className="wb-fill" />
-          <button type="button" className={clsx('wb-search', filtering && 'filtering')} onClick={onSearch} data-testid="search-open">
-            <IconSearch size={14} /><span>{filtering ? filtering.query : t('search.placeholder')}</span>
-            {filtering
-              ? <span role="button" className="wb-filter-x" aria-label={t('search.clear')} onClick={(e) => { e.stopPropagation(); filtering.setQuery?.(''); }}><IconX size={12} /></span>
-              : <kbd>Ctrl K</kbd>}
-          </button>
-          <span className="wb-fill" />
+          {/* without a directory column the search comes here */}
+          <SearchField onSearch={onSearch} className="wb-search-bar" />
           {actionRow(null)}
         </>
       )}

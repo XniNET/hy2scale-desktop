@@ -356,7 +356,7 @@ export default function NodesPage() {
   };
   roots.forEach((r) => walk(r, 0));
   const panel = (
-    <AreaList title={t('nav.network')}
+    <AreaList page title={t('nav.network')}
       groups={[{ key: 'nodes', items: nodeItems }]} />
   );
 

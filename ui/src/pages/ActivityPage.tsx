@@ -20,7 +20,7 @@ export default function ActivityPage() {
   return (
     <>
       {console_ && (
-        <AreaList title={t('nav.activity')} groups={[{ key: 'sub', items: [
+        <AreaList page title={t('nav.activity')} groups={[{ key: 'sub', items: [
           { key: 'connections', label: t('nav.connections'), active: !logs, onClick: () => navigate('/activity') },
           { key: 'logs', label: t('nav.logs'), active: logs, onClick: () => navigate('/activity/logs') },
         ] }]} />

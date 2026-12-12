@@ -23,7 +23,7 @@ export default function TabbedPage({ tabs, initial, title }: { tabs: PageTab[]; 
   return (
     <div className="hy-page">
       {console_
-        ? <AreaList title={title || ''} groups={[{ key: 'tabs', items: tabs.map((x) => ({
+        ? <AreaList page title={title || ''} groups={[{ key: 'tabs', items: tabs.map((x) => ({
           key: x.key, label: x.label, active: x.key === active.key, muted: x.disabled,
           onClick: x.disabled ? undefined : () => setTab(x.key) })) }]} />
         : <Tabs items={tabs} activeKey={active.key} onChange={setTab} />}

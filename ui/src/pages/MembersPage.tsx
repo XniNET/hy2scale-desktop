@@ -104,7 +104,7 @@ export default function MembersPage() {
 
   return (
     <div className="hy-page members-page" data-testid="members-page">
-      <AreaList title={t('nav.members')} count={nets.length}
+      <AreaList page title={t('nav.members')} count={nets.length}
         empty={t('net.none')}
         groups={[{ key: 'nets', items }]} />
 
