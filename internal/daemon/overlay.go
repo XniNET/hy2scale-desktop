@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/FrankoonG/hy2scale/core/mesh"
+	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
 

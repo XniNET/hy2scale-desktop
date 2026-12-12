@@ -1,24 +1,21 @@
 package daemon
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/mesh"
-)
-
-var (
-	// TODO(owner): Replace this placeholder public key with the maintainer's offline key.
-	RendezvousDenyListKey = "ycyM8Or07J0p7SEh2P9LFxf6mch8BWKZTp4CtGcGMZE="
+	"github.com/FrankoonG/hy2scale/core/publist"
 )
 
 var errRendezvousUnavailable = errors.New("public rendezvous configuration unavailable")
@@ -27,6 +24,9 @@ type rendezvousControl struct {
 	once        sync.Once
 	catalog     *mesh.PublicCatalog
 	unavailable bool
+	// list keeps the signed public-services list (core/publist), which
+	// supplies the catalog's services.
+	list *publist.Updater
 }
 
 // RendezvousCatalog returns the shared device catalog. Call it during overlay
@@ -36,22 +36,128 @@ func (k *Control) RendezvousCatalog() *mesh.PublicCatalog {
 		k.mu.Lock()
 		config := k.file.Rendezvous
 		k.mu.Unlock()
-		key, err := base64.StdEncoding.Strict().DecodeString(RendezvousDenyListKey)
-		options := mesh.PublicCatalogOptions{Dev: RendezvousPermissionMode == "dev", DenyListKey: key, Save: k.saveRendezvous}
-		if err == nil && RendezvousDenyListKey != "" && len(key) != ed25519.PublicKeySize {
-			err = mesh.ErrPublicDenyInvalid
-		}
-		if err == nil {
-			k.rendezvous.catalog, err = mesh.NewPublicCatalog(config, options)
-		}
+		options := mesh.PublicCatalogOptions{Dev: RendezvousPermissionMode == "dev", Save: k.saveRendezvous}
+		var err error
+		k.rendezvous.catalog, err = mesh.NewPublicCatalog(config, options)
 		if err != nil {
 			log.Print("[rendezvous] invalid startup configuration; public rendezvous disabled")
 			k.rendezvous.unavailable = true
 			options.Save = func(mesh.PublicCatalogConfig) error { return errRendezvousUnavailable }
 			k.rendezvous.catalog, _ = mesh.NewPublicCatalog(mesh.PublicCatalogConfig{NeverPublic: true}, options)
+			return
 		}
+		k.rendezvous.list = k.newPublicList(k.rendezvous.catalog)
 	})
 	return k.rendezvous.catalog
+}
+
+// newPublicList keeps the last accepted list next to the configuration file
+// and hands every accepted list to catalog; the kept one applies at once.
+func (k *Control) newPublicList(catalog *mesh.PublicCatalog) *publist.Updater {
+	path := ""
+	if k.path != "" {
+		path = filepath.Join(filepath.Dir(k.path), publist.FileName)
+	}
+	u := &publist.Updater{
+		UserAgent: "hy2scale-desktop/" + Version,
+		Apply:     func(l *publist.List) { catalog.SetList(meshPublicList(l)) },
+		Active:    func() bool { return !catalog.Snapshot().NeverPublic },
+		Load: func() ([]byte, []byte, error) {
+			if path == "" {
+				return nil, nil, nil
+			}
+			text, err := os.ReadFile(path)
+			if err != nil {
+				return nil, nil, nil
+			}
+			sig, err := os.ReadFile(path + ".sig")
+			return text, sig, err
+		},
+		Save: func(text, sig []byte) error {
+			if path == "" {
+				return nil
+			}
+			if err := writeFileAtomic(path+".sig", sig); err != nil {
+				return err
+			}
+			return writeFileAtomic(path, text)
+		},
+	}
+	u.Restore()
+	return u
+}
+
+// runPublicList checks the public-services list on schedule until ctx ends.
+func (k *Control) runPublicList(ctx context.Context) {
+	k.RendezvousCatalog()
+	if u := k.rendezvous.list; u != nil {
+		u.Run(ctx)
+	}
+}
+
+// meshPublicList converts the public-services list for the catalog.
+func meshPublicList(l *publist.List) mesh.PublicList {
+	var out mesh.PublicList
+	if l == nil {
+		return out
+	}
+	out.DHTRouters = slices.Clone(l.DHT)
+	out.DenyHosts = slices.Clone(l.Deny)
+	add := func(kind mesh.PublicKind, entries []publist.Entry) {
+		for _, e := range entries {
+			out.Entries = append(out.Entries, mesh.PublicListEntry{Kind: kind, Address: e.Address, NeedsPermission: e.NeedsPermission})
+		}
+	}
+	add(mesh.PublicNostr, l.Nostr)
+	add(mesh.PublicMQTT, l.MQTT)
+	add(mesh.PublicSTUN, l.STUN)
+	return out
+}
+
+func writeFileAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// rendezvousGitHub: the GitHub addresses in use (repository files, release
+// downloads) and the list they brought.
+type rendezvousGitHub struct {
+	Raw       []rendezvousAddress `json:"raw"`
+	Release   []rendezvousAddress `json:"release"`
+	Sequence  uint64              `json:"sequence"`
+	Expires   *time.Time          `json:"expires"`
+	LastCheck *time.Time          `json:"last_check"`
+	Error     string              `json:"error"`
+}
+
+type rendezvousAddress struct {
+	Address string          `json:"address"`
+	Origin  bool            `json:"origin"`
+	Health  *publist.Health `json:"health"`
+}
+
+func (k *Control) rendezvousGitHub() rendezvousGitHub {
+	out := rendezvousGitHub{Raw: []rendezvousAddress{}, Release: []rendezvousAddress{}}
+	u := k.rendezvous.list
+	if u == nil {
+		return out
+	}
+	st := u.Status()
+	for _, a := range st.Raw {
+		out.Raw = append(out.Raw, rendezvousAddress{Address: a, Origin: publist.IsOrigin(a), Health: st.Health[publist.HealthKey("raw", a)]})
+	}
+	for _, a := range st.Release {
+		out.Release = append(out.Release, rendezvousAddress{Address: a, Origin: publist.IsOrigin(a), Health: st.Health[publist.HealthKey("release", a)]})
+	}
+	if st.List != nil {
+		e := st.List.Expires
+		out.Sequence, out.Expires = st.List.Sequence, &e
+	}
+	out.LastCheck, out.Error = st.LastCheck, st.Error
+	return out
 }
 
 func (k *Control) saveRendezvous(config mesh.PublicCatalogConfig) error {
@@ -68,7 +174,6 @@ func (k *Control) saveRendezvous(config mesh.PublicCatalogConfig) error {
 
 func (k *Control) dhtOptions() mesh.DHTOptions {
 	return mesh.DHTOptions{
-		UseDefaultRouters: true,
 		LoadRoutingTable: func() ([]mesh.DHTNode, error) {
 			k.mu.Lock()
 			defer k.mu.Unlock()
@@ -137,7 +242,8 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 		result := struct {
 			mesh.PublicCatalogView
 			Networks []rendezvousNetwork `json:"networks"`
-		}{PublicCatalogView: catalog.Snapshot(), Networks: []rendezvousNetwork{}}
+			GitHub   rendezvousGitHub    `json:"github"`
+		}{PublicCatalogView: catalog.Snapshot(), Networks: []rendezvousNetwork{}, GitHub: k.rendezvousGitHub()}
 		manager := k.OverlayManager()
 		if manager != nil {
 			for _, network := range manager.List() {
@@ -155,6 +261,20 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeRendezvousMutation(w, catalog.SetNeverPublic(*request.NeverPublic))
+	})
+	register("POST /v1/rendezvous/refresh", func(w http.ResponseWriter, r *http.Request, _ *mesh.PublicCatalog) {
+		u := k.rendezvous.list
+		if u == nil {
+			writeErr(w, http.StatusServiceUnavailable, errRendezvousUnavailable)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		if err := u.Refresh(ctx); err != nil {
+			writeErr(w, http.StatusBadGateway, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	register("POST /v1/rendezvous/endpoints", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
 		var request struct {

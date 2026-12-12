@@ -4,9 +4,9 @@ import (
 	"crypto/rand"
 	"fmt"
 
+	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
-	"github.com/FrankoonG/hy2scale/core/mesh"
 )
 
 // NewPublicRendezvousLane constructs a production lane for SetPublicRendezvous.

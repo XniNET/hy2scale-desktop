@@ -24,13 +24,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/xninets/hy2scale-desktop/internal/api"
 	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )
@@ -129,6 +129,7 @@ func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
 
 // Sample computes traffic rates and reconciles overlay system state until ctx ends.
 func (k *Control) Sample(ctx context.Context) {
+	go k.runPublicList(ctx)
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
