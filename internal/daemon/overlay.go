@@ -424,7 +424,12 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("invalid network exit"))
 		return
 	}
-	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowRelay: req.AllowRelay, Public: req.Public}
+	// public rendezvous is switched for the whole device, not per network
+	if req.Public != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("public rendezvous is a device setting"))
+		return
+	}
+	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowRelay: req.AllowRelay}
 	if req.DERP != nil {
 		patch.DERP = &derp
 	}

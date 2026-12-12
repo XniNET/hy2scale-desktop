@@ -29,8 +29,6 @@ export interface RendezvousEndpoint {
   health: RendezvousHealth | null;
 }
 
-export interface RendezvousNetwork { id: string; name: string; public: boolean }
-
 /** A GitHub address: "origin" (GitHub itself) or a mirror template. */
 export interface GitHubAddress {
   address: string;
@@ -72,7 +70,6 @@ export interface Rendezvous {
   permission_mode: 'release' | 'dev';
   endpoints: RendezvousEndpoint[];
   kinds: RendezvousKindView[];
-  networks: RendezvousNetwork[];
   github: RendezvousGitHub;
 }
 

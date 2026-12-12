@@ -239,12 +239,6 @@ func (k *Control) saveDHTRouting(observed []mesh.DHTNode) error {
 	return nil
 }
 
-type rendezvousNetwork struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Public bool   `json:"public"`
-}
-
 func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 	register := func(pattern string, handle func(http.ResponseWriter, *http.Request, *mesh.PublicCatalog)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -259,18 +253,10 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 	}
 	register("GET /v1/rendezvous", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
 		github := k.rendezvousGitHub() // first: it may apply an edited local list
-		result := struct {
+		writeJSON(w, struct {
 			mesh.PublicCatalogView
-			Networks []rendezvousNetwork `json:"networks"`
-			GitHub   rendezvousGitHub    `json:"github"`
-		}{PublicCatalogView: catalog.Snapshot(), Networks: []rendezvousNetwork{}, GitHub: github}
-		manager := k.OverlayManager()
-		if manager != nil {
-			for _, network := range manager.List() {
-				result.Networks = append(result.Networks, rendezvousNetwork{ID: network.ID, Name: network.Name, Public: network.Public})
-			}
-		}
-		writeJSON(w, result)
+			GitHub rendezvousGitHub `json:"github"`
+		}{PublicCatalogView: catalog.Snapshot(), GitHub: github})
 	})
 	register("PATCH /v1/rendezvous", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
 		var request struct {
