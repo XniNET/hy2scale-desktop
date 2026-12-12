@@ -104,7 +104,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
                 <div key={i.key}>
                   {head && <div className="palette-grp">{i.group}</div>}
                   <div className={clsx('palette-item', n === sel && 'on')} onMouseEnter={() => setSel(n)} onClick={i.run}>
-                    {i.icon}<span className="palette-item-text"><span>{i.label}</span>{i.sub && <small>{i.sub}</small>}</span>
+                    {i.icon}<span className="palette-item-text"><span className="palette-item-label">{i.label}</span>{i.sub && <small>{i.sub}</small>}</span>
                   </div>
                 </div>
               );

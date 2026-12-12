@@ -8,7 +8,10 @@
 .hy-modal-header{display:flex;align-items:center;padding:20px 24px 16px;border-bottom:1px solid var(--border-light)}
 .hy-modal-header h2{font-size:16px;font-weight:600;flex:1}
 .hy-modal-body{padding:20px 24px;overflow-y:auto;flex:1}
-.hy-modal-footer{display:flex;justify-content:flex-end;gap:8px;padding:16px 24px;border-top:1px solid var(--border-light)}
+/* buttons keep their size; too many for one line wrap to the next */
+.hy-modal-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:16px 24px;border-top:1px solid var(--border-light)}
+.hy-modal-footer>*{flex-shrink:0}
+.hy-modal-footer>.spacer{flex:1 1 0;min-width:0}
 
 /* ====== Toast ====== */
 .hy-toast-container{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}

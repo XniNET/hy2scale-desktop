@@ -1,6 +1,6 @@
 /* Buttons. */
 /* ====== Buttons ====== */
-.hy-btn{padding:8px 16px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-size:13px;font-family:var(--font);font-weight:500;transition:all .15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.hy-btn{padding:8px 16px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-size:13px;font-family:var(--font);font-weight:500;transition:all .15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
 .hy-btn:hover{border-color:var(--primary);color:var(--primary)}
 .hy-btn:disabled{opacity:.45;cursor:not-allowed;pointer-events:none}
 .hy-btn.sm{padding:5px 10px;font-size:12px}
