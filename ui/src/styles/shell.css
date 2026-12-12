@@ -264,5 +264,10 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
    outermost lines fall outside the page and are cut off */
 .layout-tabs .win-content:has(>.page-enter>.ov-page){padding:0}
 .layout-tabs .ov-page{overflow:hidden}
-.layout-tabs .ov-grid{gap:0;margin:-1px 0 0 -1px}
+.layout-tabs .ov-grid{gap:0}
+/* home: the hero and tiles share the overview's lines */
+.layout-tabs .ov-hero{margin:0;border:none;border-radius:0;box-shadow:none;background:none;padding:22px 24px}
+.layout-tabs .ov-tiles{gap:0;margin:0 0 0 -1px}
+.layout-tabs .win-content .ov-tiles>.hy-card{border:none;border-radius:0;margin:0;padding:16px 24px 18px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
+.layout-tabs .ov-page>.ov-grid{margin:0 0 0 -1px}
 .layout-tabs .win-content .ov-grid>.hy-card{border:none;border-radius:0;margin:0;padding:22px 24px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}

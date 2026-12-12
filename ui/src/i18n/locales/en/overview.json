@@ -35,5 +35,19 @@
   "overview.traffic": "Traffic",
   "overview.tun": "TUN",
   "overview.uplink": "Uplink",
-  "overview.upload": "Upload"
+  "overview.upload": "Upload",
+  "overview.turnOn": "Turn on",
+  "overview.turnOff": "Turn off",
+  "overview.noExits": "No exits",
+  "overview.noNetworks": "No client networks",
+  "overview.retry": "Retry now",
+  "overview.retrying": "Retrying {{name}}",
+  "overview.actions": "Quick actions",
+  "overview.act.newRule": "New rule",
+  "overview.act.invite": "Invite",
+  "overview.act.search": "Search",
+  "overview.act.flushDns": "Flush DNS",
+  "overview.act.flushed": "DNS cache flushed",
+  "overview.act.closeAll": "Close all",
+  "overview.act.closeAllConfirm": "Close every active connection?"
 }
