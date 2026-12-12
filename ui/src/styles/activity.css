@@ -14,7 +14,7 @@
 @media(max-width:600px){.flows-search{width:100%}}
 /* program icons */
 .app-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:5px;object-fit:contain}
-.app-icon.letter{border-radius:50%;color:#fff;font-weight:700;line-height:1;font-family:var(--font)}
+.app-icon.letter{border-radius:5px;color:#fff;font-weight:700;line-height:1;font-family:var(--font)}
 .flow-app-cell{display:inline-flex;align-items:center;gap:8px;min-width:0}
 /* top-bar layout: the apps on the left */
 .flows-page.with-apps{display:grid;grid-template-columns:184px minmax(0,1fr);gap:24px;align-items:start}

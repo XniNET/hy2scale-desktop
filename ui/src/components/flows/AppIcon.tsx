@@ -3,7 +3,7 @@ import clsx from 'clsx';
 
 /**
  * A program's icon, served by the daemon from the program's file; when
- * there is none, a round badge with the name's first letter in a colour
+ * there is none, a rounded square with the name's first letter in a colour
  * taken from the name.
  */
 // programs without an icon, so their icon is not asked for again

@@ -62,7 +62,14 @@
 .wb-icon:hover,.wb-icon.active{background:var(--primary-light);color:var(--primary)}
 .wb-icon:disabled{opacity:.4;cursor:default;background:none;color:var(--text-secondary)}
 .wb-icon.danger:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
-.wb-actions{display:flex;align-items:center;gap:2px}
+.wb-actions{display:flex;align-items:center}
+/* a page's actions unfold when they come and fold away when they go; the
+   search button before them slides along with their widths */
+.wb-act{display:flex;justify-content:center;width:32px;flex:none;animation:wbActIn .3s cubic-bezier(.22,1,.36,1)}
+.wb-act.leaving{width:0;opacity:0;overflow:hidden;pointer-events:none;animation:wbActOut .26s cubic-bezier(.22,1,.36,1)}
+@keyframes wbActIn{from{width:0;opacity:0;transform:scale(.6)}to{width:32px;opacity:1;transform:none}}
+@keyframes wbActOut{from{width:32px;opacity:1;transform:none}to{width:0;opacity:0;transform:scale(.6)}}
+@media(prefers-reduced-motion:reduce){.wb-act,.wb-act.leaving{animation:none}}
 .wb-action-menu{padding:5px;min-width:160px}
 .wb-action-menu .mbr-menu-row svg{flex:none}
 .wb-menu-sub{padding-left:14px}
@@ -303,7 +310,8 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-menu-sep{height:1px;margin:4px 6px;background:var(--border-light)}
 /* top-bar layout: the room cards keep their frame on the one surface */
 .layout-tabs .mbr-rooms{padding-bottom:4px}
-.mbr-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light)}
+.mbr-detail-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
+.mbr-detail-foot .spacer{flex:1}
 /* member cards */
 .mbr-card{flex:1;display:flex;flex-direction:column;min-width:0}
 .mbr-card-top{display:flex;align-items:center;gap:8px;min-width:0;font-size:13.5px}

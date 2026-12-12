@@ -154,7 +154,7 @@ function Rooms({ nets, current, onPick, a, onDialog }: {
       <div className={clsx('mbr-rooms-fade left', edge.left && 'show')} role="button" aria-label={t('net.prev')} onClick={() => page(-1)}><IconChevronLeft size={16} /></div>
       <div className="mbr-rooms-track" ref={track}>
         {nets.map((x) => (
-          <HoverCard key={x.id} className="mbr-menu-card"
+          <HoverCard key={x.id} className="mbr-menu-card" clickToggles
             content={(close) => <RoomMenu n={x} a={a} onDialog={(k) => { close(); onDialog(k, x); }} close={close} />}>
             <RoomCard n={x} on={current?.id === x.id} onPick={() => onPick(x.id)} a={a} />
           </HoverCard>
@@ -284,7 +284,7 @@ function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
   </>;
 }
 
-interface MemberAction { key: string; label: string; run: () => void; danger?: boolean }
+interface MemberAction { key: string; label: string; run: () => void; danger?: boolean; copy?: boolean }
 
 /** What can be done with a member, by this device's rights (the card menu and the details share it). */
 function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void) {
@@ -294,9 +294,9 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void)
     const self = m.path === 'local';
     const after = (p: Promise<boolean>) => { p.then((ok) => { if (ok) done(); }); };
     const list: (MemberAction | false | '')[] = [
-      !!m.ipv4 && { key: 'v4', label: t('net.copyAddr'), run: () => a.copy(m.ipv4) },
-      !!m.ipv6 && { key: 'v6', label: `${t('net.copy')} IPv6`, run: () => a.copy(m.ipv6) },
-      !self && !!m.name && { key: 'path', label: t('net.copyPath'), run: () => a.copy(`@${m.name}`) },
+      !!m.ipv4 && { key: 'v4', label: t('net.copyAddr'), copy: true, run: () => a.copy(m.ipv4) },
+      !!m.ipv6 && { key: 'v6', label: `${t('net.copy')} IPv6`, copy: true, run: () => a.copy(m.ipv6) },
+      !self && !!m.name && { key: 'path', label: t('net.copyPath'), copy: true, run: () => a.copy(`@${m.name}`) },
       !self && !!m.name && m.allow_exit && m.online && cap.modes
         && { key: 'exit', label: t('net.useAsExit'), run: () => cap.choose({ mode: 'global', exit: [`@${m.name}`] }) },
       !self && can(n, 'role') && m.role !== 'creator'
@@ -396,13 +396,15 @@ function MemberModal({ n, m, a, actions, onClose }: { n: ClientNetwork; m: Clien
   const { t } = useTranslation();
   return (
     <Modal open={!!m} onClose={onClose} title={m ? (m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12)) : ''}
-      footer={<Button onClick={onClose}>{t('app.close')}</Button>}>
+      footer={<div className="mbr-detail-foot" data-testid="member-actions">
+        {/* the details copy themselves on a click: only the other actions here */}
+        {actions.filter((x) => !x.copy).map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
+        <span className="spacer" />
+        <Button onClick={onClose}>{t('app.close')}</Button>
+      </div>}>
       {m && <>
         <DetailGrid minColumn={200} items={memberFields(m, t, a.copy)} />
         {m.path === 'local' && <div className="mbr-detail-switches"><SelfSwitches n={n} a={a} /></div>}
-        <div className="mbr-detail-actions" data-testid="member-actions">
-          {actions.map((x) => <Button key={x.key} size="sm" variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
-        </div>
       </>}
     </Modal>
   );

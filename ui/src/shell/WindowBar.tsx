@@ -16,8 +16,6 @@ import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
 
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
-const MOVE = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
-
 const Cap = ({ d }: { d: string }) => (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true"><path d={d} /></svg>
 );
@@ -153,39 +151,35 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
   const shown = loose.length > MAX ? loose.slice(0, MAX - 1) : loose;
   const extra = loose.length > MAX ? loose.slice(MAX - 1) : [];
   const more = (
-    <motion.div key="more" layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
-      <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
-        <div key={x.id}>
-          <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
-            onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
-          {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
-        </div>
-      ))}>
-        <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
-      </ClickCard>
-    </motion.div>
+    <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
+      <div key={x.id}>
+        <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
+          onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
+        {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
+      </div>
+    ))}>
+      <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
+    </ClickCard>
   );
+  const entries = [...shown, ...(extra.length ? [null] : []), ...pinned].map((x) => {
+    if (!x) return { id: `more:${extra[0]?.id ?? ''}`, node: more };
+    const button = (
+      <button type="button" className={clsx('wb-icon', x.active && 'active', x.danger && 'danger')} disabled={x.disabled}
+        aria-label={x.label} onClick={x.onClick} data-testid={x.testId}>{x.icon}</button>
+    );
+    return {
+      id: x.id,
+      node: x.menu
+        ? <HoverCard className="wb-action-menu" content={(close) => x.menu!(close)}>{button}</HoverCard>
+        : <HoverTip label={x.label}>{button}</HoverTip>,
+    };
+  });
+  const leaving = useLeaving(entries);
   const actionRow = (head: React.ReactNode) => (
     <div className="wb-actions" data-nodrag ref={rowRef}>
-      <AnimatePresence initial={false} mode="popLayout">
-        {head}
-        {[...shown, ...(extra.length ? [null] : []), ...pinned].map((x) => {
-          if (!x) return more;
-          const button = (
-            <button type="button" className={clsx('wb-icon', x.active && 'active', x.danger && 'danger')} disabled={x.disabled}
-              aria-label={x.label} onClick={x.onClick} data-testid={x.testId}>{x.icon}</button>
-          );
-          return (
-            <motion.div key={x.id} layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
-              {x.menu
-                ? <HoverCard className="wb-action-menu" content={(close) => x.menu!(close)}>{button}</HoverCard>
-                : <HoverTip label={x.label}>{button}</HoverTip>}
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+      {head}
+      {leaving.map((x) => <div key={x.id} className="wb-act leaving" aria-hidden="true">{x.node}</div>)}
+      {entries.map((x) => <div key={x.id} className="wb-act">{x.node}</div>)}
     </div>
   );
   return (
@@ -212,11 +206,9 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
           </nav>
           <span className="wb-fill" />
           {actionRow(
-            <motion.div key="search" layout="position" transition={MOVE}>
-              <HoverTip label={`${t('search.title')}  Ctrl K`}>
-                <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
-              </HoverTip>
-            </motion.div>,
+            <HoverTip label={`${t('search.title')}  Ctrl K`}>
+              <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
+            </HoverTip>,
           )}
         </>
       ) : (
@@ -239,4 +231,31 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
       )}
     </div>
   );
+}
+
+/**
+ * The actions that just left the bar, kept a moment so they can fade and
+ * fold away (an action that is still there comes back at once). New ones
+ * unfold by themselves (a CSS animation when they mount).
+ */
+function useLeaving(entries: { id: string; node: React.ReactNode }[]) {
+  const last = useRef(new Map<string, React.ReactNode>());
+  const before = useRef<string[]>([]);
+  const [leaving, setLeaving] = useState<{ id: string; node: React.ReactNode }[]>([]);
+  const ids = entries.map((x) => x.id);
+  const sig = ids.join('|');
+  useLayoutEffect(() => {
+    const now = new Set(ids);
+    const gone = before.current.filter((id) => !now.has(id));
+    before.current = ids;
+    setLeaving((list) => {
+      const kept = list.filter((x) => !now.has(x.id));
+      return [...kept, ...gone.filter((id) => !kept.some((x) => x.id === id)).map((id) => ({ id, node: last.current.get(id) }))];
+    });
+    if (!gone.length) return;
+    const timer = window.setTimeout(() => setLeaving((list) => list.filter((x) => !gone.includes(x.id))), 280);
+    return () => window.clearTimeout(timer);
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  for (const x of entries) last.current.set(x.id, x.node);
+  return leaving;
 }

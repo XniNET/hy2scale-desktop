@@ -71,9 +71,10 @@ function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean) {
     timer.current = window.setTimeout(() => { setOpen(false); lastClosed = performance.now(); }, closeDelay);
   }, [closeDelay, open]);
   const close = useCallback(() => { window.clearTimeout(timer.current); if (open) lastClosed = performance.now(); setOpen(false); }, [open]);
+  const show = useCallback(() => { window.clearTimeout(timer.current); setInstant(false); setOpen(true); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  return { open, instant, enter, leave, close };
+  return { open, instant, enter, leave, close, show };
 }
 
 interface PanelProps {
@@ -178,13 +179,18 @@ export interface HoverCardProps {
   delay?: number;
   disabled?: boolean;
   className?: string;
+  /** a click on the control opens the panel when shut and shuts it when open
+   *  (otherwise a click only shuts it, the control doing its own thing) */
+  clickToggles?: boolean;
 }
 
 /** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
-export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className }: HoverCardProps) {
+export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className, clickToggles }: HoverCardProps) {
   const h = useHoverOpen(delay, 180, disabled);
   // a click on the control itself does its own thing: the panel goes
-  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave, click: h.close });
+  const { element, anchor } = useTrigger(children as Child, {
+    enter: h.enter, leave: h.leave, click: clickToggles ? (h.open ? h.close : h.show) : h.close,
+  });
   useEffect(() => {
     if (!h.open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
