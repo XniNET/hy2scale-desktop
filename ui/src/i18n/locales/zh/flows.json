@@ -56,5 +56,6 @@
   "flows.resume": "继续",
   "flows.col.egress": "出口 IP",
   "flows.detail": "连接详情",
-  "flows.f.processPath": "程序位置"
+  "flows.f.processPath": "程序位置",
+  "flows.kinds": "类型"
 }

@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, IconTrash, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
-  type Column, type SegmentedItem,
+  Badge, Button, Card, IconPause, IconPlay, IconTrash, Table, toast, useConfirm, useModalState, useSelection,
+  type Column,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
 import { fmtBytes } from '@/hooks/useFormat';
@@ -141,17 +141,16 @@ export default function ConnectionsPage() {
     { key: 'start', title: t('flows.col.started'), render: (f) => <span className="nowrap flow-mono">{fmtClock(f.start)}</span>, sortValue: (f) => startMs(f) },
   ];
 
-  const viewTabs: SegmentedItem<View>[] = [
-    { key: 'live', label: t('flows.live'), count: live.length },
-    { key: 'ended', label: t('flows.ended'), count: ended.length },
-  ];
-  const filterTabs: SegmentedItem<Filter>[] = [
-    { key: 'all', label: t('flows.all') },
-    { key: 'exit', label: t('flows.act.exit') },
-    { key: 'direct', label: t('flows.act.default') },
-    { key: 'denied', label: t('flows.act.deny'), tone: 'danger' },
-    { key: 'failed', label: t('flows.act.failed'), tone: 'warn' },
-  ];
+  // the kinds, counted in the list shown (its app and search, any kind)
+  const KINDS: FlowKind[] = ['exit', 'direct', 'denied', 'failed'];
+  const kindCount = useMemo(() => {
+    const m = new Map<string, number>();
+    const base = view === 'live' ? flows.live : flows.recent;
+    for (const f of base) if ((!app || f.process === app) && flowMatches(f, q)) m.set(flowKind(f), (m.get(flowKind(f)) || 0) + 1);
+    return m;
+  }, [flows, view, app, q]);
+  const allCount = KINDS.reduce((n, k) => n + (kindCount.get(k) || 0), 0);
+  const kindLabel = (k: FlowKind | 'all') => t(k === 'all' ? 'flows.all' : k === 'direct' ? 'flows.act.default' : k === 'denied' ? 'flows.act.deny' : `flows.act.${k}`);
 
   const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all' || app)
     ? t('app.noResults') : view === 'live' ? t('flows.empty.live') : t('flows.empty.ended');
@@ -168,7 +167,10 @@ export default function ConnectionsPage() {
       groups={[{ key: 'apps', items: [
         { key: '', label: t('flows.allApps'), meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
         ...apps.map((a) => ({ key: a, label: a, lead: <AppIcon name={a} path={appPath.get(a)} size={16} />, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
-      ] }]} />
+      ] }, { key: 'kinds', label: t('flows.kinds'), items: (['all', ...KINDS] as const).map((k) => ({
+        key: k, label: kindLabel(k), lead: <span className={clsx('flow-kind-dot', k)} />,
+        meta: String(k === 'all' ? allCount : kindCount.get(k) || 0), active: filter === k, onClick: () => setFilter(k),
+      })) }]} />
   );
 
   // the title bar's search filters this list as you type, and lists the
@@ -200,6 +202,13 @@ export default function ConnectionsPage() {
           <span className="flow-app-count">{appCount.get(a) || 0}</span>
         </button>
       ))}
+      <div className="flow-apps-head">{t('flows.kinds')}</div>
+      {(['all', ...KINDS] as const).map((k) => (
+        <button type="button" key={k} className={clsx('flow-app', filter === k && 'on')} onClick={() => setFilter(k)} data-testid={`flow-kind-${k}`}>
+          <span className={clsx('flow-kind-dot', k)} aria-hidden="true" /><span className="flow-app-name">{kindLabel(k)}</span>
+          <span className="flow-app-count">{k === 'all' ? allCount : kindCount.get(k) || 0}</span>
+        </button>
+      ))}
     </nav>
   );
   return (
@@ -208,8 +217,17 @@ export default function ConnectionsPage() {
       {appList}
       <Card
         noPadding
-        title={t('nav.connections')}
-        count={rows.length}
+        title={
+          <span className="flow-views" role="tablist">
+            {(['live', 'ended'] as const).map((v) => (
+              <button type="button" key={v} role="tab" aria-selected={view === v} className={clsx('flow-view', view === v && 'on')}
+                onClick={() => setView(v)} data-testid={`flows-view-${v}`}>
+                {t(v === 'live' ? 'flows.live' : 'flows.ended')}<span className="flow-view-count">{v === 'live' ? live.length : ended.length}</span>
+              </button>
+            ))}
+            {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
+          </span>
+        }
         actions={
           <ResponsiveActions selectedCount={view === 'live' ? selected.length : 0} onClearSelection={selection.clear}>
             {selected.length > 0 && view === 'live' && (
@@ -218,11 +236,6 @@ export default function ConnectionsPage() {
           </ResponsiveActions>
         }
       >
-        <div className="flows-bar">
-          <SegmentedControl items={viewTabs} value={view} onChange={setView} />
-          <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
-          {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
-        </div>
         <Table
           id="flows"
           columns={columns}

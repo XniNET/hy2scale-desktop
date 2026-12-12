@@ -1,9 +1,6 @@
 /* Activity pages (client): connections. Overview and logs have their own sheets. */
 .flows-page .nowrap{white-space:nowrap}
 .flows-page .hy-table th.num,.flows-page .hy-table td.num{text-align:right;font-variant-numeric:tabular-nums}
-.flows-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 20px;border-bottom:1px solid var(--border-light)}
-.flows-search{width:240px}
-.flows-app{width:170px}
 .flow-dest{display:flex;flex-direction:column;min-width:0;line-height:1.35}
 .flow-dest b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .flow-mono{font-family:var(--mono);font-size:12px}
@@ -11,7 +8,6 @@
 .flow-sub{font-family:var(--mono);font-size:11px;color:var(--text-muted)}
 .flow-tip{font-family:var(--mono);font-size:12px;max-width:360px;white-space:pre-wrap;word-break:break-word}
 .flows-page .exit-cell{flex-wrap:wrap}
-@media(max-width:600px){.flows-search{width:100%}}
 /* program icons */
 .app-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:5px;object-fit:contain}
 .app-icon.letter{border-radius:5px;color:#fff;font-weight:700;line-height:1;font-family:var(--font)}
@@ -64,3 +60,17 @@
 .fd-meta-row{display:flex;align-items:center;gap:10px;min-width:0;padding:3px 0;font-size:12px}
 .fd-meta-row span{color:var(--text-muted);flex:none}
 .fd-meta-row code{font-family:var(--mono);font-size:11.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the list's two views in its title; the kinds under the apps */
+.flow-views{display:inline-flex;align-items:center;gap:4px}
+.flow-view{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:none;border-radius:999px;background:none;color:var(--text-muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:normal}
+.flow-view:hover{color:var(--text)}
+.flow-view.on{background:var(--primary-light);color:var(--primary)}
+.flow-view-count{font-size:11.5px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+.flow-apps-head{margin:14px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted)}
+.flow-kind-dot{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.flow-kind-dot::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--text-muted)}
+.flow-kind-dot.exit::before{background:var(--primary)}
+.flow-kind-dot.direct::before{background:var(--green)}
+.flow-kind-dot.denied::before{background:var(--red)}
+.flow-kind-dot.failed::before{background:var(--orange)}
+.flow-kind-dot.all::before{background:conic-gradient(var(--primary) 0 25%,var(--green) 0 50%,var(--red) 0 75%,var(--orange) 0)}

@@ -56,5 +56,6 @@
   "flows.resume": "Resume",
   "flows.col.egress": "Exit IP",
   "flows.detail": "Connection",
-  "flows.f.processPath": "Program"
+  "flows.f.processPath": "Program",
+  "flows.kinds": "Kind"
 }

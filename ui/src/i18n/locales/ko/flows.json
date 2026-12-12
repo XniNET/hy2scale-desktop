@@ -56,5 +56,6 @@
   "flows.resume": "재개",
   "flows.col.egress": "출구 IP",
   "flows.detail": "연결 상세",
-  "flows.f.processPath": "프로그램 위치"
+  "flows.f.processPath": "프로그램 위치",
+  "flows.kinds": "유형"
 }
