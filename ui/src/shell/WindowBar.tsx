@@ -124,8 +124,9 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
   ];
   // the shown page's items to step through (sub-pages, rooms, settings parts)
   const cycle = useNavCycles((x) => (active ? x.cycles[active] : undefined));
-  const press = (k: string) => {
-    const next = k === active && cycle ? nextKey(cycle) : undefined;
+  // a press on the shown page steps through its items (Shift: backwards)
+  const press = (k: string, back = false) => {
+    const next = k === active && cycle ? nextKey(cycle, back) : undefined;
     if (next) cycle!.select(next);
     else onNavigate(k);
   };
@@ -144,7 +145,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
     // only a page that asks for it shows the mark and the hover list
     const steps = on && cycle?.menu ? cycle : undefined;
     const button = (
-      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
+      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={(e) => press(k, e.shiftKey)} data-nav={k} aria-label={t(`nav.${k}`)}>
         {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
         <span className="wb-tab-name"><span>
           <span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span>

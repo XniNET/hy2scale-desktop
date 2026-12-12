@@ -11,7 +11,7 @@ import SearchPalette from '@/shell/SearchPalette';
 import { useStaggerIn } from '@/shell/stagger';
 import { ModeButton } from '@/shell/ModeCapsule';
 import { LayoutContext } from '@/shell/area';
-import { endNav, navIcons, navPaths } from '@/shell/nav';
+import { endNav, mainNav, navIcons, navPaths } from '@/shell/nav';
 
 export { navPaths };
 
@@ -38,6 +38,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const keys = Object.keys(navPaths);
   const active = keys.find((k) => location.pathname.startsWith(navPaths[k])) || 'overview';
   const go = (k: string) => { if (navPaths[k]) navigate(navPaths[k]); };
+  // the shown page, for the keyboard handler set up once
+  const activeRef = useRef(active);
+  activeRef.current = active;
   // The network area has a list and a topology view; the topology fills
   // the content area.
   const views = usePageViewStore((s) => s.views);
@@ -51,7 +54,19 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   }, [navigate]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); return; }
+      // Tab goes to the next page, Shift+Tab to the one before; not while a
+      // dialog or the search is open, nor while typing or picking in a field
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const el = document.activeElement as HTMLElement | null;
+        const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+        const covered = !!document.querySelector('.hy-modal, .palette-veil, [role="dialog"]');
+        if (typing || covered) return;
+        e.preventDefault();
+        const order = [...mainNav, ...endNav];
+        const i = order.indexOf(activeRef.current);
+        go(order[(i + (e.shiftKey ? order.length - 1 : 1) + order.length) % order.length]);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

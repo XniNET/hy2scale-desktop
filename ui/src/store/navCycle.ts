@@ -24,11 +24,13 @@ export const useNavCycles = create<State>((set, get) => ({
   set: (page, c) => set({ cycles: { ...get().cycles, [page]: c } }),
 }));
 
-/** The next item after the current one, wrapping round. */
-export function nextKey(c: NavCycle): string | undefined {
-  if (c.items.length === 0) return undefined;
+/** The item after the current one (before it with back), wrapping round. */
+export function nextKey(c: NavCycle, back = false): string | undefined {
+  const n = c.items.length;
+  if (n === 0) return undefined;
   const i = c.items.findIndex((x) => x.key === c.current);
-  return c.items[(i + 1) % c.items.length].key;
+  if (i < 0) return c.items[back ? n - 1 : 0].key;
+  return c.items[(i + (back ? n - 1 : 1)) % n].key;
 }
 
 /** Offers the page's items to its title-bar button while the page is shown. */

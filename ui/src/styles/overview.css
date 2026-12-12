@@ -196,3 +196,7 @@
 .ov-action svg{flex:none}
 .ov-action span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:820px){.ov-tiles{grid-template-columns:1fr}.ov-hero{flex-wrap:wrap}.ov-hero-side{align-items:flex-start;max-width:none;width:100%}}
+
+/* a block reached from the title-bar button flashes once */
+@keyframes ov-focus{0%,30%{box-shadow:0 0 0 2px var(--blue),var(--shadow)}100%{box-shadow:0 0 0 2px transparent,var(--shadow)}}
+.ov-hero.ov-focus,.ov-tiles.ov-focus,.ov-grid.ov-focus{animation:ov-focus .9s ease-out;border-radius:var(--radius)}
