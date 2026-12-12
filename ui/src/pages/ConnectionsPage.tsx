@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, IconTrash, Table, toast, useConfirm, useModalState, useSelection,
+  Badge, Button, Card, IconChevronRight, IconPause, IconPlay, IconTrash, Table, boolCodec, useStoredState, toast, useConfirm, useModalState, useSelection,
   type Column,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
@@ -23,7 +23,7 @@ import AppIcon from '@/components/flows/AppIcon';
 import { useEgressOf } from '@/components/flows/egress';
 
 type View = 'live' | 'ended';
-type Filter = 'all' | FlowKind;
+const ALL_KINDS: FlowKind[] = ['exit', 'direct', 'denied', 'failed'];
 
 /** Re-renders every second while `on`; returns the current time. */
 function useNow(on: boolean): number {
@@ -47,7 +47,10 @@ export default function ConnectionsPage() {
   useEffect(() => subscribeFlows(), []);
 
   const [view, setView] = useState<View>('live');
-  const [filter, setFilter] = useState<Filter>('all');
+  // the kinds shown (checkboxes; all at first)
+  const [kinds, setKinds] = useState<Set<FlowKind>>(() => new Set(ALL_KINDS));
+  const toggleKind = (k: FlowKind) => setKinds((v) => { const n = new Set(v); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const [kindsOpen, setKindsOpen] = useStoredState<boolean>('hy-flows-kinds-open', false, boolCodec);
   const [query, setQuery] = useState('');
   const [app, setApp] = useState(''); // '' = every app
   // Pause freezes the list (and the clock) as it is
@@ -61,7 +64,7 @@ export default function ConnectionsPage() {
   const pendingView = useRef(false);
   useEffect(() => {
     const s = (location.state as { search?: string } | null)?.search;
-    if (typeof s === 'string') { setQuery(s); setFilter('all'); setView('live'); pendingView.current = true; }
+    if (typeof s === 'string') { setQuery(s); setKinds(new Set(ALL_KINDS)); setView('live'); pendingView.current = true; }
   }, [location.key]);
   // ...shown among the ended flows when none of the live ones matches
   useEffect(() => {
@@ -72,9 +75,9 @@ export default function ConnectionsPage() {
   }, [streamed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = query.trim().toLowerCase();
-  const pass = (f: FlowInfo) => (filter === 'all' || flowKind(f) === filter) && (!app || f.process === app) && flowMatches(f, q);
-  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, filter, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, filter, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pass = (f: FlowInfo) => kinds.has(flowKind(f)) && (!app || f.process === app) && flowMatches(f, q);
+  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, kinds, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, kinds, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
   // the apps seen in the list, for the filter (the chosen one stays listed)
   const apps = useMemo(() => {
     const names = new Set<string>();
@@ -142,17 +145,15 @@ export default function ConnectionsPage() {
   ];
 
   // the kinds, counted in the list shown (its app and search, any kind)
-  const KINDS: FlowKind[] = ['exit', 'direct', 'denied', 'failed'];
   const kindCount = useMemo(() => {
     const m = new Map<string, number>();
     const base = view === 'live' ? flows.live : flows.recent;
     for (const f of base) if ((!app || f.process === app) && flowMatches(f, q)) m.set(flowKind(f), (m.get(flowKind(f)) || 0) + 1);
     return m;
   }, [flows, view, app, q]);
-  const allCount = KINDS.reduce((n, k) => n + (kindCount.get(k) || 0), 0);
-  const kindLabel = (k: FlowKind | 'all') => t(k === 'all' ? 'flows.all' : k === 'direct' ? 'flows.act.default' : k === 'denied' ? 'flows.act.deny' : `flows.act.${k}`);
+  const kindLabel = (k: FlowKind) => t(k === 'direct' ? 'flows.act.default' : k === 'denied' ? 'flows.act.deny' : `flows.act.${k}`);
 
-  const empty = (flows.live.length || flows.recent.length) && (q || filter !== 'all' || app)
+  const empty = (flows.live.length || flows.recent.length) && (q || kinds.size < ALL_KINDS.length || app)
     ? t('app.noResults') : view === 'live' ? t('flows.empty.live') : t('flows.empty.ended');
 
   // console layout: the apps beside the page pick the app filter
@@ -167,9 +168,9 @@ export default function ConnectionsPage() {
       groups={[{ key: 'apps', items: [
         { key: '', label: t('flows.allApps'), meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
         ...apps.map((a) => ({ key: a, label: a, lead: <AppIcon name={a} path={appPath.get(a)} size={16} />, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
-      ] }, { key: 'kinds', label: t('flows.kinds'), items: (['all', ...KINDS] as const).map((k) => ({
-        key: k, label: kindLabel(k), lead: <span className={clsx('flow-kind-dot', k)} />,
-        meta: String(k === 'all' ? allCount : kindCount.get(k) || 0), active: filter === k, onClick: () => setFilter(k),
+      ] }, { key: 'kinds', label: t('flows.kinds'), items: ALL_KINDS.map((k) => ({
+        key: k, label: kindLabel(k), lead: <input type="checkbox" checked={kinds.has(k)} readOnly tabIndex={-1} aria-hidden="true" />,
+        meta: String(kindCount.get(k) || 0), muted: !kinds.has(k), onClick: () => toggleKind(k),
       })) }]} />
   );
 
@@ -192,23 +193,32 @@ export default function ConnectionsPage() {
   // client layout: the apps on the left, like the settings' contents
   const appList = !console_ && (
     <nav className="flow-apps" data-testid="flow-apps">
-      <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => setApp('')}>
-        <span className="flow-app-all" aria-hidden="true" /><span className="flow-app-name">{t('flows.allApps')}</span>
-        <span className="flow-app-count">{flows.live.length}</span>
-      </button>
-      {apps.map((a) => (
-        <button type="button" key={a} className={clsx('flow-app', app === a && 'on')} onClick={() => setApp(app === a ? '' : a)} title={appPath.get(a)}>
-          <AppIcon name={a} path={appPath.get(a)} size={18} /><span className="flow-app-name">{a}</span>
-          <span className="flow-app-count">{appCount.get(a) || 0}</span>
+      <div className="flow-apps-list">
+        <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => setApp('')}>
+          <span className="flow-app-all" aria-hidden="true" /><span className="flow-app-name">{t('flows.allApps')}</span>
+          <span className="flow-app-count">{flows.live.length}</span>
         </button>
-      ))}
-      <div className="flow-apps-head">{t('flows.kinds')}</div>
-      {(['all', ...KINDS] as const).map((k) => (
-        <button type="button" key={k} className={clsx('flow-app', filter === k && 'on')} onClick={() => setFilter(k)} data-testid={`flow-kind-${k}`}>
-          <span className={clsx('flow-kind-dot', k)} aria-hidden="true" /><span className="flow-app-name">{kindLabel(k)}</span>
-          <span className="flow-app-count">{k === 'all' ? allCount : kindCount.get(k) || 0}</span>
+        {apps.map((a) => (
+          <button type="button" key={a} className={clsx('flow-app', app === a && 'on')} onClick={() => setApp(app === a ? '' : a)} title={appPath.get(a)}>
+            <AppIcon name={a} path={appPath.get(a)} size={18} /><span className="flow-app-name">{a}</span>
+            <span className="flow-app-count">{appCount.get(a) || 0}</span>
+          </button>
+        ))}
+      </div>
+      {/* the kinds, at the bottom, opened when wanted */}
+      <div className={clsx('flow-kinds', kindsOpen && 'open')}>
+        <button type="button" className="flow-kinds-head" onClick={() => setKindsOpen(!kindsOpen)} aria-expanded={kindsOpen} data-testid="flow-kinds-toggle">
+          <IconChevronRight size={13} className="flow-kinds-chev" />{t('flows.kinds')}
+          <span className="flow-app-count">{kinds.size}/{ALL_KINDS.length}</span>
         </button>
-      ))}
+        {kindsOpen && ALL_KINDS.map((k) => (
+          <label key={k} className="flow-kind" data-testid={`flow-kind-${k}`}>
+            <input type="checkbox" checked={kinds.has(k)} onChange={() => toggleKind(k)} />
+            <span className={clsx('flow-kind-dot', k)} aria-hidden="true" /><span className="flow-app-name">{kindLabel(k)}</span>
+            <span className="flow-app-count">{kindCount.get(k) || 0}</span>
+          </label>
+        ))}
+      </div>
     </nav>
   );
   return (
