@@ -36,11 +36,19 @@ export default function SettingsPage() {
 function FlatSettings({ parts }: { parts: { key: string; label: string; render: () => React.ReactNode }[] }) {
   const body = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(parts[0].key);
+  // while a picked part is being scrolled to, the parts passed on the way
+  // do not take the focus; it is checked again once the scrolling stops
+  const going = useRef<{ timer?: number } | null>(null);
   // the part whose heading last passed the top of the scroller is current
   useEffect(() => {
     const scroller = body.current?.closest<HTMLElement>('.win-content');
     if (!scroller) return;
     const spy = () => {
+      if (going.current) {
+        window.clearTimeout(going.current.timer);
+        going.current.timer = window.setTimeout(() => { going.current = null; spy(); }, 150);
+        return;
+      }
       const top = scroller.getBoundingClientRect().top + 80;
       let on = parts[0].key;
       for (const p of parts) {
@@ -54,7 +62,13 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
     scroller.addEventListener('scroll', spy, { passive: true });
     return () => scroller.removeEventListener('scroll', spy);
   }, [parts.map((p) => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (k: string) => { setCurrent(k); document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const go = (k: string) => {
+    setCurrent(k);
+    if (going.current) window.clearTimeout(going.current.timer);
+    // released by the scroll stopping (or at once if nothing scrolls)
+    going.current = { timer: window.setTimeout(() => { going.current = null; }, 300) };
+    document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   // the title-bar button steps through the parts
   useNavCycle('settings', parts.map((p) => ({ key: p.key, label: p.label })), current, go);
   return (

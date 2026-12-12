@@ -87,5 +87,3 @@ export const setEndpointEnabled = (id: string, enabled: boolean) =>
   daemon.patch<void>(`/rendezvous/endpoints/${encodeURIComponent(id)}`, { enabled });
 export const addEndpoint = (kind: 'nostr' | 'mqtt', address: string) => daemon.post<RendezvousEndpoint>('/rendezvous/endpoints', { kind, address });
 export const removeEndpoint = (id: string) => daemon.del<void>(`/rendezvous/endpoints/${encodeURIComponent(id)}`);
-/** A network's own public-rendezvous setting (creator and admins). */
-export const setNetworkPublic = (id: string, on: boolean) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, { public: on });

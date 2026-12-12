@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Toggle, useToast } from '@hy2scale/ui';
-import { getRendezvous, patchRendezvous, refreshPublicList, setKindEnabled, setNetworkPublic, type Rendezvous } from '@/api/rendezvous';
+import { getRendezvous, patchRendezvous, refreshPublicList, setKindEnabled, type Rendezvous } from '@/api/rendezvous';
 
 /**
  * Public rendezvous: whether client-network members may use public
@@ -49,16 +49,6 @@ export default function PublicTab() {
             <label key={k.kind} className="net-switch" title={k.locked ? t('pub.needsPermission') : undefined}>{t(`pub.kind.${k.kind}`)}
               <Toggle size="sm" checked={k.enabled && !k.locked} disabled={k.locked || data.never_public} aria-label={t(`pub.kind.${k.kind}`)}
                 onChange={(e) => run(setKindEnabled(k.kind, e.target.checked))} /></label>
-          ))}
-        </div>
-      )}
-      {data.networks.length > 0 && (
-        <div className="pub-networks">
-          <span className="text-muted">{t('pub.networks')}</span>
-          {data.networks.map((n) => (
-            <label key={n.id} className="net-switch">{n.name}
-              <Toggle size="sm" checked={n.public} disabled={data.never_public} aria-label={n.name}
-                onChange={(e) => run(setNetworkPublic(n.id, e.target.checked))} /></label>
           ))}
         </div>
       )}
