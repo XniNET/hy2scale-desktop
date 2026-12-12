@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { HoverCard, HoverTip, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { ClickCard, HoverCard, HoverTip, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -170,7 +170,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
         {extra.length > 0 && (
           <motion.div key="more" layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
-            <HoverCard className="wb-action-menu" content={(close) => extra.map((x) => (
+            <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
               <div key={x.id}>
                 <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
                   onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
@@ -178,7 +178,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
               </div>
             ))}>
               <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
-            </HoverCard>
+            </ClickCard>
           </motion.div>
         )}
       </AnimatePresence>

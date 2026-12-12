@@ -304,3 +304,16 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 /* top-bar layout: the room cards keep their frame on the one surface */
 .layout-tabs .mbr-rooms{padding-bottom:4px}
 .mbr-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light)}
+/* member cards */
+.mbr-card{flex:1;display:flex;flex-direction:column;min-width:0}
+.mbr-card-top{display:flex;align-items:center;gap:8px;min-width:0;font-size:13.5px}
+.mbr-card-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbr-lat{margin-left:auto;font-size:12px;flex:none}
+.mbr-card-tags{display:flex;flex-wrap:wrap;gap:4px;min-height:20px;margin:3px 0 0 16px}
+.mbr-card-tags:empty{min-height:0}
+.mbr-card-addr{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:10px;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--text-secondary)}
+.mbr-card-addr code{flex:none;font-family:inherit}
+.mbr-card-addr code.v6{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--text-muted)}
+.mbr-card-more{flex:none;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px -6px -4px 0;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
+.mbr-card-more:hover,.mbr-card-more[aria-expanded="true"]{background:var(--surface-hover);color:var(--primary)}
+.mbr-detail-switches{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px}

@@ -82,11 +82,14 @@ interface PanelProps {
   role?: string;
   onEnter?: () => void;
   onLeave?: () => void;
+  /** also gets the panel's element (a click-away check) */
+  hold?: MutableRefObject<HTMLDivElement | null>;
   children: ReactNode;
 }
 
-function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, children }: PanelProps) {
+function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, hold, children }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (hold) hold.current = ref.current; });
   const [placed, setPlaced] = useState<Placed | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -194,6 +197,60 @@ export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DEL
             <Panel anchor={anchor} side={side} gap={8} instant={h.instant} className={['hy-hovercard', className].filter(Boolean).join(' ')}
               onEnter={h.enter} onLeave={h.leave}>
               {typeof content === 'function' ? content(h.close) : content}
+            </Panel>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+export interface ClickCardProps {
+  /** The panel; gets close() to shut after a choice. */
+  content: (close: () => void) => ReactNode;
+  children: ReactElement;
+  /** The control's hover label while the panel is shut. */
+  label?: ReactNode;
+  side?: HoverSide;
+  className?: string;
+}
+
+/**
+ * A panel opened by clicking a control (a "more" menu); a click outside,
+ * Escape or a second click closes it. Hovering the control shows its label.
+ */
+export function ClickCard({ content, children, label, side = 'bottom', className }: ClickCardProps) {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const child = children as Child;
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (anchor?.contains(target) || panel.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('mousedown', down, true);
+    window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('mousedown', down, true); window.removeEventListener('keydown', esc); };
+  }, [open, anchor]);
+  const trigger = cloneElement(child, {
+    ref: (el: HTMLElement | null) => { setAnchor(el); setRef(child.ref, el); },
+    'aria-expanded': open,
+    onClick: (e: unknown) => { const f = child.props.onClick; if (typeof f === 'function') f(e); setOpen((v) => !v); },
+  });
+  return (
+    <>
+      <HoverTip label={label} disabled={open}>{trigger}</HoverTip>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <Panel anchor={anchor} side={side} gap={8} instant={false} hold={panel} className={['hy-hovercard', className].filter(Boolean).join(' ')}>
+              {content(close)}
             </Panel>
           )}
         </AnimatePresence>,

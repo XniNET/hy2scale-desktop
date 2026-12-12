@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPlus, Modal,
+  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPlus, Modal,
   Table, Toggle, type Column,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
@@ -17,6 +17,7 @@ import {
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
+import { latencyClass } from '@/utils/latency';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
@@ -259,6 +260,65 @@ function EventsModal({ n, onClose }: { n: ClientNetwork | null; onClose: () => v
   );
 }
 
+/** A member's latency, coloured; this device and offline members show none. */
+function Latency({ m }: { m: ClientMember }) {
+  const { t } = useTranslation();
+  if (m.path === 'local') return null;
+  if (!m.online) return <span className="text-muted mbr-lat">{t('net.offline')}</span>;
+  if (m.latency_ms == null) return <span className="text-muted mbr-lat">—</span>;
+  return <span className={clsx('mono mbr-lat', latencyClass(m.latency_ms))}>{m.latency_ms} ms</span>;
+}
+
+/** The marks of a member: role, this device, the network's exit, what it allows. */
+function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
+  const { t } = useTranslation();
+  const self = m.path === 'local';
+  const exit = self ? n.allow_exit : m.allow_exit;
+  const relay = self ? !!n.allow_relay : m.allow_relay;
+  return <>
+    <RoleBadge role={m.role} />
+    {self && <Badge variant="muted">{t('net.thisDevice')}</Badge>}
+    {n.exit?.device === m.device && <Badge variant="blue">{t('net.exitVia')}</Badge>}
+    {exit && <Badge variant="green">{t('net.exit')}</Badge>}
+    {relay && <Badge variant="green">{t('net.relay')}</Badge>}
+  </>;
+}
+
+interface MemberAction { key: string; label: string; run: () => void; danger?: boolean }
+
+/** What can be done with a member, by this device's rights (the card menu and the details share it). */
+function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void) {
+  const { t } = useTranslation();
+  const cap = useCaptureMode();
+  return (m: ClientMember): MemberAction[] => {
+    const self = m.path === 'local';
+    const after = (p: Promise<boolean>) => { p.then((ok) => { if (ok) done(); }); };
+    const list: (MemberAction | false | '')[] = [
+      !!m.ipv4 && { key: 'v4', label: t('net.copyAddr'), run: () => a.copy(m.ipv4) },
+      !!m.ipv6 && { key: 'v6', label: `${t('net.copy')} IPv6`, run: () => a.copy(m.ipv6) },
+      !self && !!m.name && { key: 'path', label: t('net.copyPath'), run: () => a.copy(`@${m.name}`) },
+      !self && !!m.name && m.allow_exit && m.online && cap.modes
+        && { key: 'exit', label: t('net.useAsExit'), run: () => cap.choose({ mode: 'global', exit: [`@${m.name}`] }) },
+      !self && can(n, 'role') && m.role !== 'creator'
+        && { key: 'role', label: t(m.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin'), run: () => a.setRole(n, m, m.role === 'admin' ? 'member' : 'admin') },
+      !self && can(n, 'transfer') && m.role !== 'creator' && { key: 'transfer', label: t('net.transfer'), run: () => after(a.transfer(n, m)) },
+      !self && !m.online && { key: 'forget', label: t('net.forget'), run: () => after(a.forget(n, m)) },
+      !self && canRemove(n, m) && { key: 'remove', label: t('net.remove'), danger: true, run: () => after(a.remove(n, m)) },
+    ];
+    return list.filter(Boolean) as MemberAction[];
+  };
+}
+
+/** This device's own switches in a network: exit and relay for members. */
+function SelfSwitches({ n, a, row }: { n: ClientNetwork; a: NetworkActions; row?: boolean }) {
+  const { t } = useTranslation();
+  const one = (label: string, checked: boolean, key: 'allow_exit' | 'allow_relay') => (
+    <label className={row ? 'mbr-menu-row toggle' : 'net-switch'} key={key}><span>{label}</span>
+      <Toggle size="sm" checked={checked} aria-label={label} onChange={(e) => a.patch(n.id, { [key]: e.target.checked })} /></label>
+  );
+  return <>{one(t('net.allowExit'), n.allow_exit, 'allow_exit')}{one(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}</>;
+}
+
 /** One room's members; a click opens a member's details and what can be done with it. */
 function NetworkView({ n, a, member, setMember, view }: {
   n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void; view: 'table' | 'cards';
@@ -267,6 +327,8 @@ function NetworkView({ n, a, member, setMember, view }: {
   const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
   const shown = n.members.find((m) => m.device === member) ?? null;
   const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
+  const nameOf = (m: ClientMember) => (m.name && m.path !== 'local' ? `@${m.name}` : deviceLabel(m.device));
+  const actionsOf = useMemberActions(n, a, () => setMember(null));
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
   if (n.state === 'removed' || n.state === 'left') {
@@ -277,63 +339,69 @@ function NetworkView({ n, a, member, setMember, view }: {
 
   const columns: Column<ClientMember>[] = [
     { key: 'name', title: t('net.member'), render: (m) => (
-      <span className="net-member"><span className={m.online ? 'net-dot on' : 'net-dot'} />
-        <b>{m.name && m.path !== 'local' ? `@${m.name}` : deviceLabel(m.device)}</b>
-        <RoleBadge role={m.role} />
-        {m.path === 'local' && <Badge variant="muted">{t('net.thisDevice')}</Badge>}
-        {n.exit?.device === m.device && <Badge variant="blue">{t('net.exitVia')}</Badge>}
-      </span>
+      <span className="net-member"><span className={m.online ? 'net-dot on' : 'net-dot'} /><b>{nameOf(m)}</b><MemberTags n={n} m={m} /></span>
     ), sortValue: (m) => m.name },
     { key: 'ipv4', title: 'IPv4', render: (m) => addr(m.ipv4), sortValue: (m) => m.ipv4 },
     { key: 'ipv6', title: 'IPv6', render: (m) => addr(m.ipv6), defaultHidden: true },
     { key: 'path', title: t('net.path'), render: (m) => <MemberPath m={m} /> },
-    { key: 'latency', title: t('net.latency'), render: (m) => (m.online && m.latency_ms != null && m.path !== 'local' ? <span className="mono">{m.latency_ms} ms</span> : '—'),
-      sortValue: (m) => m.latency_ms ?? Infinity },
-    // this device's own row carries its switches; the others show what they allow
-    { key: 'exit', title: t('net.exit'), render: (m) => (m.path === 'local'
-      ? <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={n.allow_exit} aria-label={t('net.allowExit')} onChange={(e) => a.patch(n.id, { allow_exit: e.target.checked })} /></span>
-      : m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
-    { key: 'relay', title: t('net.relay'), render: (m) => (m.path === 'local'
-      ? <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={!!n.allow_relay} aria-label={t('net.allowRelay')} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} /></span>
-      : m.allow_relay ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
+    { key: 'latency', title: t('net.latency'), render: (m) => <Latency m={m} />, sortValue: (m) => m.latency_ms ?? Infinity },
     { key: 'seen', title: t('net.lastSeen'), render: (m) => (m.path === 'local' || !m.last_seen ? '—' : <span className="mono">{new Date(m.last_seen).toLocaleTimeString()}</span>), defaultHidden: true },
   ];
+
+  const card = (m: ClientMember) => {
+    const actions = actionsOf(m);
+    const self = m.path === 'local';
+    return (
+      <div className="mbr-card">
+        <div className="mbr-card-top">
+          <span className={m.online ? 'net-dot on' : 'net-dot'} />
+          <b className="mbr-card-name">{nameOf(m)}</b>
+          <Latency m={m} />
+        </div>
+        <div className="mbr-card-tags"><MemberTags n={n} m={m} /></div>
+        <div className="mbr-card-addr">
+          <code title={m.ipv4}>{m.ipv4 || '—'}</code>
+          <code className="v6" title={m.ipv6}>{m.ipv6 || '—'}</code>
+          <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
+            <div className="mbr-menu">
+              {actions.map((x) => (
+                <button key={x.key} type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} onClick={() => { close(); x.run(); }}>{x.label}</button>
+              ))}
+              {self && <><div className="mbr-menu-sep" /><SelfSwitches n={n} a={a} row /></>}
+              <div className="mbr-menu-sep" />
+              <button type="button" className="mbr-menu-row" onClick={() => { close(); setMember(m.device); }}>{t('net.details')}</button>
+            </div>
+          )}>
+            <button type="button" className="mbr-card-more" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
+          </ClickCard>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
       <Admissions n={n} />
       <Card title={t('net.members')} count={others(n).length} noPadding>
         <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
-          data={list} view={view} onRowClick={(m) => setMember(m.device)} />
+          data={list} view={view} renderCard={card} onRowClick={(m) => setMember(m.device)} />
       </Card>
-      <MemberModal n={n} m={shown} a={a} onClose={() => setMember(null)} />
+      <MemberModal n={n} m={shown} a={a} actions={shown ? actionsOf(shown) : []} onClose={() => setMember(null)} />
     </>
   );
 }
 
 /** A member's details, with everything that can be done with it. */
-function MemberModal({ n, m, a, onClose }: { n: ClientNetwork; m: ClientMember | null; a: NetworkActions; onClose: () => void }) {
+function MemberModal({ n, m, a, actions, onClose }: { n: ClientNetwork; m: ClientMember | null; a: NetworkActions; actions: MemberAction[]; onClose: () => void }) {
   const { t } = useTranslation();
-  const cap = useCaptureMode();
-  const self = m?.path === 'local';
-  const canExit = !self && !!m?.name && m.allow_exit && m.online && cap.modes;
-  const after = (p: Promise<boolean>) => p.then((ok) => { if (ok) onClose(); });
   return (
     <Modal open={!!m} onClose={onClose} title={m ? (m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12)) : ''}
       footer={<Button onClick={onClose}>{t('app.close')}</Button>}>
       {m && <>
         <DetailGrid minColumn={200} items={memberFields(m, t, a.copy)} />
+        {m.path === 'local' && <div className="mbr-detail-switches"><SelfSwitches n={n} a={a} /></div>}
         <div className="mbr-detail-actions" data-testid="member-actions">
-          {m.ipv4 && <Button size="sm" onClick={() => a.copy(m.ipv4)}>{t('net.copyAddr')}</Button>}
-          {m.name && !self && <Button size="sm" onClick={() => a.copy(`@${m.name}`)}>{t('net.copyPath')}</Button>}
-          {canExit && <Button size="sm" onClick={() => cap.choose({ mode: 'global', exit: [`@${m.name}`] })}>{t('net.useAsExit')}</Button>}
-          {!self && can(n, 'role') && m.role !== 'creator' && (
-            <Button size="sm" onClick={() => a.setRole(n, m, m.role === 'admin' ? 'member' : 'admin')}>
-              {t(m.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin')}</Button>
-          )}
-          {!self && can(n, 'transfer') && m.role !== 'creator' && <Button size="sm" onClick={() => after(a.transfer(n, m))}>{t('net.transfer')}</Button>}
-          {!self && !m.online && <Button size="sm" title={t('net.forgetHint')} onClick={() => after(a.forget(n, m))}>{t('net.forget')}</Button>}
-          {!self && canRemove(n, m) && <Button size="sm" variant="danger" onClick={() => after(a.remove(n, m))}>{t('net.remove')}</Button>}
+          {actions.map((x) => <Button key={x.key} size="sm" variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
         </div>
       </>}
     </Modal>

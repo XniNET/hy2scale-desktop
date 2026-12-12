@@ -45,9 +45,11 @@ export interface TableProps<T> {
   /** Rows as a table, or as cards: the first column titles a card, the
    *  other shown columns are its fields (same columns, sort and pages). */
   view?: 'table' | 'cards';
+  /** A card's own content in the card view (instead of title and fields). */
+  renderCard?: (row: T, index: number) => ReactNode;
 }
 
-export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassName, emptyText, selection, id, paginate = true, onRowClick: rowAction, view = 'table' }: TableProps<T>) {
+export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassName, emptyText, selection, id, paginate = true, onRowClick: rowAction, view = 'table', renderCard }: TableProps<T>) {
   const tid = tableId(id, allColumns.map((c) => c.key));
   const prefs = useColumnPrefs(tid, allColumns);
   const columns = prefs.visible;
@@ -79,6 +81,7 @@ export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassN
                   if (rowAction) rowAction(row, i, rowOrigin(e.currentTarget));
                   else selection?.toggle(key);
                 }}>
+                {renderCard ? renderCard(row, i) : <>
                 <div className="hy-row-card-head">
                   {selection && (
                     <input type="checkbox" className="hy-row-card-check" checked={!!isSelected}
@@ -95,6 +98,7 @@ export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassN
                     ))}
                   </dl>
                 )}
+                </>}
               </div>
             );
           })}
