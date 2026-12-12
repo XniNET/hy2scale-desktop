@@ -211,13 +211,15 @@ export default function ConnectionsPage() {
           <IconChevronRight size={13} className="flow-kinds-chev" />{t('flows.kinds')}
           <span className="flow-app-count">{kinds.size}/{ALL_KINDS.length}</span>
         </button>
-        {kindsOpen && ALL_KINDS.map((k) => (
-          <label key={k} className="flow-kind" data-testid={`flow-kind-${k}`}>
-            <input type="checkbox" checked={kinds.has(k)} onChange={() => toggleKind(k)} />
-            <span className={clsx('flow-kind-dot', k)} aria-hidden="true" /><span className="flow-app-name">{kindLabel(k)}</span>
-            <span className="flow-app-count">{kindCount.get(k) || 0}</span>
-          </label>
-        ))}
+        <div className="flow-kinds-body" aria-hidden={!kindsOpen}><div>
+          {ALL_KINDS.map((k) => (
+            <label key={k} className="flow-kind" data-testid={`flow-kind-${k}`}>
+              <input type="checkbox" checked={kinds.has(k)} tabIndex={kindsOpen ? 0 : -1} onChange={() => toggleKind(k)} />
+              <span className="flow-app-name">{kindLabel(k)}</span>
+              <span className="flow-app-count">{kindCount.get(k) || 0}</span>
+            </label>
+          ))}
+        </div></div>
       </div>
     </nav>
   );
