@@ -137,5 +137,7 @@
   "window.maximise": "最大化",
   "window.minimise": "最小化",
   "nav.activity": "活动",
-  "nav.switchTo": "切换到{{page}}"
+  "nav.switchTo": "切换到{{page}}",
+  "settings.prefsMenu": "选项菜单",
+  "settings.prefsMenuHint": "在右上角显示语言、主题和布局菜单。"
 }

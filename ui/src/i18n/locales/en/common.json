@@ -137,5 +137,7 @@
   "window.maximise": "Maximise",
   "window.minimise": "Minimise",
   "nav.activity": "Activity",
-  "nav.switchTo": "Switch to {{page}}"
+  "nav.switchTo": "Switch to {{page}}",
+  "settings.prefsMenu": "Options menu",
+  "settings.prefsMenuHint": "Language, theme and layout at the top right."
 }

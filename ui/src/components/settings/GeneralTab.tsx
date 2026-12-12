@@ -12,7 +12,7 @@ export default function GeneralTab({ form }: { form: GeneralForm }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { pref } = useTheme();
-  const { layout, setLayout } = useLayoutStore();
+  const { layout, setLayout, prefsMenu, setPrefsMenu } = useLayoutStore();
   const lang = currentLanguage();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
 
@@ -54,6 +54,9 @@ export default function GeneralTab({ form }: { form: GeneralForm }) {
           <FormGroup label={t('settings.layout')}>
             <Select value={layout} onChange={(e) => setLayout(e.target.value === 'console' ? 'console' : 'tabs')} data-testid="settings-layout"
               options={[{ value: 'tabs', label: t('settings.layoutTabs') }, { value: 'console', label: t('settings.layoutConsole') }]} />
+          </FormGroup>
+          <FormGroup label={t('settings.prefsMenu')} hint={t('settings.prefsMenuHint')}>
+            <Toggle checked={prefsMenu} onChange={(e) => setPrefsMenu(e.target.checked)} aria-label={t('settings.prefsMenu')} data-testid="settings-prefs-menu" />
           </FormGroup>
         </FormStack>
       </Card>

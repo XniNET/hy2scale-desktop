@@ -9,6 +9,7 @@ import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
+import { useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
@@ -47,6 +48,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   // Every name slot has the width of the longest name, and on a switch the
   // old slot closes while the new one opens in whole pixels that always add
   // up to that width: the centred row never moves.
+  const prefsMenu = useLayoutStore((x) => x.prefsMenu);
   const navRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const logs = useLocation().pathname.startsWith('/activity/logs');
@@ -117,8 +119,19 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   };
   return (
     <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} data-drag data-testid="window-bar">
-      {mac ? <div className="wb-lights" /> : <span className="wb-brand"><BrandLogo size={18} /></span>}
-      {bare ? <span className="wb-fill" /> : layout === 'tabs' && <ModeCapsule />}
+      {mac ? <div className="wb-lights" /> : (bare || layout !== 'tabs') && <span className="wb-brand"><BrandLogo size={18} /></span>}
+      {bare ? <span className="wb-fill" /> : layout === 'tabs' && (
+        // the overview has its own power button and modes: the capsule
+        // shrinks away there and grows back on the other pages
+        <AnimatePresence initial={false}>
+          {active !== 'overview' && (
+            <motion.div key="capsule" className="wb-capsule" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>
+              <ModeCapsule />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
       {bare ? null : layout === 'tabs' ? (
         <>
           <span className="wb-fill" />
@@ -146,7 +159,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
           <span>{t(view === 'topo' ? 'app.viewList' : 'app.viewTopo')}</span>
         </button>
       )}
-      {!bare && <PrefsMenu />}
+      {!bare && prefsMenu && <PrefsMenu />}
       {win && (
         <div className="wb-caps">
           <HoverTip label={t('window.minimise')}><button type="button" onClick={windowMinimise} aria-label={t('window.minimise')}><Cap d="M0 5.5h10" /></button></HoverTip>
