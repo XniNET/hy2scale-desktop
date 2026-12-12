@@ -53,28 +53,32 @@ function setRef<T>(ref: Ref<T> | undefined, value: T) {
 }
 
 /** Open/close timing shared by both overlays. */
-function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean) {
+function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean, quick = true) {
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const timer = useRef<number>();
+  // hovering has opened the panel since the pointer came: clicks may then
+  // open and shut it (before that a click is the control's own)
+  const armed = useRef(false);
   const enter = useCallback(() => {
     if (disabled) return;
     window.clearTimeout(timer.current);
     if (open) return;
-    if (warm()) { setInstant(true); setOpen(true); return; }
+    // a label right after another opens at once; a panel always waits
+    if (quick && warm()) { setInstant(true); setOpen(true); armed.current = true; return; }
     setInstant(false);
-    timer.current = window.setTimeout(() => setOpen(true), delay);
-  }, [delay, disabled, open]);
+    timer.current = window.setTimeout(() => { setOpen(true); armed.current = true; }, delay);
+  }, [delay, disabled, open, quick]);
   const leave = useCallback(() => {
     window.clearTimeout(timer.current);
-    if (!open) return;
-    timer.current = window.setTimeout(() => { setOpen(false); lastClosed = performance.now(); }, closeDelay);
+    if (!open) { armed.current = false; return; }
+    timer.current = window.setTimeout(() => { setOpen(false); armed.current = false; lastClosed = performance.now(); }, closeDelay);
   }, [closeDelay, open]);
   const close = useCallback(() => { window.clearTimeout(timer.current); if (open) lastClosed = performance.now(); setOpen(false); }, [open]);
   const show = useCallback(() => { window.clearTimeout(timer.current); setInstant(false); setOpen(true); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  return { open, instant, enter, leave, close, show };
+  return { open, instant, enter, leave, close, show, armed };
 }
 
 interface PanelProps {
@@ -155,7 +159,7 @@ export interface HoverTipProps {
 
 /** A short label shown after hovering (or keyboard focus) on a control, or a panel with `card`. */
 export function HoverTip({ label, children, side = 'bottom', delay = OPEN_DELAY, disabled, card, cardClassName }: HoverTipProps) {
-  const h = useHoverOpen(delay, card ? 180 : 0, disabled || (!label && !card));
+  const h = useHoverOpen(delay, card ? 180 : 0, disabled || (!label && !card), !card);
   const { element, anchor } = useTrigger(children as Child, card
     ? { enter: h.enter, leave: h.leave, click: h.close }
     : { enter: h.enter, leave: h.leave, press: h.close });
@@ -192,17 +196,21 @@ export interface HoverCardProps {
   delay?: number;
   disabled?: boolean;
   className?: string;
-  /** a click on the control opens the panel when shut and shuts it when open
-   *  (otherwise a click only shuts it, the control doing its own thing) */
+  /** once hovering has brought the panel up, a click on the control shuts
+   *  it when open and opens it when shut; before that a click is only the
+   *  control's own (otherwise a click only shuts the panel) */
   clickToggles?: boolean;
 }
 
 /** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
 export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className, clickToggles }: HoverCardProps) {
-  const h = useHoverOpen(delay, 180, disabled);
+  const h = useHoverOpen(delay, 180, disabled, false);
   // a click on the control itself does its own thing: the panel goes
   const { element, anchor } = useTrigger(children as Child, {
-    enter: h.enter, leave: h.leave, click: clickToggles ? (h.open ? h.close : h.show) : h.close,
+    enter: h.enter, leave: h.leave,
+    // with clickToggles a click opens or shuts the panel once hovering has
+    // brought it up; before that the click is only the control's own
+    click: clickToggles ? () => { if (h.open) h.close(); else if (h.armed.current) h.show(); } : h.close,
   });
   useEffect(() => {
     if (!h.open) return;
