@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, FormGrid, FormGroup, Input, Modal, Select, useToast } from '@hy2scale/ui';
+import { Button, Card, FormGrid, FormGroup, Input, Modal, Select, Tabs, useToast } from '@hy2scale/ui';
+import { TestPanel } from './DirectTest';
 import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
@@ -66,15 +67,25 @@ function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined,
   return { body, saveBtn, revert: () => setLoaded((n) => n + 1) };
 }
 
-export default function DirectModal({ open, onClose, animateFrom, policy }: {
+/** The direct entry and a dry run from it, as two tabs of one dialog. */
+export default function DirectModal({ open, onClose, animateFrom, policy, initialTab = 'entry' }: {
   open: boolean; onClose: () => void; animateFrom?: { x: number; y: number }; policy?: PolicyConfig | null;
+  initialTab?: 'entry' | 'test';
 }) {
   const { t } = useTranslation();
   const ed = useDirectEditor(open, policy, onClose);
+  const [tab, setTab] = useState<'entry' | 'test'>(initialTab);
+  useDialogInit(open, `direct-tab:${initialTab}`, () => setTab(initialTab));
   return (
-    <Modal open={open} onClose={onClose} animateFrom={animateFrom} title={t('policy.directEntry')}
-      footer={<><span className="spacer" /><Button onClick={onClose}>{t('app.cancel')}</Button>{ed.saveBtn}</>}>
-      {ed.body}
+    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={t('policy.directEntry')}
+      footer={tab === 'entry'
+        ? <><span className="spacer" /><Button onClick={onClose}>{t('app.cancel')}</Button>{ed.saveBtn}</>
+        : <><span className="spacer" /><Button onClick={onClose}>{t('app.close')}</Button></>}>
+      <div className="pset-tabs">
+        <Tabs variant="underline" activeKey={tab} onChange={(k) => setTab(k === 'test' ? 'test' : 'entry')}
+          items={[{ key: 'entry', label: t('policy.directEntry') }, { key: 'test', label: t('policy.test') }]} />
+      </div>
+      {tab === 'entry' ? ed.body : <TestPanel policy={policy} />}
     </Modal>
   );
 }
@@ -84,8 +95,11 @@ export function DirectPane({ policy, head }: { policy?: PolicyConfig | null; hea
   const { t } = useTranslation();
   const ed = useDirectEditor(true, policy, () => {});
   return (
-    <Card title={t('policy.directEntry')} actions={<div className="button-row">{head}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
-      {ed.body}
-    </Card>
+    <>
+      <Card title={t('policy.directEntry')} actions={<div className="button-row">{head}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
+        {ed.body}
+      </Card>
+      <Card title={t('policy.test')}><TestPanel policy={policy} /></Card>
+    </>
   );
 }

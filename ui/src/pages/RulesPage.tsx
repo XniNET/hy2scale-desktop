@@ -2,14 +2,13 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Card, ExpandButton, IconDownload, IconLayers, IconPlay, IconPlus, IconRoute, IconSplit, IconUpload, Table,
+  Badge, Card, ExpandButton, IconDownload, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table,
   useModalState, type Column,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { useConfig } from '@/hooks/useConfig';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
-import TestModal from '@/components/policy/TestModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { refsText } from '@/components/policy/RefsLine';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
@@ -32,7 +31,6 @@ export default function RulesPage() {
   const geo = (cfg?.geoip || []).some((p) => p.trim());
   const edit = useModalState<{ kind: SetKind; set: PolicySet | ConditionSet | null }>();
   const direct = useModalState();
-  const test = useModalState();
   const io = useRulesImportExport(policy);
 
   // Other pages may open a policy set (state: { openSet: id }); taken once.
@@ -126,7 +124,6 @@ export default function RulesPage() {
           (e) => (console_ ? setPick({ kind: 'condition', id: null }) : edit.show({ kind: 'condition', set: null }, e)), close, 'rules-new-condition')}
         {io.actions.map((x) => menuRow(x.key, String(x.label), x.key === 'import' ? IconUpload : IconDownload, (e) => x.onClick(e as MouseEvent<HTMLButtonElement>), close, x.testId))}
       </> },
-    { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test', onClick: (e) => test.show(undefined, e) },
     !console_ && { key: 'direct', icon: <IconRoute size={16} />, label: `${t('policy.directEntry')} · ${directName ?? t('policy.directNone')}`,
       testId: 'rules-direct', disabled: !policy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
     listAction,
@@ -154,7 +151,6 @@ export default function RulesPage() {
           ? <DirectPane policy={policy} />
           : <SetPane key={`${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} policy={policy} geo={geo}
               onDone={(id) => setPick(id ? { kind: pick.kind, id } : { kind: 'direct' })} />}
-        <TestModal {...test.modalProps} policy={policy} />
         {io.modal}
       </div>
     );
@@ -179,7 +175,6 @@ export default function RulesPage() {
       )}
       <SetModal {...edit.modalProps} kind={edit.data?.kind ?? 'policy'} editing={edit.data?.set ?? null} policy={policy} geo={geo} />
       <DirectModal {...direct.modalProps} policy={policy} />
-      <TestModal {...test.modalProps} policy={policy} />
       {io.modal}
     </div>
   );

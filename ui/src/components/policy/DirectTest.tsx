@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, FormGrid, FormGroup, Input, Modal, SegmentedControl } from '@hy2scale/ui';
+import { Badge, Button, FormGrid, FormGroup, Input, SegmentedControl } from '@hy2scale/ui';
 import { explain, type Decision } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
 import { ExitViaCell } from '@/components/exit';
@@ -13,10 +13,12 @@ const ACTION_BADGE: Record<Decision['action'], 'blue' | 'green' | 'red' | 'orang
   exit: 'blue', default: 'green', deny: 'red', reject: 'red',
 };
 
-/** Dry run: which rules a connection would pass through, and where it ends. */
-export default function TestModal({ open, onClose, animateFrom, policy }: {
-  open: boolean; onClose: () => void; animateFrom?: { x: number; y: number }; policy?: PolicyConfig | null;
-}) {
+/**
+ * Dry run of the direct entry: which rules a connection would pass
+ * through from it, and where it ends. Part of the direct entry's dialog
+ * (and of its pane in the console layout).
+ */
+export function TestPanel({ policy }: { policy?: PolicyConfig | null }) {
   const { t } = useTranslation();
   const [host, setHost] = useState('');
   const [port, setPort] = useState('443');
@@ -44,8 +46,6 @@ export default function TestModal({ open, onClose, animateFrom, policy }: {
   const reason = res?.reason === 'depth' || res?.reason === 'missing' ? t(`policy.reason.${res.reason}`) : '';
 
   return (
-    <Modal open={open} onClose={onClose} animateFrom={animateFrom} wide title={t('policy.test')}
-      footer={<><span className="spacer" /><Button onClick={onClose}>{t('app.close')}</Button></>}>
       <form className="ptest" onSubmit={run} data-testid="test-modal">
         <FormGrid>
           <FormGroup label={t('policy.testDest')}>
@@ -90,6 +90,5 @@ export default function TestModal({ open, onClose, animateFrom, policy }: {
           </div>
         )}
       </form>
-    </Modal>
   );
 }
