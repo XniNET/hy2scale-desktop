@@ -5,11 +5,12 @@
 .hy-modal-backdrop{position:absolute;inset:0;background:var(--overlay)}
 .hy-modal{position:relative;background:var(--surface);border:1px solid var(--modal-border);border-radius:12px;width:100%;max-width:520px;max-height:85vh;display:flex;flex-direction:column;box-shadow:var(--shadow-modal)}
 .hy-modal.wide{max-width:680px}
-.hy-modal-header{display:flex;align-items:center;padding:20px 24px 16px;border-bottom:1px solid var(--border-light)}
+/* the header and footer keep their height however long the body is */
+.hy-modal-header{display:flex;align-items:center;flex-shrink:0;padding:20px 24px 16px;border-bottom:1px solid var(--border-light)}
 .hy-modal-header h2{font-size:16px;font-weight:600;flex:1}
-.hy-modal-body{padding:20px 24px;overflow-y:auto;flex:1}
+.hy-modal-body{padding:20px 24px;overflow-y:auto;flex:1;min-height:0}
 /* buttons keep their size; too many for one line wrap to the next */
-.hy-modal-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:16px 24px;border-top:1px solid var(--border-light)}
+.hy-modal-footer{display:flex;flex-wrap:wrap;flex-shrink:0;justify-content:flex-end;align-items:center;gap:8px;padding:16px 24px;border-top:1px solid var(--border-light)}
 .hy-modal-footer>*{flex-shrink:0}
 .hy-modal-footer>.spacer{flex:1 1 0;min-width:0}
 
