@@ -148,16 +148,16 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
         </span></span>
       </button>
     );
-    // hovering lists the items (a click steps to the next, with or without the list)
-    if (steps) {
-      return (
-        <HoverCard key={k} className="wb-action-menu" content={(close) => steps.items.map((x) => (
+    // one wrapper whatever the state, so the button is never rebuilt (its
+    // name's opening animation would jump): the label while not shown, the
+    // list of items while shown with a list, nothing otherwise
+    return (
+      <HoverTip key={k} label={t(`nav.${k}`)} disabled={on && !steps}
+        cardClassName="wb-action-menu" card={steps ? (close) => steps.items.map((x) => (
           <button key={x.key} type="button" className={clsx('mbr-menu-row', x.key === steps.current && 'on')}
             onClick={() => { close(); steps.select(x.key); }}>{x.label}</button>
-        ))}>{button}</HoverCard>
-      );
-    }
-    return <HoverTip key={k} label={t(`nav.${k}`)} disabled={on}>{button}</HoverTip>;
+        )) : undefined}>{button}</HoverTip>
+    );
   };
   // The page's own actions, right of the search button; they fade in and
   // out as pages change and the search button slides along. At most three

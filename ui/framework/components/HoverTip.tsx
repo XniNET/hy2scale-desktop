@@ -144,12 +144,21 @@ export interface HoverTipProps {
   side?: HoverSide;
   delay?: number;
   disabled?: boolean;
+  /**
+   * An interactive panel shown instead of the label (as HoverCard does).
+   * Switching between label and panel keeps the control itself: a button
+   * that sometimes has a menu is not rebuilt when it gains or loses it.
+   */
+  card?: (close: () => void) => ReactNode;
+  cardClassName?: string;
 }
 
-/** A short label shown after hovering (or keyboard focus) on a control. */
-export function HoverTip({ label, children, side = 'bottom', delay = OPEN_DELAY, disabled }: HoverTipProps) {
-  const h = useHoverOpen(delay, 0, disabled || !label);
-  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave, press: h.close });
+/** A short label shown after hovering (or keyboard focus) on a control, or a panel with `card`. */
+export function HoverTip({ label, children, side = 'bottom', delay = OPEN_DELAY, disabled, card, cardClassName }: HoverTipProps) {
+  const h = useHoverOpen(delay, card ? 180 : 0, disabled || (!label && !card));
+  const { element, anchor } = useTrigger(children as Child, card
+    ? { enter: h.enter, leave: h.leave, click: h.close }
+    : { enter: h.enter, leave: h.leave, press: h.close });
   useEffect(() => {
     if (!h.open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
@@ -161,7 +170,11 @@ export function HoverTip({ label, children, side = 'bottom', delay = OPEN_DELAY,
       {isValidElement(children) ? element : children}
       {createPortal(
         <AnimatePresence>
-          {h.open && label && (
+          {h.open && card && (
+            <Panel anchor={anchor} side={side} gap={8} instant={h.instant} className={['hy-hovercard', cardClassName].filter(Boolean).join(' ')}
+              onEnter={h.enter} onLeave={h.leave}>{card(h.close)}</Panel>
+          )}
+          {h.open && !card && label && (
             <Panel anchor={anchor} side={side} gap={6} instant={h.instant} className="hy-hovertip" role="tooltip">{label}</Panel>
           )}
         </AnimatePresence>,
