@@ -366,7 +366,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .layout-console .win-body{flex:1;min-height:0;display:flex}
 .con-rail{display:flex;flex-direction:column;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border)}
 .con-brand{height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--border);user-select:none;-webkit-user-select:none}
-.con-brand img,.con-brand svg{width:34px;height:34px}
+.con-brand img,.con-brand svg{width:24px;height:24px}
 .con-rail .hy-sidebar{flex:1;min-height:0;border-right:0}
 .con-col{width:248px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;background:var(--surface);border-right:1px solid var(--border)}
 .con-col-bar{height:44px;flex-shrink:0;display:flex;align-items:center;padding:0 10px;border-bottom:1px solid var(--border)}
