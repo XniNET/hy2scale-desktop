@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, IconTrash, Input, SegmentedControl, Select, Table, toast, useConfirm, useModalState, useSelection,
+  Badge, Button, Card, IconPause, IconPlay, IconTrash, Input, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
   type Column, type SegmentedItem,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
@@ -17,7 +18,7 @@ import {
 } from '@/components/flows/flowUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
-import { useListView } from '@/store/listView';
+import AppIcon from '@/components/flows/AppIcon';
 
 type View = 'live' | 'ended';
 type Filter = 'all' | FlowKind;
@@ -79,6 +80,12 @@ export default function ConnectionsPage() {
     if (app) names.add(app);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [flows, app]);
+  // a program's file, for its icon
+  const appPath = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const f of [...flows.live, ...flows.recent]) if (f.process && f.process_path && !m.has(f.process)) m.set(f.process, f.process_path);
+    return m;
+  }, [flows]);
   const rows = view === 'live' ? live : ended;
 
   const keys = useMemo(() => rows.map((f) => String(f.id)), [rows]);
@@ -153,22 +160,36 @@ export default function ConnectionsPage() {
     <AreaList title={t('flows.col.app')} count={apps.length}
       groups={[{ key: 'apps', items: [
         { key: '', label: t('flows.allApps'), meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
-        ...apps.map((a) => ({ key: a, label: a, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
+        ...apps.map((a) => ({ key: a, label: a, lead: <AppIcon name={a} path={appPath.get(a)} size={16} />, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
       ] }]} />
   );
 
   // the page's own actions in the title bar: pause the list, close every connection
-  const [listMode, listAction] = useListView('connections');
   usePageActions('connections', [
     { key: 'pause', icon: paused ? <IconPlay size={16} /> : <IconPause size={16} />, label: paused ? t('flows.resume') : t('flows.pause'),
       active: paused, onClick: togglePause, testId: 'flows-pause' },
     { key: 'close-all', icon: <IconTrash size={16} />, label: t('flows.closeAll'), danger: true, disabled: !flows.live.length,
       onClick: closeAll, testId: 'flows-close-all' },
-    listAction,
   ]);
+  // top-bar layout: the apps on the left, like the settings' contents
+  const appList = !console_ && (
+    <nav className="flow-apps" data-testid="flow-apps">
+      <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => setApp('')}>
+        <span className="flow-app-all" aria-hidden="true" /><span className="flow-app-name">{t('flows.allApps')}</span>
+        <span className="flow-app-count">{flows.live.length}</span>
+      </button>
+      {apps.map((a) => (
+        <button type="button" key={a} className={clsx('flow-app', app === a && 'on')} onClick={() => setApp(app === a ? '' : a)} title={appPath.get(a)}>
+          <AppIcon name={a} path={appPath.get(a)} size={18} /><span className="flow-app-name">{a}</span>
+          <span className="flow-app-count">{appCount.get(a) || 0}</span>
+        </button>
+      ))}
+    </nav>
+  );
   return (
-    <div className="hy-page flows-page">
+    <div className={clsx('hy-page flows-page', !console_ && 'with-apps')}>
       {panel}
+      {appList}
       <Card
         noPadding
         title={t('nav.connections')}
@@ -184,14 +205,11 @@ export default function ConnectionsPage() {
         <div className="flows-bar">
           <SegmentedControl items={viewTabs} value={view} onChange={setView} />
           <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
-          {!console_ && <Select className="flows-app" value={app} onChange={(e) => setApp(e.target.value)}
-            options={[{ value: '', label: t('flows.allApps') }, ...apps.map((a) => ({ value: a, label: a }))]} />}
           <Input className="flows-search" value={query} placeholder={t('app.search')} onChange={(e) => setQuery(e.target.value)} data-testid="flows-search" />
           {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
         </div>
         <Table
           id="flows"
-          view={listMode}
           columns={columns}
           data={rows}
           rowKey={(f) => String(f.id)}

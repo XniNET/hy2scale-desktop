@@ -1,0 +1,23 @@
+import { useState } from 'react';
+import clsx from 'clsx';
+
+/**
+ * A program's icon, served by the daemon from the program's file; when
+ * there is none, a round badge with the name's first letter in a colour
+ * taken from the name.
+ */
+export default function AppIcon({ name, path, size = 18, className }: { name?: string; path?: string; size?: number; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (path && failed !== path) {
+    return <img className={clsx('app-icon', className)} src={`/api/v1/apps/icon?path=${encodeURIComponent(path)}`} width={size} height={size}
+      alt="" loading="lazy" draggable={false} onError={() => setFailed(path)} />;
+  }
+  let h = 0;
+  for (const c of name || '') h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span className={clsx('app-icon letter', className)} aria-hidden="true"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.55), background: `hsl(${h} 55% 52%)` }}>
+      {(name || '?').charAt(0).toUpperCase()}
+    </span>
+  );
+}

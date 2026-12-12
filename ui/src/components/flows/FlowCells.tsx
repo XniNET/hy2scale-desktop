@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Tooltip } from '@hy2scale/ui';
 import type { FlowInfo } from '@/api';
 import { ruleText } from './flowUtils';
+import AppIcon from './AppIcon';
 
 /** An exit path as hops: G1 / X. */
 export function PathHops({ path }: { path: string }) {
@@ -92,9 +93,9 @@ export function DestCell({ f }: { f: FlowInfo }) {
 export function AppCell({ f }: { f: FlowInfo }) {
   if (!f.process) return <span className="text-muted">—</span>;
   return (
-    <span className="flow-dest" title={f.process_path || undefined}>
-      <b>{f.process}</b>
-      {f.pid ? <span className="flow-sub">{f.pid}</span> : null}
+    <span className="flow-app-cell" title={f.process_path || undefined}>
+      <AppIcon name={f.process} path={f.process_path} size={18} />
+      <span className="flow-dest"><b>{f.process}</b>{f.pid ? <span className="flow-sub">{f.pid}</span> : null}</span>
     </span>
   );
 }
