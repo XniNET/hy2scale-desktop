@@ -226,7 +226,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-info .net-addr{word-break:break-all}
 
 /* Public services page */
-.pub-page{display:flex;flex-direction:column;gap:16px}
 .pub-summary{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-secondary)}
 .pub-networks{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:12px;font-size:12.5px}
 .pub-list{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);font-size:12.5px;color:var(--text-muted)}

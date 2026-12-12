@@ -50,6 +50,7 @@
   "settings.restarted": "Service restarted",
   "settings.reveal": "Show in folder",
   "settings.saved": "Saved",
+  "settings.public": "Public services",
   "settings.service": "Service",
   "settings.servicePath": "Installed at",
   "settings.started": "Running for",

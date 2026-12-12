@@ -5,6 +5,7 @@ import { useGeneralForm, useNetworkForm } from '@/components/settings/forms';
 import GeneralTab from '@/components/settings/GeneralTab';
 import NetworkTab from '@/components/settings/NetworkTab';
 import ServiceTab from '@/components/settings/ServiceTab';
+import PublicTab from '@/components/settings/PublicTab';
 import AboutTab from '@/components/settings/AboutTab';
 
 export default function SettingsPage() {
@@ -17,6 +18,7 @@ export default function SettingsPage() {
     <TabbedPage title={t('nav.settings')} tabs={[
       { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} /> },
       { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} /> },
+      { key: 'public', label: t('settings.public'), render: () => <PublicTab /> },
       { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },
       { key: 'about', label: t('settings.about'), render: () => <AboutTab /> },
     ]} />

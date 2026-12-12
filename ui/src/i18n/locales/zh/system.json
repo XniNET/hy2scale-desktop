@@ -50,6 +50,7 @@
   "settings.restarted": "服务已重启",
   "settings.reveal": "在文件夹中显示",
   "settings.saved": "已保存",
+  "settings.public": "公共服务",
   "settings.service": "服务",
   "settings.servicePath": "安装位置",
   "settings.started": "已运行",
