@@ -48,6 +48,15 @@ type Status struct {
 	Traffic      TrafficNow                 `json:"traffic"`
 	// Reconcile: how the client keeps the system state.
 	Reconcile client.Stats `json:"reconcile"`
+	// PublicIP: this device's public addresses when it connects directly
+	// (the exit address of direct connections).
+	PublicIP PublicIP `json:"public_ip"`
+}
+
+// PublicIP: public addresses per family; a family not found is left out.
+type PublicIP struct {
+	IPv4 string `json:"ipv4,omitempty"`
+	IPv6 string `json:"ipv6,omitempty"`
 }
 
 // Capture modes.

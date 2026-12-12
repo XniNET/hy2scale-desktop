@@ -147,6 +147,17 @@ func (e *Engine) DialDNS(ctx context.Context, network string) (net.Conn, error) 
 	return e.res.dialUpstream(ctx, network, e.cfg.Load())
 }
 
+// LookupDirect resolves host for network ("ip", "ip4" or "ip6") through
+// the upstreams reached over the uplink whatever the capture mode, for the
+// daemon's own traffic that must leave directly (never through an exit).
+func (e *Engine) LookupDirect(ctx context.Context, network, host string) ([]netip.Addr, error) {
+	addresses, err := e.res.r.LookupNetIP(ctx, network, host)
+	for index := range addresses {
+		addresses[index] = addresses[index].Unmap()
+	}
+	return addresses, err
+}
+
 // LookupHost resolves host with the client's DNS routing mode.
 func (e *Engine) LookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	resolver := e.res.r

@@ -111,6 +111,7 @@ type Control struct {
 	overlay    overlayControl
 	rendezvous rendezvousControl
 	icons      appIcons
+	publicIP   *PublicIP
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -131,6 +132,9 @@ func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
 // Sample computes traffic rates and reconciles overlay system state until ctx ends.
 func (k *Control) Sample(ctx context.Context) {
 	go k.runPublicList(ctx)
+	if k.publicIP != nil {
+		go k.publicIP.Run(ctx)
+	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
@@ -174,6 +178,7 @@ func (k *Control) Status() api.Status {
 	s.Traffic = k.now
 	k.tmu.Unlock()
 	s.Traffic.Traffic = k.c.Traffic()
+	s.PublicIP = k.publicIPStatus()
 	return s
 }
 

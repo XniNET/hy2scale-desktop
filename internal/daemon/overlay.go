@@ -33,6 +33,7 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
 	manager.SetMembershipSaver(k.saveOverlayMembership)
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
+	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
 	if err := manager.Apply(file.Overlay.Clone()); err != nil {
 		manager.Close()
 		log.Print("[overlay] invalid startup configuration")
