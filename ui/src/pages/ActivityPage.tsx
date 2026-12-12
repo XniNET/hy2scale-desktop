@@ -1,15 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import TabbedPage from '@/components/TabbedPage';
+import { useLocation, useNavigate } from 'react-router-dom';
 import ConnectionsPage from '@/pages/ConnectionsPage';
 import LogsPage from '@/pages/LogsPage';
+import { AreaList, useLayout } from '@/shell/area';
 
-/** Activity: the connections and the logs, as two sub-pages. */
+/**
+ * Activity: the connections (/activity) or the logs (/activity/logs). In
+ * the tabs layout the title bar's Activity button switches between them;
+ * in the console layout the area panel lists both.
+ */
 export default function ActivityPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const logs = useLocation().pathname.startsWith('/activity/logs');
+  const console_ = useLayout() === 'console';
   return (
-    <TabbedPage title={t('nav.activity')} tabs={[
-      { key: 'connections', label: t('nav.connections'), render: () => <ConnectionsPage /> },
-      { key: 'logs', label: t('nav.logs'), render: () => <LogsPage /> },
-    ]} />
+    <>
+      {console_ && (
+        <AreaList title={t('nav.activity')} groups={[{ key: 'sub', items: [
+          { key: 'connections', label: t('nav.connections'), active: !logs, onClick: () => navigate('/activity') },
+          { key: 'logs', label: t('nav.logs'), active: logs, onClick: () => navigate('/activity/logs') },
+        ] }]} />
+      )}
+      {logs ? <LogsPage /> : <ConnectionsPage />}
+    </>
   );
 }

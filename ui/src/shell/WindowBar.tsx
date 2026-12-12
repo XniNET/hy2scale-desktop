@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -42,24 +43,57 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   const mac = app && info?.os === 'darwin';
   const win = app && info?.os === 'windows';
   // The selected page shows its name; the others are icons with a tooltip.
-  // Every name gets the width of the longest, so while one name opens and
-  // the other closes on the same curve the row keeps its width and stays put.
+  // Every name slot has the width of the longest name, and on a switch the
+  // old slot closes while the new one opens in whole pixels that always add
+  // up to that width: the centred row never moves.
   const navRef = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
+  const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
   const pages = [...mainNav, ...endNav];
-  const names = pages.map((k) => t(`nav.${k}`)).join('|');
+  // Activity shows its sub-page; pressing it again switches to the other.
+  const label = (k: string) => t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`);
+  const measure = [...pages.map((k) => t(`nav.${k}`)), t('nav.connections'), t('nav.logs')];
   useLayoutEffect(() => {
     const spans = navRef.current?.querySelectorAll<HTMLElement>('.wb-tab-measure');
     if (spans) setNameW(Math.ceil(Math.max(0, ...Array.from(spans, (x) => x.offsetWidth))));
-  }, [names, layout]);
+  }, [measure.join('|'), layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prev = useRef(active);
+  useLayoutEffect(() => {
+    const from = prev.current;
+    prev.current = active;
+    const nav = navRef.current;
+    if (!nav || !nameW || !from || from === active) return;
+    const slot = (k?: string) => nav.querySelector<HTMLElement>(`[data-nav="${k}"] .wb-tab-name`);
+    const a = slot(from), b = slot(active);
+    if (!a || !b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const full = nameW + 7;
+    const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / 280);
+      const open = Math.round(full * ease(p));
+      b.style.width = `${open}px`;
+      a.style.width = `${full - open}px`;
+      if (p < 1) raf = requestAnimationFrame(step);
+      else { a.style.width = ''; b.style.width = ''; }
+    };
+    step(t0);
+    return () => { cancelAnimationFrame(raf); a.style.width = ''; b.style.width = ''; };
+  }, [active, nameW]);
+  const press = (k: string) => {
+    if (k === 'activity' && active === 'activity') navigate(logs ? '/activity' : '/activity/logs');
+    else onNavigate(k);
+  };
   const tab = (k: string) => {
     const Icon = navIcons[k];
     const on = active === k;
+    const next = k === 'activity' && on ? t(logs ? 'nav.connections' : 'nav.logs') : undefined;
     return (
-      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => onNavigate(k)} data-nav={k}
-        title={on ? undefined : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
-        <Icon size={16} /><span className="wb-tab-name"><span>{t(`nav.${k}`)}</span></span>
-        <span className="wb-tab-measure" aria-hidden="true">{t(`nav.${k}`)}</span>
+      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k}
+        title={on ? next : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
+        <Icon size={16} /><span className="wb-tab-name"><span>{label(k)}</span></span>
       </button>
     );
   };
@@ -70,7 +104,10 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
       {bare ? null : layout === 'tabs' ? (
         <>
           <span className="wb-fill" />
-          <nav className="wb-tabs" ref={navRef} style={{ '--wb-name-w': `${nameW}px` } as React.CSSProperties}>{pages.map(tab)}</nav>
+          <nav className="wb-tabs" ref={navRef} style={{ '--wb-name-w': `${nameW}px` } as React.CSSProperties}>
+            {pages.map(tab)}
+            {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
+          </nav>
           <span className="wb-fill" />
           <button type="button" className="wb-icon" title={`${t('search.title')} (Ctrl K)`} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
         </>

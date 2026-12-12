@@ -7,9 +7,9 @@ function ToNetwork() {
   return <Navigate to="/network" replace state={location.state} />;
 }
 // Connections and logs are the two sub-pages of Activity.
-function ToActivity({ tab }: { tab: string }) {
+function ToActivity({ to }: { to: string }) {
   const location = useLocation();
-  return <Navigate to="/activity" replace state={{ ...(location.state as object | null), tab }} />;
+  return <Navigate to={to} replace state={location.state} />;
 }
 import { useLive } from '@/store/live';
 import MainLayout from '@/components/MainLayout';
@@ -54,9 +54,9 @@ export default function App() {
           <Route path="/nodes" element={<Navigate to="/network" replace />} />
           <Route path="/members" element={<MembersPage />} />
           <Route path="/rules" element={<RulesPage />} />
-          <Route path="/activity" element={<ActivityPage />} />
-          <Route path="/connections" element={<ToActivity tab="connections" />} />
-          <Route path="/logs" element={<ToActivity tab="logs" />} />
+          <Route path="/activity/*" element={<ActivityPage />} />
+          <Route path="/connections" element={<ToActivity to="/activity" />} />
+          <Route path="/logs" element={<ToActivity to="/activity/logs" />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Routes>
