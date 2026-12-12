@@ -6,6 +6,11 @@ function ToNetwork() {
   const location = useLocation();
   return <Navigate to="/network" replace state={location.state} />;
 }
+// Connections and logs are the two sub-pages of Activity.
+function ToActivity({ tab }: { tab: string }) {
+  const location = useLocation();
+  return <Navigate to="/activity" replace state={{ ...(location.state as object | null), tab }} />;
+}
 import { useLive } from '@/store/live';
 import MainLayout from '@/components/MainLayout';
 import ServiceGate from '@/components/ServiceGate';
@@ -16,9 +21,7 @@ const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
 const NodesPage = lazy(() => import('@/pages/NodesPage'));
 const MembersPage = lazy(() => import('@/pages/MembersPage'));
 const RulesPage = lazy(() => import('@/pages/RulesPage'));
-const ConnectionsPage = lazy(() => import('@/pages/ConnectionsPage'));
-const LogsPage = lazy(() => import('@/pages/LogsPage'));
-const ToolsPage = lazy(() => import('@/pages/ToolsPage'));
+const ActivityPage = lazy(() => import('@/pages/ActivityPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const TrayPage = lazy(() => import('@/pages/TrayPage'));
 
@@ -51,9 +54,9 @@ export default function App() {
           <Route path="/nodes" element={<Navigate to="/network" replace />} />
           <Route path="/members" element={<MembersPage />} />
           <Route path="/rules" element={<RulesPage />} />
-          <Route path="/connections" element={<ConnectionsPage />} />
-          <Route path="/logs" element={<LogsPage />} />
-          <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/activity" element={<ActivityPage />} />
+          <Route path="/connections" element={<ToActivity tab="connections" />} />
+          <Route path="/logs" element={<ToActivity tab="logs" />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Routes>

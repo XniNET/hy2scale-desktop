@@ -1,5 +1,5 @@
 import {
-  IconLayoutDashboard, IconWaypoints, IconUsers, IconSplit, IconArrowLeftRight, IconScrollText, IconWrench, IconSettings,
+  IconLayoutDashboard, IconWaypoints, IconUsers, IconSplit, IconActivity, IconSettings,
   type IconComponent,
 } from '@hy2scale/ui';
 
@@ -10,14 +10,12 @@ export const navIcons: Record<string, IconComponent> = {
   network: IconWaypoints,
   members: IconUsers,
   rules: IconSplit,
-  connections: IconArrowLeftRight,
-  logs: IconScrollText,
-  tools: IconWrench,
+  activity: IconActivity,
   settings: IconSettings,
 };
 export const navPaths: Record<string, string> = {
   overview: '/overview', network: '/network', members: '/members', rules: '/rules',
-  connections: '/connections', logs: '/logs', tools: '/tools', settings: '/settings',
+  activity: '/activity', settings: '/settings',
 };
-export const mainNav = ['overview', 'network', 'members', 'rules', 'connections', 'logs'];
-export const endNav = ['tools', 'settings'];
+export const mainNav = ['overview', 'network', 'members', 'rules', 'activity'];
+export const endNav = ['settings'];

@@ -44,6 +44,38 @@
 .wb-brand img,.wb-brand svg{width:18px;height:18px}
 .wb-lights{width:68px;flex-shrink:0}
 .wb-fill{flex:1;align-self:stretch}
+.wb-tabs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:2px}
+.wb-tab{display:flex;align-items:center;height:30px;padding:0 8px;border:none;background:none;border-radius:999px;cursor:pointer;color:var(--text-muted);font-size:13px;font-weight:600;white-space:nowrap;font-family:inherit;transition:background .2s,color .2s,padding .2s}
+.wb-tab svg{flex-shrink:0}
+.wb-tab:hover{color:var(--text)}
+.wb-tab-name{max-width:0;overflow:hidden;opacity:0;transition:max-width .25s ease,opacity .2s,margin .25s}
+.wb-tab.active{background:var(--primary-light);color:var(--primary);padding:0 13px 0 11px}
+.wb-tab.active .wb-tab-name{max-width:120px;opacity:1;margin-left:7px}
+.wb-icon{width:28px;height:28px}
+.area-panel-list{display:flex;flex-direction:column;gap:2px;padding:8px}
+.area-panel-group{display:flex;flex-direction:column;gap:2px}
+.area-panel-group+.area-panel-group{margin-top:6px}
+.area-panel-label{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted)}
+.area-panel-item{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 10px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text);font-size:13px;position:relative;outline:none}
+.area-panel-item:hover,.area-panel-item:focus-visible{background:var(--surface-hover)}
+.area-panel-item.static{cursor:default}
+.area-panel-item.active{background:var(--primary-light);color:var(--primary);font-weight:600}
+.area-panel-item.active::before{content:'';position:absolute;left:0;top:25%;height:50%;width:3px;border-radius:2px;background:var(--primary)}
+.area-panel-item.muted{color:var(--text-muted)}
+.area-panel-item>svg{flex-shrink:0;opacity:.75}
+.area-panel-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.area-panel-item .meta{font-family:var(--mono);font-size:11.5px;color:var(--text-muted);font-weight:400;flex-shrink:0}
+.area-panel-end{display:flex;align-items:center;flex-shrink:0}
+.area-panel-empty{padding:16px 10px;color:var(--text-muted);font-size:12.5px}
+.area-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--dot-off)}
+.area-dot.green{background:var(--green)}.area-dot.red{background:var(--red)}.area-dot.orange{background:var(--orange)}
+
+/* ====== Title bar ====== */
+.wb{height:44px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--surface);border-bottom:1px solid var(--border);user-select:none;-webkit-user-select:none;position:relative;z-index:60}
+.wb-brand{display:flex;align-items:center;padding:0 4px 0 2px}
+.wb-brand img,.wb-brand svg{width:18px;height:18px}
+.wb-lights{width:68px;flex-shrink:0}
+.wb-fill{flex:1;align-self:stretch}
 .wb-tabs{display:flex;align-items:center;gap:2px;margin-left:8px;min-width:0;overflow:hidden}
 .wb-tab{display:flex;align-items:center;gap:7px;height:30px;padding:0 11px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);font-size:13px;font-weight:500;white-space:nowrap;position:relative;font-family:inherit}
 .wb-tab svg{opacity:.7;flex-shrink:0}
@@ -112,10 +144,6 @@
 .palette-item.on{background:var(--primary-light);color:var(--primary)}
 .palette-empty{padding:24px;text-align:center;color:var(--text-muted);font-size:13px}
 
-@media (max-width:900px){
-  .wb-tab span{display:none}
-  .wb-tab{padding:0 9px}
-}
 @keyframes wbFade{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 
 /* ====== Tray popover ====== */
@@ -174,7 +202,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .win-body .hy-sidebar.collapsed .hy-sidebar-section::after{top:6px}
 .win-body .hy-sidebar.collapsed .hy-sidebar-label{display:none}
 .win-body .hy-sidebar.collapsed .hy-sidebar-item::before{left:-6px}
-.tool-anchor,.net-anchor{scroll-margin-top:16px;display:flex;flex-direction:column}
+.net-anchor{scroll-margin-top:16px;display:flex;flex-direction:column}
 .net-modal-body{margin:-4px 0 -8px}
 .net-modal-body .net-info{padding:0 0 12px}
 .net-modal-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;justify-content:flex-end}

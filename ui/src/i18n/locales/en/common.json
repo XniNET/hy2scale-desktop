@@ -95,7 +95,6 @@
   "nav.overview": "Overview",
   "nav.rules": "Rules",
   "nav.settings": "Settings",
-  "nav.tools": "Tools",
   "overview.noData": "No data",
   "overview.range.d1": "60d",
   "overview.range.h1": "60h",
@@ -137,5 +136,6 @@
   "tray.quit": "Quit",
   "window.close": "Close",
   "window.maximise": "Maximise",
-  "window.minimise": "Minimise"
+  "window.minimise": "Minimise",
+  "nav.activity": "Activity"
 }

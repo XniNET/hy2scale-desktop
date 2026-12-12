@@ -95,7 +95,6 @@
   "nav.overview": "개요",
   "nav.rules": "규칙",
   "nav.settings": "설정",
-  "nav.tools": "도구",
   "overview.noData": "데이터 없음",
   "overview.range.d1": "60일",
   "overview.range.h1": "60시간",
@@ -137,5 +136,6 @@
   "tray.quit": "종료",
   "window.close": "닫기",
   "window.maximise": "최대화",
-  "window.minimise": "최소화"
+  "window.minimise": "최소화",
+  "nav.activity": "활동"
 }

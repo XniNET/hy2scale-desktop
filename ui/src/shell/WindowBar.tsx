@@ -40,11 +40,14 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   const app = inAppWindow();
   const mac = app && info?.os === 'darwin';
   const win = app && info?.os === 'windows';
+  // The selected page shows its name; the others are icons with a tooltip.
   const tab = (k: string) => {
     const Icon = navIcons[k];
+    const on = active === k;
     return (
-      <button type="button" key={k} className={clsx('wb-tab', active === k && 'active')} onClick={() => onNavigate(k)} data-nav={k}>
-        <Icon size={15} /><span>{t(`nav.${k}`)}</span>
+      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => onNavigate(k)} data-nav={k}
+        title={on ? undefined : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
+        <Icon size={16} /><span className="wb-tab-name">{t(`nav.${k}`)}</span>
       </button>
     );
   };
@@ -54,13 +57,10 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
       {bare ? <span className="wb-fill" /> : <ModeCapsule />}
       {bare ? null : layout === 'tabs' ? (
         <>
-          <nav className="wb-tabs">{mainNav.map(tab)}</nav>
+          <span className="wb-fill" />
+          <nav className="wb-tabs">{[...mainNav, ...endNav].map(tab)}</nav>
           <span className="wb-fill" />
           <button type="button" className="wb-icon" title={`${t('search.title')} (Ctrl K)`} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
-          {endNav.map((k) => {
-            const Icon = navIcons[k];
-            return <button type="button" key={k} className={clsx('wb-icon', active === k && 'active')} title={t(`nav.${k}`)} onClick={() => onNavigate(k)} data-nav={k}><Icon size={16} /></button>;
-          })}
         </>
       ) : (
         <>

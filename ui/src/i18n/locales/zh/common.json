@@ -95,7 +95,6 @@
   "nav.overview": "概览",
   "nav.rules": "规则",
   "nav.settings": "设置",
-  "nav.tools": "工具",
   "overview.noData": "暂无数据",
   "overview.range.d1": "60天",
   "overview.range.h1": "60小时",
@@ -137,5 +136,6 @@
   "tray.quit": "退出",
   "window.close": "关闭",
   "window.maximise": "最大化",
-  "window.minimise": "最小化"
+  "window.minimise": "最小化",
+  "nav.activity": "活动"
 }
