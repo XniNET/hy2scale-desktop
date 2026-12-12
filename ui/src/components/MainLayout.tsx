@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence } from 'framer-motion';
@@ -61,6 +61,11 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
   useStaggerIn(pageRef, active, layout === 'tabs');
+  // another page (or sub-page) starts at its top, not where the last was scrolled to
+  useLayoutEffect(() => {
+    const scroller = pageRef.current?.closest('.win-content');
+    if (scroller) scroller.scrollTop = 0;
+  }, [location.pathname]);
   const page = (
     <div className="page-enter" key={active} ref={pageRef}>
       <ServiceUpdateBar />

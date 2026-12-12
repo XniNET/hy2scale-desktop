@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
-import { IconSearch, IconServer, IconSplit, IconSettings, IconWaypoints, IconPower, IconUsers } from '@hy2scale/ui';
+import { IconSearch, IconServer, IconSplit, IconSettings, IconWaypoints, IconUsers } from '@hy2scale/ui';
 import { useNetworks } from '@/hooks/useNetworks';
-import { connect, disconnect } from '@/api';
 import { useConfig } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit/topology';
 import { PathHops } from '@/components/flows/FlowCells';
@@ -19,7 +18,8 @@ interface Item { key: string; group: string; label: ReactNode; sub?: ReactNode; 
  * before the input and the search covers that page (a list page is
  * filtered as you type); Backspace at the start of the input removes the
  * tag, as it would a character, and the search covers everything: pages,
- * gateways, node paths, members, rule sets, settings, actions.
+ * gateways, node paths, members, rule sets, settings. It only takes you
+ * somewhere; it does nothing else.
  */
 export default function SearchPalette({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -59,8 +59,6 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
     }
     for (const s of doc?.config.policy?.policies || []) out.push({ key: `set:${s.id}`, group: t('nav.rules'), label: s.name, text: s.name, icon: <IconSplit size={14} />, run: go('/rules') });
     for (const k of ['general', 'network', 'public', 'service', 'about']) out.push({ key: `set-tab:${k}`, group: t('nav.settings'), label: t(`settings.${k}`), text: t(`settings.${k}`), icon: <IconSettings size={14} />, run: go('/settings', { tab: k }) });
-    out.push({ key: 'act:connect', group: t('search.actions'), label: t('search.connect'), text: t('search.connect'), icon: <IconPower size={14} />, run: () => { connect(); onClose(); } });
-    out.push({ key: 'act:disconnect', group: t('search.actions'), label: t('search.disconnect'), text: t('search.disconnect'), icon: <IconPower size={14} />, run: () => { disconnect(); onClose(); } });
     return out;
   }, [doc, topo, nets, t, navigate, onClose]);
 
@@ -69,7 +67,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
     if (scoped && scope) {
       return (scope.results?.(s) ?? []).slice(0, 40).map((x) => ({ ...x, group: '', text: '', run: () => { x.run(); onClose(); } }));
     }
-    return (s ? items.filter((i) => i.text.toLowerCase().includes(s)) : items.filter((i) => i.key.startsWith('page:') || i.key.startsWith('act:'))).slice(0, 40);
+    return (s ? items.filter((i) => i.text.toLowerCase().includes(s)) : items.filter((i) => i.key.startsWith('page:'))).slice(0, 40);
   }, [items, q, scoped, scope, onClose]);
   // on a filtered list, Enter keeps the filter: nothing is picked until the arrows pick it
   useEffect(() => setSel(filters ? -1 : 0), [q, filters]);
