@@ -55,12 +55,23 @@ export interface RendezvousGitHub {
   error: string;
 }
 
+/** A kind of service with its own switch. */
+export interface RendezvousKindView {
+  kind: RendezvousKind;
+  /** not switched off, and at least one usable endpoint is on */
+  enabled: boolean;
+  /** no endpoint of this kind may be used (none, all need permission, or all denied) */
+  locked: boolean;
+  count: number;
+}
+
 export interface Rendezvous {
   /** the device never uses public services */
   never_public: boolean;
   /** release builds cannot enable endpoints that need permission */
   permission_mode: 'release' | 'dev';
   endpoints: RendezvousEndpoint[];
+  kinds: RendezvousKindView[];
   networks: RendezvousNetwork[];
   github: RendezvousGitHub;
 }
@@ -69,6 +80,9 @@ export const getRendezvous = () => daemon.get<Rendezvous>('/rendezvous');
 export const patchRendezvous = (p: { never_public: boolean }) => daemon.patch<void>('/rendezvous', p);
 /** Fetch the public-services list now. */
 export const refreshPublicList = () => daemon.post<void>('/rendezvous/refresh', {});
+/** Switch a kind of service on or off as a whole. */
+export const setKindEnabled = (kind: RendezvousKind, enabled: boolean) =>
+  daemon.patch<void>(`/rendezvous/kinds/${encodeURIComponent(kind)}`, { enabled });
 export const setEndpointEnabled = (id: string, enabled: boolean) =>
   daemon.patch<void>(`/rendezvous/endpoints/${encodeURIComponent(id)}`, { enabled });
 export const addEndpoint = (kind: 'nostr' | 'mqtt', address: string) => daemon.post<RendezvousEndpoint>('/rendezvous/endpoints', { kind, address });

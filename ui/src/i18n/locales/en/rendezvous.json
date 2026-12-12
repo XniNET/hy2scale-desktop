@@ -13,5 +13,10 @@
   "pub.source.signed": "Using the published list",
   "pub.title": "Public rendezvous",
   "pub.unavailable": "The service does not offer public rendezvous yet.",
-  "pub.use": "Use public services"
+  "pub.use": "Use public services",
+  "pub.services": "Services",
+  "pub.needsPermission": "Needs permission",
+  "pub.kind.dht": "DHT",
+  "pub.kind.nostr": "Nostr",
+  "pub.kind.mqtt": "MQTT"
 }

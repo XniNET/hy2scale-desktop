@@ -13,5 +13,10 @@
   "pub.source.signed": "게시된 목록 사용 중",
   "pub.title": "공용 랑데부",
   "pub.unavailable": "서비스가 아직 공용 랑데부를 지원하지 않습니다.",
-  "pub.use": "공용 서비스 사용"
+  "pub.use": "공용 서비스 사용",
+  "pub.services": "서비스",
+  "pub.needsPermission": "허가 필요",
+  "pub.kind.dht": "DHT",
+  "pub.kind.nostr": "Nostr",
+  "pub.kind.mqtt": "MQTT"
 }

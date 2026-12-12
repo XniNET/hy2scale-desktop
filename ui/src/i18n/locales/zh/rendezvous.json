@@ -13,5 +13,10 @@
   "pub.source.signed": "使用发布的名单",
   "pub.title": "公共相会",
   "pub.unavailable": "服务尚未提供公共相会。",
-  "pub.use": "使用公共服务"
+  "pub.use": "使用公共服务",
+  "pub.services": "服务",
+  "pub.needsPermission": "待许可",
+  "pub.kind.dht": "DHT",
+  "pub.kind.nostr": "Nostr",
+  "pub.kind.mqtt": "MQTT"
 }

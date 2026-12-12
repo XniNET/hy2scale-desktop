@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Toggle, useToast } from '@hy2scale/ui';
-import { getRendezvous, patchRendezvous, refreshPublicList, setNetworkPublic, type Rendezvous } from '@/api/rendezvous';
+import { getRendezvous, patchRendezvous, refreshPublicList, setKindEnabled, setNetworkPublic, type Rendezvous } from '@/api/rendezvous';
 
 /**
  * Public rendezvous: whether client-network members may use public
@@ -30,6 +30,8 @@ export default function PublicTab() {
   }
   if (!data) return null;
   const gh = data.github;
+  // STUN has no switch of its own: it only serves the services above.
+  const kinds = (data.kinds ?? []).filter((k) => k.kind !== 'stun' && k.count > 0);
 
   return (
     <Card title={t('pub.title')} actions={
@@ -40,6 +42,16 @@ export default function PublicTab() {
       <div className="pub-summary">
         <span>{t(data.never_public ? 'pub.offSummary' : 'pub.onSummary')}</span>
       </div>
+      {kinds.length > 0 && (
+        <div className="pub-networks">
+          <span className="text-muted">{t('pub.services')}</span>
+          {kinds.map((k) => (
+            <label key={k.kind} className="net-switch" title={k.locked ? t('pub.needsPermission') : undefined}>{t(`pub.kind.${k.kind}`)}
+              <Toggle size="sm" checked={k.enabled && !k.locked} disabled={k.locked || data.never_public} aria-label={t(`pub.kind.${k.kind}`)}
+                onChange={(e) => run(setKindEnabled(k.kind, e.target.checked))} /></label>
+          ))}
+        </div>
+      )}
       {data.networks.length > 0 && (
         <div className="pub-networks">
           <span className="text-muted">{t('pub.networks')}</span>
