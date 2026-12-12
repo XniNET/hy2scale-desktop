@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { HoverCard, HoverTip, IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { AnimatePresence, motion } from 'framer-motion';
+import { HoverTip, IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -94,24 +95,25 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   };
   const tab = (k: string) => {
     const on = active === k;
-    const Icon = k === 'activity' && on ? subs[logs ? 1 : 0].Icon : navIcons[k];
-    const button = (
-      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
-        <Icon size={16} /><span className="wb-tab-name"><span>{label(k)}</span></span>
-      </button>
+    const sub = k === 'activity' && on ? subs[logs ? 1 : 0] : null;
+    const Icon = sub ? sub.Icon : navIcons[k];
+    // Activity's sub-page changes in place: the icon and the name slide
+    // up and out while the next ones come in from below.
+    const swap = (key: string, node: React.ReactNode) => (
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span key={key} className="wb-swap" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>{node}</motion.span>
+      </AnimatePresence>
     );
-    if (k === 'activity') {
-      return (
-        <HoverCard key={k} className="wb-menu" content={(close) => subs.map(({ key, to, Icon: SubIcon }) => (
-          <div key={key} role="button" tabIndex={0} className={clsx('wb-menu-row', on && (key === 'logs') === logs && 'on')}
-            onClick={() => { close(); navigate(to); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { close(); navigate(to); } }}>
-            <SubIcon size={15} /><span>{t(`nav.${key}`)}</span>
-          </div>
-        ))}>{button}</HoverCard>
-      );
-    }
-    return <HoverTip key={k} label={t(`nav.${k}`)} disabled={on}>{button}</HoverTip>;
+    const tip = k === 'activity' && on ? t('nav.switchTo', { page: t(logs ? 'nav.connections' : 'nav.logs') }) : t(`nav.${k}`);
+    return (
+      <HoverTip key={k} label={tip} disabled={on && k !== 'activity'}>
+        <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
+          {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
+          <span className="wb-tab-name"><span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span></span>
+        </button>
+      </HoverTip>
+    );
   };
   return (
     <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} data-drag data-testid="window-bar">

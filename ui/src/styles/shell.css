@@ -47,6 +47,8 @@
 .wb-tabs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:2px}
 .wb-tab{position:relative;display:flex;align-items:center;height:30px;padding:0 8px;border:none;background:none;border-radius:999px;cursor:pointer;color:var(--text-muted);font-size:13px;font-weight:600;white-space:nowrap;font-family:inherit;transition:background .28s ease,color .28s ease}
 .wb-tab svg{flex-shrink:0}
+.wb-swap{display:inline-flex;align-items:center;justify-content:center}
+.wb-tab .wb-tab-name>span{overflow:hidden}
 .wb-tab:hover{color:var(--text)}
 /* the name's slot opens and closes on one curve: the row's width stays the same */
 .wb-tab-name{display:flex;width:0;overflow:hidden}
@@ -54,10 +56,6 @@
 .wb-tab.active{background:var(--primary-light);color:var(--primary)}
 .wb-tab.active .wb-tab-name{width:calc(var(--wb-name-w,0px) + 7px)}
 .wb-tab.active .wb-tab-name>span{opacity:1;transition:opacity .2s ease .08s}
-.wb-menu{min-width:140px}
-.wb-menu-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--radius-sm);font-size:13px;color:var(--text-secondary);cursor:pointer;white-space:nowrap}
-.wb-menu-row:hover{background:var(--surface-hover);color:var(--text)}
-.wb-menu-row.on{background:var(--primary-light);color:var(--primary);font-weight:600}
 .wb-tab-measure{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;font-size:13px;font-weight:600;white-space:nowrap}
 .wb-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);flex-shrink:0}
 .wb-icon:hover,.wb-icon.active{background:var(--primary-light);color:var(--primary)}
