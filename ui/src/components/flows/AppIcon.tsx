@@ -6,11 +6,14 @@ import clsx from 'clsx';
  * there is none, a round badge with the name's first letter in a colour
  * taken from the name.
  */
+// programs without an icon, so their icon is not asked for again
+const missing = new Set<string>();
+
 export default function AppIcon({ name, path, size = 18, className }: { name?: string; path?: string; size?: number; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
-  if (path && failed !== path) {
+  if (path && failed !== path && !missing.has(path)) {
     return <img className={clsx('app-icon', className)} src={`/api/v1/apps/icon?path=${encodeURIComponent(path)}`} width={size} height={size}
-      alt="" loading="lazy" draggable={false} onError={() => setFailed(path)} />;
+      alt="" loading="lazy" draggable={false} onError={() => { missing.add(path); setFailed(path); }} />;
   }
   let h = 0;
   for (const c of name || '') h = (h * 31 + c.charCodeAt(0)) % 360;

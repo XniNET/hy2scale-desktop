@@ -126,8 +126,13 @@ function open() {
   };
 }
 
-/** Starts the stream (once, at startup). */
+/**
+ * Starts the stream (once, at startup), flows included from the start so
+ * the connection list is there the moment it is opened.
+ */
 export function startLive() {
+  if (es) return;
+  subscribeFlows();
   if (!es) open();
 }
 

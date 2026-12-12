@@ -26,8 +26,10 @@ interface Placed { style: CSSProperties; origin: string }
 function place(trigger: DOMRect, w: number, h: number, side: HoverSide, gap: number): Placed {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 8;
   let s = side;
-  if (s === 'bottom' && trigger.bottom + gap + h > vh - pad) s = 'top';
-  else if (s === 'top' && trigger.top - gap - h < pad) s = 'bottom';
+  const below = vh - pad - (trigger.bottom + gap), above = trigger.top - gap - pad;
+  // flip only to a side where it fits; when neither does, stay and be kept in view below
+  if (s === 'bottom' && h > below && h <= above) s = 'top';
+  else if (s === 'top' && h > above && h <= below) s = 'bottom';
   else if (s === 'right' && trigger.right + gap + w > vw - pad) s = 'left';
   else if (s === 'left' && trigger.left - gap - w < pad) s = 'right';
   const clamp = (v: number, max: number) => Math.min(Math.max(v, pad), Math.max(pad, max - pad));
@@ -35,6 +37,7 @@ function place(trigger: DOMRect, w: number, h: number, side: HoverSide, gap: num
   if (s === 'bottom' || s === 'top') {
     x = clamp(trigger.left + trigger.width / 2 - w / 2, vw - w);
     y = s === 'bottom' ? trigger.bottom + gap : trigger.top - gap - h;
+    y = Math.max(pad, Math.min(y, vh - pad - h));
   } else {
     y = clamp(trigger.top + trigger.height / 2 - h / 2, vh - h);
     x = s === 'right' ? trigger.right + gap : trigger.left - gap - w;

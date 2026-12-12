@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 // The gateways are the roots of the network page (old links keep their state).
@@ -17,13 +17,23 @@ import ServiceGate from '@/components/ServiceGate';
 import WindowBar from '@/shell/WindowBar';
 import { inAppWindow } from '@/shell/native';
 
-const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
-const NodesPage = lazy(() => import('@/pages/NodesPage'));
-const MembersPage = lazy(() => import('@/pages/MembersPage'));
-const RulesPage = lazy(() => import('@/pages/RulesPage'));
-const ActivityPage = lazy(() => import('@/pages/ActivityPage'));
-const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
-const TrayPage = lazy(() => import('@/pages/TrayPage'));
+// Pages load on demand; a page whose file is gone (the app was rebuilt
+// under an open window) reloads the window once instead of failing.
+function page<T extends ComponentType<object>>(load: () => Promise<{ default: T }>) {
+  pageLoaders.push(load);
+  return lazy(() => load().catch((e) => {
+    if (!sessionStorage.getItem('hy-reloaded')) { sessionStorage.setItem('hy-reloaded', '1'); location.reload(); }
+    throw e;
+  }));
+}
+const pageLoaders: (() => Promise<unknown>)[] = [];
+const OverviewPage = page(() => import('@/pages/OverviewPage'));
+const NodesPage = page(() => import('@/pages/NodesPage'));
+const MembersPage = page(() => import('@/pages/MembersPage'));
+const RulesPage = page(() => import('@/pages/RulesPage'));
+const ActivityPage = page(() => import('@/pages/ActivityPage'));
+const SettingsPage = page(() => import('@/pages/SettingsPage'));
+const TrayPage = page(() => import('@/pages/TrayPage'));
 
 export default function App() {
   const daemonDown = useLive((s) => s.daemonDown);
@@ -34,6 +44,12 @@ export default function App() {
   useEffect(() => {
     document.title = name ? `${name} - hy2scale` : 'hy2scale';
   }, [name]);
+  // once the window is up, fetch every page ahead so opening one is instant
+  useEffect(() => {
+    sessionStorage.removeItem('hy-reloaded');
+    const idle = (window as Window & { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 800));
+    idle(() => { for (const load of pageLoaders) load().catch(() => {}); });
+  }, []);
 
   // The tray popover is its own window: no title bar, no navigation.
   if (tray && ready) return <Suspense fallback={null}><TrayPage /></Suspense>;
