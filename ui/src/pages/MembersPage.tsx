@@ -16,6 +16,7 @@ import {
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
+import { useListView } from '@/store/listView';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
@@ -41,11 +42,14 @@ export default function MembersPage() {
   const choose = (id: string, device: string | null = null) => { setPick(id); setMember(device); };
   const a = useNetworkActions(choose);
   const openDialog = (kind: Dialog, net: ClientNetwork) => setDialog({ kind, id: net.id });
-  // the page's own actions in the title bar: invite to the room shown, join or create one
+  const [listMode, listAction] = useListView('members');
+  // the page's own actions in the title bar: invite to the room shown, join
+  // or create one, table or cards
   usePageActions('members', [
     n && can(n, 'invite') && n.state !== 'left' && n.state !== 'removed'
       && { key: 'invite', icon: <IconLink size={16} />, label: t('net.invite'), testId: 'net-invite', onClick: () => a.invite(n) },
     { key: 'add', icon: <IconPlus size={16} />, label: t('net.add'), testId: 'net-add', onClick: a.join },
+    listAction,
   ]);
   const dn = nets.find((x) => x.id === dialog.id) ?? null;
 
@@ -95,7 +99,7 @@ export default function MembersPage() {
         </>}>{null}</Card>
       )}
 
-      {n ? <NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} />
+      {n ? <NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} view={listMode} />
         : !isLoading && console_ && (
           <Card title={t('nav.members')} actions={<>
             <Button size="sm" onClick={a.join}>{t('net.join')}</Button>
@@ -256,8 +260,8 @@ function EventsModal({ n, onClose }: { n: ClientNetwork | null; onClose: () => v
 }
 
 /** One room's members; a click opens a member's details and what can be done with it. */
-function NetworkView({ n, a, member, setMember }: {
-  n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void;
+function NetworkView({ n, a, member, setMember, view }: {
+  n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void; view: 'table' | 'cards';
 }) {
   const { t } = useTranslation();
   const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
@@ -300,7 +304,7 @@ function NetworkView({ n, a, member, setMember }: {
       <Admissions n={n} />
       <Card title={t('net.members')} count={others(n).length} noPadding>
         <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
-          data={list} onRowClick={(m) => { if (m.path !== 'local') setMember(m.device); }} />
+          data={list} view={view} onRowClick={(m) => setMember(m.device)} />
       </Card>
       <MemberModal n={n} m={shown} a={a} onClose={() => setMember(null)} />
     </>
@@ -311,24 +315,25 @@ function NetworkView({ n, a, member, setMember }: {
 function MemberModal({ n, m, a, onClose }: { n: ClientNetwork; m: ClientMember | null; a: NetworkActions; onClose: () => void }) {
   const { t } = useTranslation();
   const cap = useCaptureMode();
-  const canExit = !!m?.name && m.allow_exit && m.online && cap.modes;
+  const self = m?.path === 'local';
+  const canExit = !self && !!m?.name && m.allow_exit && m.online && cap.modes;
   const after = (p: Promise<boolean>) => p.then((ok) => { if (ok) onClose(); });
   return (
-    <Modal open={!!m} onClose={onClose} title={m ? (m.name ? `@${m.name}` : m.device.slice(0, 12)) : ''}
+    <Modal open={!!m} onClose={onClose} title={m ? (m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12)) : ''}
       footer={<Button onClick={onClose}>{t('app.close')}</Button>}>
       {m && <>
         <DetailGrid minColumn={200} items={memberFields(m, t, a.copy)} />
         <div className="mbr-detail-actions" data-testid="member-actions">
           {m.ipv4 && <Button size="sm" onClick={() => a.copy(m.ipv4)}>{t('net.copyAddr')}</Button>}
-          {m.name && <Button size="sm" onClick={() => a.copy(`@${m.name}`)}>{t('net.copyPath')}</Button>}
+          {m.name && !self && <Button size="sm" onClick={() => a.copy(`@${m.name}`)}>{t('net.copyPath')}</Button>}
           {canExit && <Button size="sm" onClick={() => cap.choose({ mode: 'global', exit: [`@${m.name}`] })}>{t('net.useAsExit')}</Button>}
-          {can(n, 'role') && m.role !== 'creator' && (
+          {!self && can(n, 'role') && m.role !== 'creator' && (
             <Button size="sm" onClick={() => a.setRole(n, m, m.role === 'admin' ? 'member' : 'admin')}>
               {t(m.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin')}</Button>
           )}
-          {can(n, 'transfer') && m.role !== 'creator' && <Button size="sm" onClick={() => after(a.transfer(n, m))}>{t('net.transfer')}</Button>}
-          {!m.online && <Button size="sm" title={t('net.forgetHint')} onClick={() => after(a.forget(n, m))}>{t('net.forget')}</Button>}
-          {canRemove(n, m) && <Button size="sm" variant="danger" onClick={() => after(a.remove(n, m))}>{t('net.remove')}</Button>}
+          {!self && can(n, 'transfer') && m.role !== 'creator' && <Button size="sm" onClick={() => after(a.transfer(n, m))}>{t('net.transfer')}</Button>}
+          {!self && !m.online && <Button size="sm" title={t('net.forgetHint')} onClick={() => after(a.forget(n, m))}>{t('net.forget')}</Button>}
+          {!self && canRemove(n, m) && <Button size="sm" variant="danger" onClick={() => after(a.remove(n, m))}>{t('net.remove')}</Button>}
         </div>
       </>}
     </Modal>

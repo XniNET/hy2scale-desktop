@@ -16,6 +16,7 @@ import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
+import { useListView } from '@/store/listView';
 
 /**
  * Rules: one list of policy sets (where connections go, or whether they
@@ -103,6 +104,7 @@ export default function RulesPage() {
   const menuRow = (key: string, label: string, Icon: typeof IconPlus, go: (e: MouseEvent<HTMLElement>) => void, close: () => void, testId?: string) => (
     <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
   );
+  const [listMode, listAction] = useListView('rules');
   usePageActions('rules', [
     { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
       onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null }) : newPolicy(e)),
@@ -114,6 +116,7 @@ export default function RulesPage() {
     { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test', onClick: (e) => test.show(undefined, e) },
     !console_ && { key: 'direct', icon: <IconRoute size={16} />, label: `${t('policy.directEntry')} · ${directName ?? t('policy.directNone')}`,
       testId: 'rules-direct', disabled: !policy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
+    listAction,
   ]);
   const panel = (
     <AreaList title={t('nav.rules')}
@@ -156,7 +159,7 @@ export default function RulesPage() {
         </Card>
       ) : (
         <Card title={t('policy.sets')} count={rows.length} noPadding>
-          <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id}
+          <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id} view={listMode}
             emptyText={t('policy.noSets')}
             onRowClick={(r, _i, o) => edit.show({ kind: r.kind, set: r.set }, o)} />
         </Card>

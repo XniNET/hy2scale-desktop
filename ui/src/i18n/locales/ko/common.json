@@ -139,5 +139,7 @@
   "nav.activity": "활동",
   "nav.switchTo": "{{page}}(으)로 전환",
   "settings.prefsMenu": "옵션 메뉴",
-  "settings.prefsMenuHint": "오른쪽 위에 언어, 테마, 레이아웃 메뉴를 표시합니다."
+  "settings.prefsMenuHint": "오른쪽 위에 언어, 테마, 레이아웃 메뉴를 표시합니다.",
+  "app.viewTable": "표 보기",
+  "app.viewCards": "카드 보기"
 }

@@ -17,6 +17,7 @@ import {
 } from '@/components/flows/flowUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
+import { useListView } from '@/store/listView';
 
 type View = 'live' | 'ended';
 type Filter = 'all' | FlowKind;
@@ -157,11 +158,13 @@ export default function ConnectionsPage() {
   );
 
   // the page's own actions in the title bar: pause the list, close every connection
+  const [listMode, listAction] = useListView('connections');
   usePageActions('connections', [
     { key: 'pause', icon: paused ? <IconPlay size={16} /> : <IconPause size={16} />, label: paused ? t('flows.resume') : t('flows.pause'),
       active: paused, onClick: togglePause, testId: 'flows-pause' },
     { key: 'close-all', icon: <IconTrash size={16} />, label: t('flows.closeAll'), danger: true, disabled: !flows.live.length,
       onClick: closeAll, testId: 'flows-close-all' },
+    listAction,
   ]);
   return (
     <div className="hy-page flows-page">
@@ -188,6 +191,7 @@ export default function ConnectionsPage() {
         </div>
         <Table
           id="flows"
+          view={listMode}
           columns={columns}
           data={rows}
           rowKey={(f) => String(f.id)}
