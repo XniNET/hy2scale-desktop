@@ -43,6 +43,9 @@ type PublicIP struct {
 	// Enabled: public services may be used now (nil: always). While it
 	// reports false, no detection runs and no address is kept.
 	Enabled func() bool
+	// Local gives the uplink's own address of a family (4 or 6), shown
+	// when no public one is found (nil: none).
+	Local func(fam int) netip.Addr
 	// Uplink names the current uplink; a change detects again at once
 	// (nil: only the interval).
 	Uplink func() string
@@ -70,6 +73,22 @@ func (p *PublicIP) Current() (v4, v6 PublicAddr) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.v4, p.v6
+}
+
+// Shown is what the status reports per family: the public address found,
+// else the uplink's own address.
+func (p *PublicIP) Shown() (v4, v6 netip.Addr) {
+	a, b := p.Current()
+	v4, v6 = a.Addr, b.Addr
+	if p.Local != nil {
+		if !v4.IsValid() {
+			v4 = p.Local(4)
+		}
+		if !v6.IsValid() {
+			v6 = p.Local(6)
+		}
+	}
+	return v4, v6
 }
 
 // Clear forgets both addresses.
@@ -411,8 +430,8 @@ func parseIPBody(body []byte) (netip.Addr, error) {
 }
 
 // newPublicIP ties the detector to the list in use, the uplink and the
-// engine's direct resolver. It honours the never-public switch: with it
-// on, no public service is asked and no address is kept.
+// engine's direct resolver. Finding the device's own address is not
+// rendezvous: it runs whatever the public-services switch says.
 func (k *Control) newPublicIP() *PublicIP {
 	p := &PublicIP{UserAgent: "hy2scale-desktop/" + Version}
 	p.Servers = func() []string {
@@ -421,13 +440,17 @@ func (k *Control) newPublicIP() *PublicIP {
 		}
 		return nil
 	}
-	p.Enabled = func() bool {
-		catalog := k.RendezvousCatalog()
-		return !k.rendezvous.unavailable && k.rendezvous.list != nil && !catalog.Snapshot().NeverPublic
-	}
+	p.Enabled = func() bool { return k.rendezvous.list != nil }
 	if k.c != nil {
 		p.Control = k.c.Platform().BypassControl()
 		p.Resolve = k.c.Engine().LookupDirect
+		p.Local = func(fam int) netip.Addr {
+			u, err := k.c.Platform().Uplink()
+			if err != nil {
+				return netip.Addr{}
+			}
+			return uplinkAddr(u.Index, fam)
+		}
 		p.Uplink = func() string {
 			u, err := k.c.Platform().Uplink()
 			if err != nil {
@@ -449,12 +472,40 @@ func (k *Control) publicIPStatus() api.PublicIP {
 	if k.publicIP == nil {
 		return out
 	}
-	v4, v6 := k.publicIP.Current()
-	if v4.Addr.IsValid() {
-		out.IPv4 = v4.Addr.String()
+	v4, v6 := k.publicIP.Shown()
+	if v4.IsValid() {
+		out.IPv4 = v4.String()
 	}
-	if v6.Addr.IsValid() {
-		out.IPv6 = v6.Addr.String()
+	if v6.IsValid() {
+		out.IPv6 = v6.String()
 	}
 	return out
+}
+
+// uplinkAddr is the interface's first usable address of a family (4 or 6):
+// not loopback, link-local or unspecified.
+func uplinkAddr(index, fam int) netip.Addr {
+	if index <= 0 {
+		return netip.Addr{}
+	}
+	ifc, err := net.InterfaceByIndex(index)
+	if err != nil {
+		return netip.Addr{}
+	}
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return netip.Addr{}
+	}
+	for _, a := range addrs {
+		prefix, err := netip.ParsePrefix(a.String())
+		if err != nil {
+			continue
+		}
+		ip := prefix.Addr().Unmap()
+		if !inFamily(ip, fam) || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			continue
+		}
+		return ip
+	}
+	return netip.Addr{}
 }
