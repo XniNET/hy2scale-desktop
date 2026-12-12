@@ -3,6 +3,7 @@ import { Badge, Tooltip } from '@hy2scale/ui';
 import type { FlowInfo } from '@/api';
 import { ruleText } from './flowUtils';
 import AppIcon from './AppIcon';
+import { PublicIP } from '@/components/geo/CountryFlag';
 
 /** An exit path as hops: G1 / X. */
 export function PathHops({ path }: { path: string }) {
@@ -102,4 +103,16 @@ export function AppCell({ f }: { f: FlowInfo }) {
 
 export function ProtoBadge({ net }: { net: string }) {
   return <Badge variant={net === 'udp' ? 'blue' : 'muted'}>{net.toUpperCase()}</Badge>;
+}
+
+/** Where a flow left: the exit's public address with its flag, else its path; Direct, or a dash. */
+export function EgressCell({ f, of }: { f: FlowInfo; of: (f: FlowInfo) => { path?: string; ip?: string } }) {
+  const { t } = useTranslation();
+  if (f.action === 'exit') {
+    const { path, ip } = of(f);
+    if (ip) return <PublicIP ip={ip} className="flow-egress" title={path} />;
+    return path ? <PathHops path={path} /> : <span className="text-muted">—</span>;
+  }
+  if (f.action === 'default') return <span className="text-muted">{t('flows.act.default')}</span>;
+  return <span className="text-muted">—</span>;
 }

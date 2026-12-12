@@ -53,5 +53,8 @@
   "flows.reason.exit": "출구 세트",
   "flows.reason.missing": "세트 없음",
   "flows.reason.rule": "규칙 일치",
-  "flows.resume": "재개"
+  "flows.resume": "재개",
+  "flows.col.egress": "출구 IP",
+  "flows.detail": "연결 상세",
+  "flows.f.processPath": "프로그램 위치"
 }

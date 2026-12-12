@@ -53,5 +53,8 @@
   "flows.reason.exit": "出口集",
   "flows.reason.missing": "策略集缺失",
   "flows.reason.rule": "规则匹配",
-  "flows.resume": "继续"
+  "flows.resume": "继续",
+  "flows.col.egress": "出口 IP",
+  "flows.detail": "连接详情",
+  "flows.f.processPath": "程序位置"
 }

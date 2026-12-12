@@ -53,5 +53,8 @@
   "flows.reason.exit": "Exit set",
   "flows.reason.missing": "Missing set",
   "flows.reason.rule": "Rule match",
-  "flows.resume": "Resume"
+  "flows.resume": "Resume",
+  "flows.col.egress": "Exit IP",
+  "flows.detail": "Connection",
+  "flows.f.processPath": "Program"
 }

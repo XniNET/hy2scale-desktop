@@ -12,13 +12,14 @@ import { subscribeFlows, useLive } from '@/store/live';
 import { fmtClock, fmtDur } from '@/utils/time';
 import ResponsiveActions from '@/components/ResponsiveActions';
 import FlowDetail from '@/components/flows/FlowDetail';
-import { AppCell, DestCell, ProtoBadge, RouteCell, RuleCell } from '@/components/flows/FlowCells';
+import { AppCell, DestCell, EgressCell, ProtoBadge, RouteCell, RuleCell } from '@/components/flows/FlowCells';
 import {
   byNewest, durSec, flowKind, flowMatches, ruleText, startMs, type FlowKind,
 } from '@/components/flows/flowUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import AppIcon from '@/components/flows/AppIcon';
+import { useEgressOf } from '@/components/flows/egress';
 
 type View = 'live' | 'ended';
 type Filter = 'all' | FlowKind;
@@ -122,12 +123,16 @@ export default function ConnectionsPage() {
     } catch (err) { failMsg(err); }
   };
 
+  const egressOf = useEgressOf();
   const columns: Column<FlowInfo>[] = [
     { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
     { key: 'app', title: t('flows.col.app'), render: (f) => <AppCell f={f} />, sortValue: (f) => f.process || '' },
     { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
-    { key: 'rule', title: t('flows.col.rule'), render: (f) => <RuleCell f={f} />, sortValue: (f) => (f.reason === 'default' ? 'Default' : ruleText(f)) },
-    { key: 'route', title: t('flows.col.route'), render: (f) => <RouteCell f={f} />, sortValue: (f) => (f.action === 'exit' ? f.paths?.[0] ?? '' : f.action) },
+    // where it left: the exit's public address with its flag (rule and
+    // route are wide and in the details; they can be shown)
+    { key: 'egress', title: t('flows.col.egress'), render: (f) => <EgressCell f={f} of={egressOf} />, sortValue: (f) => egressOf(f).ip ?? egressOf(f).path ?? f.action },
+    { key: 'rule', title: t('flows.col.rule'), className: 'col-wide', defaultHidden: true, render: (f) => <RuleCell f={f} />, sortValue: (f) => (f.reason === 'default' ? 'Default' : ruleText(f)) },
+    { key: 'route', title: t('flows.col.route'), className: 'col-wide', defaultHidden: true, render: (f) => <RouteCell f={f} />, sortValue: (f) => (f.action === 'exit' ? f.paths?.[0] ?? '' : f.action) },
     { key: 'up', title: '↑', menuTitle: t('flows.col.up'), className: 'num', render: (f) => <span className="nowrap stat-up">{fmtBytes(f.up || 0)}</span>, sortValue: (f) => f.up || 0 },
     { key: 'down', title: '↓', menuTitle: t('flows.col.down'), className: 'num', render: (f) => <span className="nowrap stat-down">{fmtBytes(f.down || 0)}</span>, sortValue: (f) => f.down || 0 },
     { key: 'dur', title: t('flows.col.duration'), className: 'num', render: (f) => <span className="nowrap flow-mono">{fmtDur(durSec(f, now))}</span>, sortValue: (f) => durSec(f, now) },
