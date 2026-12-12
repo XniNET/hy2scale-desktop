@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -30,6 +30,8 @@ export const geoLookup = (ips: string[], lang: string) => daemon.post<GeoAnswer>
 
 // Client networks.
 export const getNetworks = () => daemon.get<ClientNetwork[]>('/networks');
+export const getMemberPaths = () => daemon.get<MemberPathStatus[]>('/member-paths');
+export const checkMemberPath = (path: string) => daemon.get<MemberPathStatus>(`/member-paths/check?path=${encodeURIComponent(path)}`);
 export const createNetwork = (name: string, ipv4_range?: string) => daemon.post<{ id: string }>('/networks/create', { name, ipv4_range });
 export const joinNetwork = (invite: string) => daemon.post<{ id: string }>('/networks/join', { invite });
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);

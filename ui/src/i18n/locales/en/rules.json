@@ -185,5 +185,20 @@
   "target.domainHint": "e.g. google.com or *.github.com",
   "target.domains": "Domains",
   "target.ipHint": "e.g. 192.0.2.1 or 198.51.100.0/24 or 203.0.113.1-203.0.113.254",
-  "target.ips": "IP / CIDR / Range"
+  "target.ips": "IP / CIDR / Range",
+  "exit.issue.memberAlone": "A member path stands alone",
+  "exit.member.no_exit": "Member does not allow exit",
+  "exit.member.no_relay": "Member does not allow relay",
+  "exit.member.offline": "Member offline",
+  "exit.member.unknown": "No such member",
+  "exit.member.ambiguous": "Name used in several networks",
+  "exit.member.no_derp": "Node offers no DERP",
+  "exit.member.apart": "Members not in one room",
+  "exit.member.node_after_member": "No node after a member",
+  "exit.member.disabled": "Network disabled",
+  "exit.member.repeated": "Member repeated",
+  "exit.member.too_long": "Too many hops",
+  "exit.member.invalid": "Invalid member name",
+  "exit.member.unavailable": "Client networks unavailable",
+  "exit.member.other": "Not usable"
 }

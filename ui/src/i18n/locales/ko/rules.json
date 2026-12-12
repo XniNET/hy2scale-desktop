@@ -185,5 +185,20 @@
   "target.domainHint": "예: google.com 또는 *.github.com",
   "target.domains": "도메인",
   "target.ipHint": "예: 192.0.2.1 또는 198.51.100.0/24 또는 203.0.113.1-203.0.113.254",
-  "target.ips": "IP / CIDR / 범위"
+  "target.ips": "IP / CIDR / 범위",
+  "exit.issue.memberAlone": "멤버 경로는 단독으로 사용",
+  "exit.member.no_exit": "멤버가 출구를 허용하지 않음",
+  "exit.member.no_relay": "멤버가 중계를 허용하지 않음",
+  "exit.member.offline": "멤버 오프라인",
+  "exit.member.unknown": "해당 멤버 없음",
+  "exit.member.ambiguous": "여러 네트워크에 같은 이름",
+  "exit.member.no_derp": "노드에 DERP 꺼짐",
+  "exit.member.apart": "멤버가 같은 방에 없음",
+  "exit.member.node_after_member": "멤버 뒤에 노드 불가",
+  "exit.member.disabled": "네트워크 비활성",
+  "exit.member.repeated": "멤버 중복",
+  "exit.member.too_long": "홉이 너무 많음",
+  "exit.member.invalid": "잘못된 멤버 이름",
+  "exit.member.unavailable": "클라이언트 네트워크 사용 불가",
+  "exit.member.other": "사용 불가"
 }

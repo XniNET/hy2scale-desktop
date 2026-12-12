@@ -185,5 +185,20 @@
   "target.domainHint": "例如 google.com 或 *.github.com",
   "target.domains": "域名",
   "target.ipHint": "例如 192.0.2.1 或 198.51.100.0/24 或 203.0.113.1-203.0.113.254",
-  "target.ips": "IP / CIDR / 范围"
+  "target.ips": "IP / CIDR / 范围",
+  "exit.issue.memberAlone": "成员路径须单独使用",
+  "exit.member.no_exit": "成员不允许作出口",
+  "exit.member.no_relay": "成员不允许作中继",
+  "exit.member.offline": "成员离线",
+  "exit.member.unknown": "没有这个成员",
+  "exit.member.ambiguous": "多个网络有同名成员",
+  "exit.member.no_derp": "节点未开启 DERP",
+  "exit.member.apart": "成员不在同一房间",
+  "exit.member.node_after_member": "成员之后不能接节点",
+  "exit.member.disabled": "网络已停用",
+  "exit.member.repeated": "成员重复",
+  "exit.member.too_long": "跳数过多",
+  "exit.member.invalid": "成员名无效",
+  "exit.member.unavailable": "客户端网不可用",
+  "exit.member.other": "不可用"
 }

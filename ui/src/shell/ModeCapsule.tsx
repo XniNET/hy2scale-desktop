@@ -93,7 +93,8 @@ function ModePanel({ c }: { c: Capture }) {
         </div>
         <span className="mode-label">{t('mode.exit')}</span>
         <div className="mode-chips">
-          {paths.slice(0, 8).map((p) => (
+          {/* a few node paths, then every member that allows exit */}
+          {[...paths.filter((p) => !p.startsWith('@')).slice(0, 6), ...paths.filter((p) => p.startsWith('@'))].map((p) => (
             <button type="button" key={p} disabled={!modes} className={clsx('mode-chip', exit.includes(p) && 'on')}
               onClick={() => choose({ mode: 'global', exit: [p], lan })}><PathHops path={p} /></button>
           ))}

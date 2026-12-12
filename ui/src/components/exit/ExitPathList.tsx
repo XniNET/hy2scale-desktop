@@ -5,6 +5,7 @@ import type { ExitIface, QualityTuning } from '@/api';
 import { ifaceTreeOptions, type IfaceNode } from './ifaceOptions';
 import { QualityTuningFields } from './QualityTuningFields';
 import { useExitTopology, type ExitTopology, type PathStatus } from './topology';
+import { isMemberPath, useMemberPathChecks, useMemberPaths } from '@/hooks/useMemberPaths';
 
 export interface ExitPathValue {
   paths: string[];
@@ -74,7 +75,12 @@ export function ExitPathList({ value, onChange, label, placeholder, recent, tuni
   // Several lists can share a form (policy rules): one radio group each.
   const radioName = `exitMode-${useId()}`;
   const topo = useExitTopology();
-  const exitPaths = useMemo(() => (recent?.length ? Array.from(new Set([...recent, ...topo.paths])) : topo.paths), [recent, topo.paths]);
+  // client-network members are exits too ("@nas"), the usable ones first
+  const members = useMemberPaths();
+  const exitPaths = useMemo(() => {
+    const own = [...members].sort((a, b) => Number(b.usable) - Number(a.usable)).map((m) => m.path);
+    return Array.from(new Set([...(recent || []), ...topo.paths, ...own]));
+  }, [recent, topo.paths, members]);
 
   // Items are the per-row form state. The dialog stays mounted between
   // records, so the sync-from-value effect below re-seeds them whenever the
@@ -169,7 +175,12 @@ export function ExitPathList({ value, onChange, label, placeholder, recent, tuni
   }, [items, onChange, value.quality, value.iface, value.expand]);
 
   const filledItems = items.filter((it) => it.value);
-  const exitName = commonExit(items.map((it) => it.value));
+  // a member path leaves through that member: no node interface, and it
+  // stands alone (no second path, no quality or aggregate)
+  const viaMember = filledItems.some((it) => isMemberPath(it.value));
+  const memberAlone = viaMember && (filledItems.length > 1 || !!mode);
+  const checks = useMemberPathChecks(items.map((it) => it.value));
+  const exitName = viaMember ? '' : commonExit(items.map((it) => it.value));
   // every path ends at one node: the interface of that node it leaves
   // through (what that node offers; an older node offers no choice)
   const exitIfaces = exitName ? topo.ifacesAt(filledItems[0].value) : undefined;
@@ -263,8 +274,16 @@ export function ExitPathList({ value, onChange, label, placeholder, recent, tuni
         onAdd={addPath}
         renderItem={(item) => {
           const p = item.value.trim();
-          const issue = p ? pathIssue(topo.status(p), p, topo, bareDirect) : null;
-          const note = issue ? t(issue.key, { node: issue.node }) : '';
+          let note = '';
+          if (p && isMemberPath(p)) {
+            const st = checks.get(p);
+            if (memberAlone) note = t('exit.issue.memberAlone');
+            else if (st && !st.usable) note = t(`exit.member.${st.code || 'other'}`);
+          } else if (p) {
+            const issue = pathIssue(topo.status(p), p, topo, bareDirect);
+            if (issue) note = t(issue.key, { node: issue.node });
+          }
+          const issue = !!note;
           return (
             <div className={issue ? 'exit-path-row warn' : 'exit-path-row'} title={note || undefined} data-testid={issue ? 'exit-path-warn' : undefined}>
               <Autocomplete

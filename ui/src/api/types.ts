@@ -419,3 +419,11 @@ export interface ExitIface {
   up: boolean;
   addrs?: string[];
 }
+
+/** A path through client-network members (@nas, @relay/@nas, G1/@nas): usable, or why not. */
+export interface MemberPathStatus {
+  path: string;
+  usable: boolean;
+  reason?: string;
+  code?: 'no_exit' | 'no_relay' | 'offline' | 'unknown' | 'ambiguous' | 'no_derp' | 'apart' | 'node_after_member' | 'disabled' | 'repeated' | 'too_long' | 'invalid' | 'unavailable' | 'other';
+}
