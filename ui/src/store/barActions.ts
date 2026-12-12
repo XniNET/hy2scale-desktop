@@ -17,6 +17,8 @@ export interface BarAction {
   active?: boolean;
   danger?: boolean;
   disabled?: boolean;
+  /** always shown, at the right end (a view switch): never folded into "more" */
+  pin?: boolean;
   testId?: string;
 }
 
@@ -48,7 +50,7 @@ export function usePageActions(page: string, actions: (BarAction | false | null 
   const latest = useRef(new Map<string, BarAction>());
   latest.current = new Map(list.map((a) => [a.key, a]));
   const owner = useRef(`${page}#${++seq}`);
-  const sig = list.map((a) => [a.key, a.label, a.active, a.danger, a.disabled, !!a.menu].join('|')).join(';');
+  const sig = list.map((a) => [a.key, a.label, a.active, a.danger, a.disabled, a.pin, !!a.menu].join('|')).join(';');
   useEffect(() => {
     const id = owner.current;
     useBarActions.getState().set(id, list.map((a) => ({

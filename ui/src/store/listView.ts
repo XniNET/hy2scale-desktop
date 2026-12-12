@@ -32,5 +32,6 @@ export function useListView(page: string): [Mode, BarAction | false] {
     label: t(mode === 'cards' ? 'app.viewTable' : 'app.viewCards'),
     onClick: () => set(page, mode === 'cards' ? 'table' : 'cards'),
     testId: 'list-view',
+    pin: true,
   }];
 }

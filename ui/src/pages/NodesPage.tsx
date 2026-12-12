@@ -289,7 +289,7 @@ export default function NodesPage() {
         <button type="button" className="mbr-menu-row" data-testid="add-gateway-link"
           onClick={(e) => { close(); importer.show(undefined, e); }}><IconLink size={14} /><span>{t('gateways.importTitle')}</span></button>
       ) },
-    !console_ && { key: 'view', icon: pageView === 'topo' ? <IconList size={16} /> : <IconNetwork size={16} />, testId: 'view-switch',
+    !console_ && { key: 'view', pin: true, icon: pageView === 'topo' ? <IconList size={16} /> : <IconNetwork size={16} />, testId: 'view-switch',
       label: t(pageView === 'topo' ? 'app.viewList' : 'app.viewTopo'), onClick: () => setPageView(pageView === 'topo' ? 'list' : 'topo') },
   ]);
   const actions: ReactNode = (

@@ -146,14 +146,32 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
   // The page's own actions, right of the search button; they fade in and
   // out as pages change and the search button slides along. At most three
   // places: past that the rest go into a "more" menu.
-  const MAX = Math.min(3, places);
-  const shown = pageActions.length > MAX ? pageActions.slice(0, MAX - 1) : pageActions;
-  const extra = pageActions.length > MAX ? pageActions.slice(MAX - 1) : [];
+  // a pinned action (the view switch) keeps its place at the right end
+  const pinned = pageActions.filter((x) => x.pin);
+  const loose = pageActions.filter((x) => !x.pin);
+  const MAX = Math.max(1, Math.min(3, places) - pinned.length);
+  const shown = loose.length > MAX ? loose.slice(0, MAX - 1) : loose;
+  const extra = loose.length > MAX ? loose.slice(MAX - 1) : [];
+  const more = (
+    <motion.div key="more" layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
+      <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
+        <div key={x.id}>
+          <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
+            onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
+          {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
+        </div>
+      ))}>
+        <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
+      </ClickCard>
+    </motion.div>
+  );
   const actionRow = (head: React.ReactNode) => (
     <div className="wb-actions" data-nodrag ref={rowRef}>
       <AnimatePresence initial={false} mode="popLayout">
         {head}
-        {shown.map((x) => {
+        {[...shown, ...(extra.length ? [null] : []), ...pinned].map((x) => {
+          if (!x) return more;
           const button = (
             <button type="button" className={clsx('wb-icon', x.active && 'active', x.danger && 'danger')} disabled={x.disabled}
               aria-label={x.label} onClick={x.onClick} data-testid={x.testId}>{x.icon}</button>
@@ -167,20 +185,6 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
             </motion.div>
           );
         })}
-        {extra.length > 0 && (
-          <motion.div key="more" layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
-            <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
-              <div key={x.id}>
-                <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
-                  onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
-                {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
-              </div>
-            ))}>
-              <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
-            </ClickCard>
-          </motion.div>
-        )}
       </AnimatePresence>
     </div>
   );

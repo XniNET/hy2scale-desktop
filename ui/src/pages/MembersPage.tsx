@@ -181,7 +181,7 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
     const live = n.enabled && n.state === 'online';
     return (
       <div {...rest} ref={ref} role="button" tabIndex={0} className={clsx('mbr-room', on && 'on', !n.enabled && 'muted')}
-        onClick={onPick} onKeyDown={(e) => { if (e.key === 'Enter') onPick(); }} data-testid={`net-tab-${n.name}`}>
+        onClick={(e) => { onPick(); rest.onClick?.(e); }} onKeyDown={(e) => { if (e.key === 'Enter') onPick(); }} data-testid={`net-tab-${n.name}`}>
         <span className="mbr-room-head">
           <span className={clsx('net-dot', live && 'on')} />
           <b className="mbr-room-name">{n.name}</b>
@@ -276,7 +276,7 @@ function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
   const exit = self ? n.allow_exit : m.allow_exit;
   const relay = self ? !!n.allow_relay : m.allow_relay;
   return <>
-    <RoleBadge role={m.role} />
+    {m.role === 'creator' || m.role === 'admin' ? <RoleBadge role={m.role} /> : <Badge variant="muted">{t('net.role.member')}</Badge>}
     {self && <Badge variant="muted">{t('net.thisDevice')}</Badge>}
     {n.exit?.device === m.device && <Badge variant="blue">{t('net.exitVia')}</Badge>}
     {exit && <Badge variant="green">{t('net.exit')}</Badge>}
