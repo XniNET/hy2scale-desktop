@@ -23,9 +23,8 @@ function resolveCause(c: Cause, policy: PolicyConfig | null | undefined, t: Retu
 }
 
 /**
- * What the system sends this device: rule-based (the destinations the
- * rules may route elsewhere) or everything, and when everything, which
- * rules cause it. One line above the rule list.
+ * A notice above the rule list, only while rules make the capture take
+ * everything: which rules cause it, each opening its set.
  */
 export function CaptureStrip({ policy, onOpen }: { policy: PolicyConfig | null | undefined; onOpen: (set: PolicySet, e: MouseEvent) => void }) {
   const { t } = useTranslation();
@@ -41,28 +40,14 @@ export function CaptureStrip({ policy, onOpen }: { policy: PolicyConfig | null |
     return true;
   });
 
+  // shown only when rules make the capture take everything: which ones
+  if (!full || causes.length === 0) return null;
   return (
-    <div className="pcap" data-testid="capture-strip">
-      <span className="pcap-k">{t('policy.cap.title')}</span>
-      <Badge variant={full ? 'orange' : 'blue'}>{t(full ? 'conn.mode.full' : 'conn.mode.selective')}</Badge>
+    <div className="pcap warn" data-testid="capture-strip">
+      <Badge variant="orange">{t('conn.mode.full')}</Badge>
       {fam && <span className="pcap-fam mono">{fam}</span>}
-      <span className="pcap-sep">·</span>
-      <span>{t('policy.cap.prefixes')} <b className="mono">{cap.prefixes}</b></span>
-      <span className="pcap-sep">·</span>
-      <span>{t('policy.cap.hostRoutes')} <b className="mono">{cap.host_routes}</b></span>
-      {cap.on_loss && (
-        <>
-          <span className="pcap-sep">·</span>
-          <span title={t('settings.onLossHint')}>{t('policy.cap.guard')}{' '}
-            {cap.on_loss === 'open'
-              ? <Badge variant="muted">{t('settings.onLossOpen')}</Badge>
-              : <Badge variant={cap.guard_installed ? 'green' : 'muted'}>{t('settings.onLossBlock')}</Badge>}
-          </span>
-        </>
-      )}
-      {full && causes.length > 0 && (
+      {(
         <span className="pcap-causes">
-          <span className="pcap-sep">·</span>
           <span className="pcap-k">{t('policy.cap.fullBy')}</span>
           {causes.map((c, i) => {
             const r = resolveCause(c, policy, t);
