@@ -19,6 +19,7 @@
 //	POST   /v1/gateways/{name}/retry
 //	POST   /v1/dns/flush
 //	POST   /v1/geoip               GeoQuery → GeoAnswer
+//	GET    /v1/apps/icon?path=P    image/png (P: a flow's process_path; 404 without icon)
 //	GET    /v1/events?flows=1      newline-delimited Event
 //
 // Errors are {"error": "..."} with a 4xx or 5xx status.

@@ -201,26 +201,34 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 // Raw sends a request with a raw body and returns the raw answer (the
 // user interface's bridge passes JSON through unchanged).
 func (c *Client) Raw(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+	out, _, err := c.RawHeader(ctx, method, path, body)
+	return out, err
+}
+
+// RawHeader is Raw that also returns the answer's headers (an image's
+// type and caching, for one).
+func (c *Client) RawHeader(ctx context.Context, method, path string, body []byte) ([]byte, http.Header, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://hy2scaled"+path, rd)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return nil, readError(resp)
+		return nil, nil, readError(resp)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	return out, resp.Header, err
 }
 
 func readError(resp *http.Response) error {

@@ -319,7 +319,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	out, err := s.Daemon.Raw(ctx, r.Method, path, body)
+	out, header, err := s.Daemon.RawHeader(ctx, r.Method, path, body)
 	if err != nil {
 		var ie *ipc.Error
 		if errors.As(err, &ie) {
@@ -332,6 +332,15 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(out) == 0 {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// an image (a program's icon) keeps its type and may be cached
+	if ct := header.Get("Content-Type"); strings.HasPrefix(ct, "image/") {
+		w.Header().Set("Content-Type", ct)
+		if cc := header.Get("Cache-Control"); cc != "" {
+			w.Header().Set("Cache-Control", cc)
+		}
+		w.Write(out)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

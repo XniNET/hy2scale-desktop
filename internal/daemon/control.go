@@ -110,6 +110,7 @@ type Control struct {
 	eventSlots chan struct{}
 	overlay    overlayControl
 	rendezvous rendezvousControl
+	icons      appIcons
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -713,6 +714,7 @@ func (k *Control) Handler() http.Handler {
 		}
 		writeJSON(w, out)
 	})
+	mux.HandleFunc("GET /v1/apps/icon", k.appIcon)
 	mux.HandleFunc("GET /v1/events", k.events)
 	k.overlayRoutes(mux)
 	k.rendezvousRoutes(mux)
