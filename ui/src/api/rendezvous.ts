@@ -42,7 +42,11 @@ export interface RendezvousGitHub {
   raw: GitHubAddress[];
   /** addresses for release downloads, in order */
   release: GitHubAddress[];
-  /** 0: no list yet */
+  /** the list in use: the user's own file, the published (signed) one or the built-in one */
+  source: 'local' | 'signed' | 'builtin';
+  /** the local file exists but is not a valid list */
+  local_error: string;
+  /** the newest published list (0: none yet) */
   sequence: number;
   expires: string | null;
   last_check: string | null;

@@ -81,7 +81,7 @@ export default function PublicServicesPage() {
         groups={[{ key: 'kinds', items: [
           { key: 'all', label: t('pub.all'), meta: String(endpoints.length), active: kind === 'all', onClick: () => setKind('all') },
           ...KINDS.map((k) => ({ key: k, label: t(`pub.kind.${k}`), meta: `${count(k)}/${endpoints.filter((e) => e.kind === k).length}`, active: kind === k, onClick: () => setKind(k) })),
-          { key: 'github', label: t('pub.kind.github'), meta: github?.sequence ? `#${github.sequence}` : '—', active: kind === 'github', onClick: () => setKind('github') },
+          { key: 'github', label: t('pub.kind.github'), meta: github ? t(`pub.sourceShort.${github.source}`) : '—', active: kind === 'github', onClick: () => setKind('github') },
         ] }]} />
 
       {error && !data && <Card title={t('nav.public')}><div className="net-empty">{t('pub.unavailable')}</div></Card>}
@@ -167,7 +167,9 @@ function GitHubCard({ data, onRefresh }: { data: Rendezvous; onRefresh: () => Pr
       actions={<Button size="sm" loading={busy} data-testid="pub-list-check"
         onClick={async () => { setBusy(true); try { await onRefresh(); } finally { setBusy(false); } }}>{t('pub.checkNow')}</Button>}>
       <div className="pub-hint" data-testid="pub-list-state">
-        {gh.sequence > 0 ? t('pub.listState', { sequence: gh.sequence, expires: when(gh.expires) }) : t('pub.noList')}
+        {t(`pub.source.${gh.source}`)}
+        {gh.sequence > 0 && <> · {t('pub.listState', { sequence: gh.sequence, expires: when(gh.expires) })}</>}
+        {gh.local_error && <> · <span className="pub-error" title={gh.local_error}>{t('pub.localInvalid')}</span></>}
         {gh.last_check && <> · {t('pub.lastCheck', { time: when(gh.last_check) })}</>}
         {gh.error && <> · <span className="pub-error" title={gh.error}>{t('pub.health.failing')}</span></>}
       </div>
