@@ -92,6 +92,8 @@ export interface ReconcileStats {
 }
 
 export interface Status {
+  /** this device's own public addresses (direct connections leave from them) */
+  public_ip?: { ipv4?: string; ipv6?: string };
   version: string;
   core_version: string;
   name: string;

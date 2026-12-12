@@ -126,7 +126,8 @@ export default function ConnectionsPage() {
   const egressOf = useEgressOf();
   const columns: Column<FlowInfo>[] = [
     { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
-    { key: 'app', title: t('flows.col.app'), render: (f) => <AppCell f={f} />, sortValue: (f) => f.process || '' },
+    // the app column only while all apps are listed (one app picked: it says the same on every row)
+    ...(app ? [] : [{ key: 'app', title: t('flows.col.app'), render: (f: FlowInfo) => <AppCell f={f} />, sortValue: (f: FlowInfo) => f.process || '' }]),
     { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
     // where it left: the exit's public address with its flag (rule and
     // route are wide and in the details; they can be shown)

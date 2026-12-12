@@ -105,14 +105,10 @@ export function ProtoBadge({ net }: { net: string }) {
   return <Badge variant={net === 'udp' ? 'blue' : 'muted'}>{net.toUpperCase()}</Badge>;
 }
 
-/** Where a flow left: the exit's public address with its flag, else its path; Direct, or a dash. */
+/** Where a flow left: the public address it left from (the exit's, or this device's when direct), with its flag. */
 export function EgressCell({ f, of }: { f: FlowInfo; of: (f: FlowInfo) => { path?: string; ip?: string } }) {
   const { t } = useTranslation();
-  if (f.action === 'exit') {
-    const { path, ip } = of(f);
-    if (ip) return <PublicIP ip={ip} className="flow-egress" title={path} />;
-    return path ? <PathHops path={path} /> : <span className="text-muted">—</span>;
-  }
-  if (f.action === 'default') return <span className="text-muted">{t('flows.act.default')}</span>;
-  return <span className="text-muted">—</span>;
+  const { path, ip } = of(f);
+  if (!ip) return <span className="text-muted">—</span>;
+  return <PublicIP ip={ip} className="flow-egress" title={path ?? t('flows.act.default')} />;
 }
