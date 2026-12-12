@@ -111,14 +111,7 @@ export default function MembersPage() {
       {!console_ && !isLoading && (
         <Rooms nets={nets} current={n} onPick={(id) => choose(id)} a={a} onDialog={openDialog} />
       )}
-      {console_ && n && (
-        <Card title={<NetworkTitle n={n} />} actions={<>
-          <Toggle size="sm" checked={n.enabled} aria-label={t('net.enabled')} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />
-          <HoverCard className="mbr-menu-card" content={(close) => <RoomMenu n={n} a={a} onDialog={(k) => { close(); openDialog(k, n); }} close={close} />}>
-            <button type="button" className="wb-icon" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
-          </HoverCard>
-        </>}>{null}</Card>
-      )}
+      {console_ && n && <RoomPanel n={n} a={a} onDialog={(k) => openDialog(k, n)} />}
 
       {n ? <div className="mbr-view" ref={viewRef}><NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} view={listMode} /></div>
         : !isLoading && console_ && (
@@ -226,6 +219,62 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
 );
 
 /** What can be done with a room, by this device's rights. */
+/**
+ * Console layout: the room picked in the panel, as the page's first block.
+ * Its addresses copy on a click; the exit and DERP values open their
+ * settings; this device's switches sit with them.
+ */
+function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; onDialog: (k: Dialog) => void }) {
+  const { t } = useTranslation();
+  const departed = n.state === 'left' || n.state === 'removed';
+  const addr = (v: string) => (v ? <code className="net-addr" title={v} onClick={() => a.copy(v)}>{v}</code> : '—');
+  const pick = (value: string, k: Dialog, testId: string) => (
+    <button type="button" className="mbr-room-pick" data-testid={testId} onClick={() => onDialog(k)}>{value}</button>
+  );
+  const more = (
+    <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
+      <div className="mbr-menu">
+        <button type="button" className="mbr-menu-row" onClick={() => { close(); onDialog('events'); }}>
+          <span>{t('net.events')}</span><span className="mbr-menu-meta">{n.events?.length ?? 0}</span>
+        </button>
+        <div className="mbr-menu-sep" />
+        {departed
+          ? <button type="button" className="mbr-menu-row danger" onClick={() => { close(); a.leave(n); }}>{t('net.deleteLocal')}</button>
+          : <button type="button" className="mbr-menu-row danger" disabled={!can(n, 'leave')} title={can(n, 'leave') ? undefined : t('net.leaveTransferFirst')}
+              onClick={() => { close(); a.leave(n); }}>{t('net.leave')}</button>}
+      </div>
+    )}>
+      <button type="button" className="wb-icon" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
+    </ClickCard>
+  );
+  return (
+    <Card className="mbr-room-panel" title={<span className="net-title"><NetworkTitle n={n} /><RoleBadge role={n.role} /></span>} actions={<>
+      {!departed && can(n, 'invite') && <Button size="sm" icon={<IconLink size={14} />} onClick={() => a.invite(n)}>{t('net.invite')}</Button>}
+      {!departed && <Button size="sm" onClick={() => onDialog('edit')}>{t('net.edit')}</Button>}
+      {!departed && <Toggle size="sm" checked={n.enabled} aria-label={t('net.enabled')} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />}
+      {more}
+    </>}>
+      {departed ? (
+        n.departure && <p className="text-muted">{t(n.state === 'removed' ? 'net.removedDetails' : 'net.leftDetails', {
+          author: n.members.find((m) => m.device === n.departure!.author)?.name || n.departure.author.slice(0, 12),
+          time: new Date(n.departure.at).toLocaleString(),
+        })}</p>
+      ) : <>
+        <DetailGrid variant="plain" minColumn={180} items={[
+          { key: 'v4', label: 'IPv4', value: addr(n.ipv4) },
+          { key: 'v6', label: 'IPv6', value: addr(n.ipv6) },
+          { key: 'p4', label: `${t('net.prefix')} IPv4`, value: addr(n.ipv4_prefix) },
+          { key: 'p6', label: `${t('net.prefix')} IPv6`, value: addr(n.ipv6_prefix) },
+          { key: 'members', label: t('net.members'), value: t('net.onlineOf', { on: onlineCount(n), all: others(n).length }) },
+          { key: 'exit', label: t('net.exitVia'), value: pick(exitSummary(n, t), 'exit', 'room-exit') },
+          { key: 'derp', label: t('net.derp'), value: pick(n.derp?.length ? t('net.derpManual', { count: n.derp.length }) : t('net.derpAuto'), 'derp', 'room-derp') },
+        ]} />
+        <div className="mbr-room-switches"><SelfSwitches n={n} a={a} /></div>
+      </>}
+    </Card>
+  );
+}
+
 function RoomMenu({ n, a, onDialog, close }: { n: ClientNetwork; a: NetworkActions; onDialog: (k: Dialog) => void; close: () => void }) {
   const { t } = useTranslation();
   const departed = n.state === 'left' || n.state === 'removed';
