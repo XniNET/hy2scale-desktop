@@ -7,6 +7,8 @@ import {
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
 import { usePageActions } from '@/store/barActions';
+import { usePageSearch } from '@/store/searchScope';
+import { PathHops } from '@/components/flows/FlowCells';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { fmtRate } from '@/hooks/useFormat';
 import { useNavSelect } from '@/hooks/useNavSelect';
@@ -103,6 +105,12 @@ export default function NodesPage() {
     return out;
   }, [treeNodes]);
   const selection = useSelection(selectableKeys);
+  // the title bar's search finds gateways and nodes, and selects the one picked
+  usePageSearch({
+    page: 'network', label: t('nav.network'),
+    results: (s) => selectableKeys.filter((k) => k !== self.key && (!s || k.toLowerCase().includes(s))).slice(0, 30)
+      .map((k) => ({ key: k, label: <PathHops path={k} />, run: () => selection.selectKeys([k]) })),
+  });
   // other pages ask for gateways by their configured name
   const cfgToKey = useMemo(() => new Map(roots.filter((r) => r.gw).map((r) => [r.gw!.cfg.name, r.key])), [roots]);
   useNavSelect([...selectableKeys, ...cfgToKey.keys()], { selectKeys: (ks) => selection.selectKeys(ks.map((k) => cfgToKey.get(k) ?? k)) });

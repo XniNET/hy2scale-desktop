@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AnimatePresence } from 'framer-motion';
 import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
 import { useLayoutStore } from '@/store/layout';
@@ -82,7 +83,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
           </div>
         )}
-        {palette && <SearchPalette onClose={() => setPalette(false)} />}
+        <AnimatePresence>{palette && <SearchPalette key="palette" onClose={() => setPalette(false)} />}</AnimatePresence>
       </div>
     </LayoutContext.Provider>
   );

@@ -140,5 +140,7 @@
   "settings.prefsMenu": "Options menu",
   "settings.prefsMenuHint": "Language, theme and layout at the top right.",
   "app.viewTable": "Table view",
-  "app.viewCards": "Card view"
+  "app.viewCards": "Card view",
+  "search.inPage": "Search {{page}}",
+  "search.clear": "Clear search"
 }

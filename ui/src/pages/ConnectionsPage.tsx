@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, IconTrash, Input, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
+  Badge, Button, Card, IconPause, IconPlay, IconTrash, SegmentedControl, Table, toast, useConfirm, useModalState, useSelection,
   type Column, type SegmentedItem,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
@@ -18,6 +18,7 @@ import {
 } from '@/components/flows/flowUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
+import { usePageSearch } from '@/store/searchScope';
 import AppIcon from '@/components/flows/AppIcon';
 import { useEgressOf } from '@/components/flows/egress';
 
@@ -170,6 +171,15 @@ export default function ConnectionsPage() {
       ] }]} />
   );
 
+  // the title bar's search filters this list as you type, and lists the
+  // matching connections to open
+  usePageSearch({
+    page: 'connections', label: t('nav.connections'), query, setQuery,
+    results: (s) => [...new Map([...flows.live, ...flows.recent].map((f) => [f.id, f] as const)).values()].filter((f) => flowMatches(f, s)).slice(0, 20).map((f) => ({
+      key: String(f.id), label: f.host || f.dst, sub: [f.process, f.host ? f.dst : '', egressOf(f).ip].filter(Boolean).join(' · '),
+      icon: <AppIcon name={f.process} path={f.process_path} size={16} />, run: () => detail.show(f),
+    })),
+  });
   // the page's own actions in the title bar: pause the list, close every connection
   usePageActions('connections', [
     { key: 'pause', icon: paused ? <IconPlay size={16} /> : <IconPause size={16} />, label: paused ? t('flows.resume') : t('flows.pause'),
@@ -211,7 +221,6 @@ export default function ConnectionsPage() {
         <div className="flows-bar">
           <SegmentedControl items={viewTabs} value={view} onChange={setView} />
           <SegmentedControl items={filterTabs} value={filter} onChange={setFilter} />
-          <Input className="flows-search" value={query} placeholder={t('app.search')} onChange={(e) => setQuery(e.target.value)} data-testid="flows-search" />
           {paused && <Badge variant="orange">{t('flows.paused')}</Badge>}
         </div>
         <Table

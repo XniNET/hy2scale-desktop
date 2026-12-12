@@ -11,6 +11,7 @@ import PublicTab from '@/components/settings/PublicTab';
 import AboutTab from '@/components/settings/AboutTab';
 import { useLayout } from '@/shell/area';
 import { useNavCycle } from '@/store/navCycle';
+import { usePageSearch } from '@/store/searchScope';
 
 /**
  * Settings. Client layout: every part on one page, with a contents list
@@ -69,6 +70,12 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
     going.current = { timer: window.setTimeout(() => { going.current = null; }, 300) };
     document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  // the title bar's search finds the parts
+  const { t } = useTranslation();
+  usePageSearch({
+    page: 'settings', label: t('nav.settings'),
+    results: (s) => parts.filter((p) => !s || p.label.toLowerCase().includes(s)).map((p) => ({ key: p.key, label: p.label, run: () => go(p.key) })),
+  });
   // the title-bar button steps through the parts
   useNavCycle('settings', parts.map((p) => ({ key: p.key, label: p.label })), current, go);
   return (

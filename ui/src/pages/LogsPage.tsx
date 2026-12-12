@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Card, IconCopy, IconDownload, IconTrash, Input, MenuCheck, Pager, SegmentedControl, Select, boolCodec, toast, useStoredState,
+  Card, IconCopy, IconDownload, IconTrash, MenuCheck, Pager, SegmentedControl, Select, boolCodec, toast, useStoredState,
   type SegmentedItem,
 } from '@hy2scale/ui';
 import type { LogEntry } from '@/api';
@@ -13,6 +13,7 @@ import { downloadBlob } from '@/utils/download';
 import { dayOf, fmtDay, fmtTime, highlight, stamp, toText, tsOf } from '@/components/logs/logUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
+import { usePageSearch } from '@/store/searchScope';
 
 type Level = 'all' | 'info' | 'warn' | 'error';
 
@@ -152,6 +153,13 @@ export default function LogsPage() {
       ] }]} />
   );
 
+  // the title bar's search filters the log as you type
+  usePageSearch({
+    page: 'logs', label: t('nav.logs'), query, setQuery,
+    results: (s) => (s ? shown.slice(0, 20) : []).map((e, i) => ({
+      key: `${tsOf(e)}:${i}`, label: e.msg, sub: `${e.source} · ${fmtTime(tsOf(e))}`, run: () => {},
+    })),
+  });
   // the page's own actions in the title bar
   usePageActions('logs', [
     { key: 'copy', icon: <IconCopy size={16} />, label: t('logs.copy'), disabled: !pageRows.length, onClick: copy, testId: 'logs-copy' },
@@ -177,7 +185,6 @@ export default function LogsPage() {
               onChange={(e) => setSrc(e.target.value)}
               options={[{ value: '', label: t('logs.allSources') }, ...sources.map((s) => ({ value: s, label: s }))]}
             />}
-            <Input className="logs-search" value={query} placeholder={t('logs.search')} onChange={(e) => setQuery(e.target.value)} data-testid="logs-search" />
           </ResponsiveActions>
         }
       >

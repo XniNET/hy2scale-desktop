@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
+import { useSearchScope } from '@/store/searchScope';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
@@ -53,6 +54,9 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
   const prefsMenu = useLayoutStore((x) => x.prefsMenu);
   const heroModes = useHeroModes((x) => x.visible);
   const pageActions = useBarActions((x) => x.actions);
+  // a page filtered by the search shows its words in place of the button
+  const scope = useSearchScope((x) => x.scope);
+  const filtering = scope?.setQuery && scope.query?.trim() ? scope : null;
   // How many places the right part has: from the middle navigation (or the
   // search field) to whatever follows the actions, one place being 32 px
   // and one of them the search button's.
@@ -223,17 +227,28 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
             {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
           </nav>
           <span className="wb-fill" />
-          {actionRow(
+          {actionRow(filtering ? (
+            <span className="wb-filter" data-testid="search-filter">
+              <button type="button" className="wb-filter-q" onClick={onSearch} data-testid="search-open"><IconSearch size={14} /><span>{filtering.query}</span></button>
+              <HoverTip label={t('search.clear')}>
+                <button type="button" className="wb-filter-x" aria-label={t('search.clear')} onClick={() => filtering.setQuery?.('')}><IconX size={12} /></button>
+              </HoverTip>
+            </span>
+          ) : (
             <HoverTip label={`${t('search.title')}  Ctrl K`}>
               <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
-            </HoverTip>,
+            </HoverTip>
+          ),
           )}
         </>
       ) : (
         <>
           <span className="wb-fill" />
-          <button type="button" className="wb-search" onClick={onSearch} data-testid="search-open">
-            <IconSearch size={14} /><span>{t('search.placeholder')}</span><kbd>Ctrl K</kbd>
+          <button type="button" className={clsx('wb-search', filtering && 'filtering')} onClick={onSearch} data-testid="search-open">
+            <IconSearch size={14} /><span>{filtering ? filtering.query : t('search.placeholder')}</span>
+            {filtering
+              ? <span role="button" className="wb-filter-x" aria-label={t('search.clear')} onClick={(e) => { e.stopPropagation(); filtering.setQuery?.(''); }}><IconX size={12} /></span>
+              : <kbd>Ctrl K</kbd>}
           </button>
           <span className="wb-fill" />
           {actionRow(null)}

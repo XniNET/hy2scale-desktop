@@ -17,6 +17,7 @@ import { setRefs, type SetKind } from '@/components/policy/shared';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
+import { usePageSearch } from '@/store/searchScope';
 
 /**
  * Rules: one list of policy sets (where connections go, or whether they
@@ -105,6 +106,18 @@ export default function RulesPage() {
     <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
   );
   const [listMode, listAction] = useListView('rules');
+  // the title bar's search finds rule sets
+  usePageSearch({
+    page: 'rules', label: t('nav.rules'),
+    results: (s) => [
+      ...(policy?.policies || []).map((set) => ({ kind: 'policy' as const, set })),
+      ...(policy?.conditions || []).map((set) => ({ kind: 'condition' as const, set })),
+    ].filter(({ set }) => !s || set.name.toLowerCase().includes(s)).slice(0, 30).map(({ kind, set }) => ({
+      key: `${kind}:${set.id}`, label: set.name, sub: t(kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition'),
+      icon: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
+      run: () => (console_ ? setPick({ kind, id: set.id }) : edit.show({ kind, set })),
+    })),
+  });
   usePageActions('rules', [
     { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
       onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null }) : newPolicy(e)),

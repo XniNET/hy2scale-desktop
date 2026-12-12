@@ -18,6 +18,7 @@ import {
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
 import { useNavCycle } from '@/store/navCycle';
+import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 
@@ -49,6 +50,18 @@ export default function MembersPage() {
   const viewRef = useRef<HTMLDivElement>(null);
   useStaggerIn(viewRef, n?.id ?? '', !console_, '.hy-row-card, .hy-table tbody tr');
   const [listMode, listAction] = useListView('members');
+  // the title bar's search finds rooms and members
+  usePageSearch({
+    page: 'members', label: t('nav.members'),
+    results: (s) => nets.flatMap((x) => [
+      { key: x.id, text: `${x.name} ${x.ipv4} ${x.ipv6} ${x.ipv4_prefix}`, label: x.name, sub: x.ipv4_prefix, run: () => choose(x.id) },
+      ...x.members.map((m) => ({
+        key: `${x.id}:${m.device}`, text: `${m.name} ${m.ipv4} ${m.ipv6} ${m.device}`,
+        label: m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12), sub: `${x.name} · ${m.ipv4}`,
+        run: () => choose(x.id, m.device),
+      })),
+    ]).filter((r) => !s || r.text.toLowerCase().includes(s)).slice(0, 30).map(({ text: _text, ...r }) => r),
+  });
   // the title-bar button steps through the rooms
   useNavCycle('members', nets.map((x) => ({ key: x.id, label: x.name })), n?.id ?? null, (id) => choose(id));
   // the page's own actions in the title bar: invite to the room shown, join
