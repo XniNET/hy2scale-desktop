@@ -251,3 +251,18 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .set-part{display:flex;flex-direction:column;gap:16px;scroll-margin-top:0}
 .set-part-title{margin:0;font-size:15px;font-weight:600;color:var(--text)}
 .rail-mode{display:flex;justify-content:center;padding:6px 0 4px}
+
+/* ====== Top-bar layout: one surface ======
+   The content takes the title bar's colour, so the window reads as one
+   plane. Cards lose their frame: a section is its heading and a hairline
+   under it; the overview's blocks are divided by lines instead. */
+.layout-tabs .win-content{background:var(--surface)}
+.layout-tabs .win-content .hy-card{background:transparent;border:none;box-shadow:none;border-radius:0;padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--border-light)}
+.layout-tabs .win-content .hy-card:last-child{border-bottom:none;margin-bottom:0}
+.layout-tabs .win-content .hy-card.no-pad .hy-card-header{padding:0 0 14px}
+/* overview: blocks edge to edge, a line on each block's left and top; the
+   outermost lines fall outside the page and are cut off */
+.layout-tabs .win-content:has(>.page-enter>.ov-page){padding:0}
+.layout-tabs .ov-page{overflow:hidden}
+.layout-tabs .ov-grid{gap:0;margin:-1px 0 0 -1px}
+.layout-tabs .win-content .ov-grid>.hy-card{border:none;border-radius:0;margin:0;padding:22px 24px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
