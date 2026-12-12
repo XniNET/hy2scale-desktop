@@ -17,6 +17,7 @@ import {
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
+import { useNavCycle } from '@/store/navCycle';
 import { latencyClass } from '@/utils/latency';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
@@ -44,6 +45,8 @@ export default function MembersPage() {
   const a = useNetworkActions(choose);
   const openDialog = (kind: Dialog, net: ClientNetwork) => setDialog({ kind, id: net.id });
   const [listMode, listAction] = useListView('members');
+  // the title-bar button steps through the rooms
+  useNavCycle('members', nets.map((x) => ({ key: x.id, label: x.name })), n?.id ?? null, (id) => choose(id));
   // the page's own actions in the title bar: invite to the room shown, join
   // or create one, table or cards
   usePageActions('members', [
@@ -148,6 +151,10 @@ function Rooms({ nets, current, onPick, a, onDialog }: {
     return () => { el.removeEventListener('scroll', update); el.removeEventListener('wheel', wheel); ro.disconnect(); };
   }, [nets.length]);
   const page = (dir: number) => track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.8, behavior: 'smooth' });
+  // a room picked from elsewhere (the title bar) is brought into view
+  useEffect(() => {
+    track.current?.querySelector<HTMLElement>('.mbr-room.on')?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  }, [current?.id]);
 
   return (
     <div className="mbr-rooms" data-testid="rooms">

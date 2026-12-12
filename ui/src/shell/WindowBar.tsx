@@ -1,21 +1,25 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClickCard, HoverCard, HoverTip, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
+import { nextKey, useNavCycles } from '@/store/navCycle';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
 
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
+// room after a name for the up/down mark of a page with items
+const MARK = 16;
+
 const Cap = ({ d }: { d: string }) => (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true"><path d={d} /></svg>
 );
@@ -74,7 +78,6 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
     return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
   }, [layout, prefsMenu, pageActions.length]);
   const navRef = useRef<HTMLElement>(null);
-  const navigate = useNavigate();
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
   const pages = [...mainNav, ...endNav];
@@ -94,7 +97,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
     const slot = (k?: string) => nav.querySelector<HTMLElement>(`[data-nav="${k}"] .wb-tab-name`);
     const a = slot(from), b = slot(active);
     if (!a || !b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const full = nameW + 7;
+    const full = nameW + 7 + MARK;
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
     const t0 = performance.now();
     let raf = 0;
@@ -115,8 +118,11 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
     { key: 'connections', to: '/activity', Icon: IconArrowLeftRight },
     { key: 'logs', to: '/activity/logs', Icon: IconScrollText },
   ];
+  // the shown page's items to step through (sub-pages, rooms, settings parts)
+  const cycle = useNavCycles((x) => (active ? x.cycles[active] : undefined));
   const press = (k: string) => {
-    if (k === 'activity' && active === 'activity') navigate(logs ? '/activity' : '/activity/logs');
+    const next = k === active && cycle ? nextKey(cycle) : undefined;
+    if (next) cycle!.select(next);
     else onNavigate(k);
   };
   const tab = (k: string) => {
@@ -131,15 +137,26 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>{node}</motion.span>
       </AnimatePresence>
     );
-    const tip = k === 'activity' && on ? t('nav.switchTo', { page: t(logs ? 'nav.connections' : 'nav.logs') }) : t(`nav.${k}`);
-    return (
-      <HoverTip key={k} label={tip} disabled={on && k !== 'activity'}>
-        <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
-          {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
-          <span className="wb-tab-name"><span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span></span>
-        </button>
-      </HoverTip>
+    const steps = on ? cycle : undefined;
+    const button = (
+      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k} aria-label={t(`nav.${k}`)}>
+        {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
+        <span className="wb-tab-name"><span>
+          <span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span>
+          {steps && <IconChevronsUpDown size={12} className="wb-tab-mark" />}
+        </span></span>
+      </button>
     );
+    // the shown page with items: hovering lists them, a click steps to the next
+    if (steps) {
+      return (
+        <HoverCard key={k} className="wb-action-menu" content={(close) => steps.items.map((x) => (
+          <button key={x.key} type="button" className={clsx('mbr-menu-row', x.key === steps.current && 'on')}
+            onClick={() => { close(); steps.select(x.key); }}>{x.label}</button>
+        ))}>{button}</HoverCard>
+      );
+    }
+    return <HoverTip key={k} label={t(`nav.${k}`)} disabled={on}>{button}</HoverTip>;
   };
   // The page's own actions, right of the search button; they fade in and
   // out as pages change and the search button slides along. At most three

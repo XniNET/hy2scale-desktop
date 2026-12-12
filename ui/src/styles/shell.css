@@ -53,9 +53,10 @@
 .wb-tab:hover{color:var(--text)}
 /* the name's slot opens and closes on one curve: the row's width stays the same */
 .wb-tab-name{display:flex;width:0;overflow:hidden}
-.wb-tab-name>span{flex-shrink:0;width:calc(var(--wb-name-w,0px) + 7px);padding-left:7px;text-align:center;opacity:0;transition:opacity .2s ease}
+.wb-tab-name>span{flex-shrink:0;width:calc(var(--wb-name-w,0px) + 23px);padding-left:7px;display:flex;align-items:center;justify-content:center;gap:3px;opacity:0;transition:opacity .2s ease}
+.wb-tab-mark{flex:none;opacity:.6}
 .wb-tab.active{background:var(--primary-light);color:var(--primary)}
-.wb-tab.active .wb-tab-name{width:calc(var(--wb-name-w,0px) + 7px)}
+.wb-tab.active .wb-tab-name{width:calc(var(--wb-name-w,0px) + 23px)}
 .wb-tab.active .wb-tab-name>span{opacity:1;transition:opacity .2s ease .08s}
 .wb-tab-measure{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;font-size:13px;font-weight:600;white-space:nowrap}
 .wb-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);flex-shrink:0}
@@ -301,6 +302,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-menu-row{display:flex;align-items:center;gap:10px;min-height:30px;padding:0 10px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-secondary);font:inherit;font-size:12.5px;cursor:pointer;text-align:left;width:100%}
 .mbr-menu-row:hover:not(:disabled){background:var(--surface-hover);color:var(--text)}
 .mbr-menu-row:disabled{opacity:.5;cursor:default}
+.mbr-menu-row.on{background:var(--primary-light);color:var(--primary);font-weight:600}
 .mbr-menu-row.danger{color:var(--red)}
 .mbr-menu-row.danger:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
 .mbr-menu-row.copy code{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--text);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -329,9 +331,9 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 /* Client layout: a page comes in block by block (shell/stagger.ts), not
    as a whole sliding up */
 .layout-tabs .page-enter{animation:none}
-.layout-tabs .ov-grid>.hy-card{animation:none}
-.layout-tabs [data-enter]{animation:blockIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--enter-delay,0ms)}
+/* (above the overview's own card entry, which it replaces) */
+.layout-tabs .page-enter [data-enter]{animation:blockIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--enter-delay,0ms)}
 .layout-tabs .page-enter.page-fade{animation:blockFade .3s ease both}
 @keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes blockFade{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.layout-tabs [data-enter],.layout-tabs .page-enter.page-fade{animation:none}}
+@media(prefers-reduced-motion:reduce){.layout-tabs .page-enter [data-enter],.layout-tabs .page-enter.page-fade{animation:none}}

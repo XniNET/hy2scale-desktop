@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import ConnectionsPage from '@/pages/ConnectionsPage';
 import LogsPage from '@/pages/LogsPage';
 import { AreaList, useLayout } from '@/shell/area';
+import { useNavCycle } from '@/store/navCycle';
 
 /**
  * Activity: the connections (/activity) or the logs (/activity/logs). In
@@ -14,6 +15,8 @@ export default function ActivityPage() {
   const navigate = useNavigate();
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const console_ = useLayout() === 'console';
+  useNavCycle('activity', [{ key: 'connections', label: t('nav.connections') }, { key: 'logs', label: t('nav.logs') }],
+    logs ? 'logs' : 'connections', (k) => navigate(k === 'logs' ? '/activity/logs' : '/activity'));
   return (
     <>
       {console_ && (

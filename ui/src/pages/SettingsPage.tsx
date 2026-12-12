@@ -10,6 +10,7 @@ import ServiceTab from '@/components/settings/ServiceTab';
 import PublicTab from '@/components/settings/PublicTab';
 import AboutTab from '@/components/settings/AboutTab';
 import { useLayout } from '@/shell/area';
+import { useNavCycle } from '@/store/navCycle';
 
 /**
  * Settings. Client layout: every part on one page, with a contents list
@@ -53,7 +54,9 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
     scroller.addEventListener('scroll', spy, { passive: true });
     return () => scroller.removeEventListener('scroll', spy);
   }, [parts.map((p) => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (k: string) => document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const go = (k: string) => { setCurrent(k); document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  // the title-bar button steps through the parts
+  useNavCycle('settings', parts.map((p) => ({ key: p.key, label: p.label })), current, go);
   return (
     <div className="hy-page set-flat" ref={body}>
       <nav className="set-toc" data-testid="settings-toc">
