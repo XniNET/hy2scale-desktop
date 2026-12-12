@@ -27,7 +27,7 @@ export default function TabbedPage({ tabs, initial, title }: { tabs: PageTab[]; 
           key: x.key, label: x.label, active: x.key === active.key, muted: x.disabled,
           onClick: x.disabled ? undefined : () => setTab(x.key) })) }]} />
         : <Tabs items={tabs} activeKey={active.key} onChange={setTab} />}
-      <TabPanel fill activeKey={active.key} keys={tabs.map((x) => x.key)}>
+      <TabPanel fill axis={console_ ? 'y' : 'x'} activeKey={active.key} keys={tabs.map((x) => x.key)}>
         {active.render()}
       </TabPanel>
     </div>

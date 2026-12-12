@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { IconSearch, IconList, IconNetwork } from '@hy2scale/ui';
+import { IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -82,19 +82,45 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
     step(t0);
     return () => { cancelAnimationFrame(raf); a.style.width = ''; b.style.width = ''; };
   }, [active, nameW]);
+  // Activity's two sub-pages: the hover menu picks one, and the selected
+  // button shows the current one's icon and name.
+  const subs = [
+    { key: 'connections', to: '/activity', Icon: IconArrowLeftRight },
+    { key: 'logs', to: '/activity/logs', Icon: IconScrollText },
+  ];
+  const [menu, setMenu] = useState(false);
+  const menuTimer = useRef<number>();
+  const showMenu = () => { window.clearTimeout(menuTimer.current); setMenu(true); };
+  const hideMenu = () => { menuTimer.current = window.setTimeout(() => setMenu(false), 180); };
   const press = (k: string) => {
     if (k === 'activity' && active === 'activity') navigate(logs ? '/activity' : '/activity/logs');
     else onNavigate(k);
   };
   const tab = (k: string) => {
-    const Icon = navIcons[k];
     const on = active === k;
-    const next = k === 'activity' && on ? t(logs ? 'nav.connections' : 'nav.logs') : undefined;
-    return (
-      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => press(k)} data-nav={k}
-        title={on ? next : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
+    const Icon = k === 'activity' && on ? subs[logs ? 1 : 0].Icon : navIcons[k];
+    const button = (
+      <button type="button" key={k} className={clsx('wb-tab', on && 'active')} onClick={() => { setMenu(false); press(k); }} data-nav={k}
+        title={on || k === 'activity' ? undefined : t(`nav.${k}`)} aria-label={t(`nav.${k}`)}>
         <Icon size={16} /><span className="wb-tab-name"><span>{label(k)}</span></span>
       </button>
+    );
+    if (k !== 'activity') return button;
+    return (
+      <div key={k} className="wb-tab-wrap" onMouseEnter={showMenu} onMouseLeave={hideMenu}>
+        {button}
+        {menu && (
+          <div className="wb-menu" data-testid="activity-menu">
+            {subs.map(({ key, to, Icon: SubIcon }) => (
+              <div key={key} role="button" tabIndex={0} className={clsx('wb-menu-row', on && (key === 'logs') === logs && 'on')}
+                onClick={() => { setMenu(false); navigate(to); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { setMenu(false); navigate(to); } }}>
+                <SubIcon size={15} /><span>{t(`nav.${key}`)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     );
   };
   return (

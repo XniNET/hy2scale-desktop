@@ -54,6 +54,12 @@
 .wb-tab.active{background:var(--primary-light);color:var(--primary)}
 .wb-tab.active .wb-tab-name{width:calc(var(--wb-name-w,0px) + 7px)}
 .wb-tab.active .wb-tab-name>span{opacity:1;transition:opacity .2s ease .08s}
+.wb-tab-wrap{position:relative;display:flex}
+.wb-menu{position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);min-width:140px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:5px;z-index:200;animation:wbFade .12s ease}
+.wb-menu::before{content:'';position:absolute;left:0;right:0;top:-9px;height:9px}
+.wb-menu-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--radius-sm);font-size:13px;color:var(--text-secondary);cursor:pointer;white-space:nowrap}
+.wb-menu-row:hover{background:var(--surface-hover);color:var(--text)}
+.wb-menu-row.on{background:var(--primary-light);color:var(--primary);font-weight:600}
 .wb-tab-measure{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;font-size:13px;font-weight:600;white-space:nowrap}
 .wb-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);flex-shrink:0}
 .wb-icon:hover,.wb-icon.active{background:var(--primary-light);color:var(--primary)}
