@@ -122,8 +122,6 @@
   "net.transferConfirm": "将 {{net}} 的创建者转让给 {{name}}？你将成为管理员。",
   "net.unmakeAdmin": "取消管理员",
   "net.useAsExit": "设为全局出口",
-  "net.viewList": "列表",
-  "net.viewMap": "图",
   "nodes.addAddress": "+ 添加地址",
   "nodes.addrManual": "手动",
   "nodes.addrPunch": "打洞",

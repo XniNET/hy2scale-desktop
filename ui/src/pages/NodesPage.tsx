@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Card, Button, Badge, ExpandButton, IconChevronRight, IconLink, IconPlus, TreeTable, TreeCell,
+  Card, Button, Badge, IconChevronRight, IconLink, IconList, IconNetwork, IconPlus, TreeTable, TreeCell,
   useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
+import { usePageActions } from '@/store/barActions';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { fmtRate } from '@/hooks/useFormat';
 import { useNavSelect } from '@/hooks/useNavSelect';
@@ -43,7 +44,7 @@ export default function NodesPage() {
   const save = useSaveConfig();
   // The console layout lists the tree in its panel: the page is the canvas.
   const console_ = useLayout() === 'console';
-  const [pageView] = usePageView('nodes');
+  const [pageView, setPageView] = usePageView('nodes');
   const view = console_ ? 'topo' : pageView;
   const confirm = useConfirm();
 
@@ -279,18 +280,18 @@ export default function NodesPage() {
   const gwSel = items.map((n) => n.gw).filter((g): g is GatewayRow => !!g);
   const onlyGateways = gwSel.length > 0 && gwSel.length === items.length;
   const retryable = gwSel.filter((r) => !r.cfg.disabled && !r.st?.connected);
-  const addGateway = (
-    <ExpandButton
-      variant="primary"
-      label={t('gateways.add')}
-      testId="add-gateway-btn"
-      moreLabel={t('app.moreActions')}
-      onClick={(e) => edit.show({ editing: null, prefill: null }, e)}
-      actions={[
-        { key: 'link', label: t('gateways.importTitle'), icon: IconLink, onClick: (e) => importer.show(undefined, e), testId: 'add-gateway-link' },
-      ]}
-    />
-  );
+  // the page's own actions sit in the title bar: add a gateway (an import
+  // link on hover) and, in the top-bar layout, the list / topology switch
+  usePageActions('network', [
+    { key: 'add', icon: <IconPlus size={16} />, label: t('gateways.add'), testId: 'add-gateway-btn',
+      onClick: (e) => edit.show({ editing: null, prefill: null }, e),
+      menu: (close) => (
+        <button type="button" className="mbr-menu-row" data-testid="add-gateway-link"
+          onClick={(e) => { close(); importer.show(undefined, e); }}><IconLink size={14} /><span>{t('gateways.importTitle')}</span></button>
+      ) },
+    !console_ && { key: 'view', icon: pageView === 'topo' ? <IconList size={16} /> : <IconNetwork size={16} />, testId: 'view-switch',
+      label: t(pageView === 'topo' ? 'app.viewList' : 'app.viewTopo'), onClick: () => setPageView(pageView === 'topo' ? 'list' : 'topo') },
+  ]);
   const actions: ReactNode = (
     <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
       {onlyGateways ? <>
@@ -319,7 +320,6 @@ export default function NodesPage() {
           else toast.error(t('nodes.copyFailed'));
         }}>{t('nodes.graph.copyPath')}</Button>
       )}
-      {selection.count === 0 && addGateway}
     </ResponsiveActions>
   );
 
@@ -349,10 +349,6 @@ export default function NodesPage() {
   roots.forEach((r) => walk(r, 0));
   const panel = (
     <AreaList title={t('nav.network')}
-      tools={<>
-        <button type="button" className="wb-icon" title={t('gateways.add')} onClick={(e) => edit.show({ editing: null, prefill: null }, e)}><IconPlus size={15} /></button>
-        <button type="button" className="wb-icon" title={t('gateways.importTitle')} onClick={(e) => importer.show(undefined, e)}><IconLink size={15} /></button>
-      </>}
       groups={[{ key: 'nodes', items: nodeItems }]} />
   );
 

@@ -60,12 +60,16 @@
 .wb-tab-measure{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;font-size:13px;font-weight:600;white-space:nowrap}
 .wb-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);flex-shrink:0}
 .wb-icon:hover,.wb-icon.active{background:var(--primary-light);color:var(--primary)}
+.wb-icon:disabled{opacity:.4;cursor:default;background:none;color:var(--text-secondary)}
+.wb-icon.danger:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
+.wb-actions{display:flex;align-items:center;gap:2px}
+.wb-action-menu{padding:5px;min-width:160px}
+.wb-action-menu .mbr-menu-row svg{flex:none}
+.wb-menu-sub{padding-left:14px}
 .wb-search{display:flex;align-items:center;gap:8px;width:min(420px,40vw);height:28px;padding:0 8px 0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text-muted);font-size:12.5px;cursor:pointer;font-family:inherit}
 .wb-search:hover{border-color:var(--primary);color:var(--text-secondary)}
 .wb-search span{flex:1;text-align:left}
 .wb-search kbd,.palette-q kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text-muted)}
-.wb-view{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text-secondary);font-size:12px;cursor:pointer;font-family:inherit}
-.wb-view:hover{border-color:var(--primary);color:var(--primary)}
 .wb .hy-prefs-btn,.wb .prefs-btn{height:30px}
 .wb-caps{display:flex;align-self:stretch;margin:0 -10px 0 4px}
 .wb-caps button{width:46px;border:none;background:none;color:var(--text-secondary);cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -197,8 +201,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-exit{display:inline-flex;align-items:center;gap:8px}
 .mbr-sel{font-size:12.5px;font-weight:600;color:var(--primary);margin-right:2px}
 /* the member map */
-.mbr-map{position:relative;padding:8px 12px 12px}
-.mbr-map-svg{display:block;width:100%;max-height:420px}
 .mbr-edge line{stroke:var(--green);stroke-width:1.6}
 .mbr-edge.relay line{stroke:var(--primary);stroke-dasharray:6 5}
 .mbr-edge.off line{stroke:var(--text-muted);stroke-dasharray:3 5;opacity:.6}
@@ -214,13 +216,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-node.off text.name{fill:var(--text-muted)}
 .mbr-node text.addr{font-family:var(--mono);font-size:11px;fill:var(--text-muted)}
 .mbr-node text.tag{font-size:10.5px;font-weight:600;fill:var(--green)}
-.mbr-map-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);padding:0 8px}
-.mbr-map-legend span{display:inline-flex;align-items:center;gap:6px}
-.mbr-map-legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--green)}
-.mbr-map-legend i.relay{border-top:2px dashed var(--primary)}
-.mbr-map-legend i.off{border-top:2px dotted var(--text-muted)}
-.mbr-map-legend i.exit{width:12px;height:12px;border:2px dashed var(--primary);border-radius:50%}
-.mbr-map-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:13px;pointer-events:none;padding-top:80px}
 .net-title{text-transform:none;letter-spacing:normal}
 .mbr-info .net-addr{word-break:break-all}
 
@@ -308,3 +303,4 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-menu-sep{height:1px;margin:4px 6px;background:var(--border-light)}
 /* top-bar layout: the room cards keep their frame on the one surface */
 .layout-tabs .mbr-rooms{padding-bottom:4px}
+.mbr-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light)}

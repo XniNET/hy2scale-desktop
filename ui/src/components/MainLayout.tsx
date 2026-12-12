@@ -39,10 +39,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   // The network area has a list and a topology view; the topology fills
   // the content area.
   const views = usePageViewStore((s) => s.views);
-  const toggleView = usePageViewStore((s) => s.toggle);
   // the console layout lists the tree in its panel: always the canvas
   const view = active === 'network' ? (layout === 'console' ? 'topo' : views.nodes) : undefined;
-  const onView = view && layout !== 'console' ? () => toggleView('nodes') : undefined;
 
   useEffect(() => {
     const onNav = (e: Event) => { const p = (e as CustomEvent<string>).detail; if (typeof p === 'string' && p.startsWith('/')) navigate(p); };
@@ -68,7 +66,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   return (
     <LayoutContext.Provider value={{ layout, panel }}>
       <div className={`win-shell layout-${layout}`}>
-        <WindowBar layout={layout} active={active} view={view} onView={onView} onNavigate={go} onSearch={() => setPalette(true)} />
+        <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
         {layout === 'tabs' ? (
           <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
         ) : (

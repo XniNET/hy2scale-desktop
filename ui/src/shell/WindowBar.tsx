@@ -4,17 +4,20 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { HoverTip, IconSearch, IconList, IconNetwork, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
+import { HoverCard, HoverTip, IconEllipsisVertical, IconSearch, IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
+import { useBarActions } from '@/store/barActions';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
 
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
+const MOVE = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
+
 const Cap = ({ d }: { d: string }) => (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true"><path d={d} /></svg>
 );
@@ -24,9 +27,6 @@ interface Props {
   bare?: boolean;
   layout?: Layout;
   active?: string;
-  /** The page's view when it has a list and a topology. */
-  view?: 'list' | 'topo';
-  onView?: () => void;
   onNavigate?: (key: string) => void;
   onSearch?: () => void;
 }
@@ -38,7 +38,7 @@ interface Props {
  * (tabs layout) or the search field in the middle (console layout). Empty
  * parts of the bar move the window.
  */
-export default function WindowBar({ bare, layout = 'tabs', active, view, onView, onNavigate = () => {}, onSearch = () => {} }: Props) {
+export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, staleTime: 60_000 });
   const app = inAppWindow();
@@ -50,6 +50,31 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   // up to that width: the centred row never moves.
   const prefsMenu = useLayoutStore((x) => x.prefsMenu);
   const heroModes = useHeroModes((x) => x.visible);
+  const pageActions = useBarActions((x) => x.actions);
+  // How many places the right part has: from the middle navigation (or the
+  // search field) to whatever follows the actions, one place being 32 px
+  // and one of them the search button's.
+  const barRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [places, setPlaces] = useState(3);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const bar = barRef.current, row = rowRef.current;
+      const anchor = bar?.querySelector<HTMLElement>('.wb-tabs, .wb-search');
+      if (!bar || !row || !anchor) return;
+      let tail = 0;
+      for (let el = row.nextElementSibling; el; el = el.nextElementSibling) tail += (el as HTMLElement).getBoundingClientRect().width + 8;
+      const room = bar.getBoundingClientRect().right - 10 - tail - anchor.getBoundingClientRect().right - 12;
+      const search = layout === 'tabs' ? 1 : 0;
+      setPlaces(Math.max(1, Math.floor(room / 32) - search));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const anchor = barRef.current?.querySelector<HTMLElement>('.wb-tabs, .wb-search');
+    const ro = anchor && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (anchor) ro?.observe(anchor);
+    return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
+  }, [layout, prefsMenu, pageActions.length]);
   const navRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const logs = useLocation().pathname.startsWith('/activity/logs');
@@ -118,8 +143,49 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
       </HoverTip>
     );
   };
+  // The page's own actions, right of the search button; they fade in and
+  // out as pages change and the search button slides along. At most three
+  // places: past that the rest go into a "more" menu.
+  const MAX = Math.min(3, places);
+  const shown = pageActions.length > MAX ? pageActions.slice(0, MAX - 1) : pageActions;
+  const extra = pageActions.length > MAX ? pageActions.slice(MAX - 1) : [];
+  const actionRow = (head: React.ReactNode) => (
+    <div className="wb-actions" data-nodrag ref={rowRef}>
+      <AnimatePresence initial={false} mode="popLayout">
+        {head}
+        {shown.map((x) => {
+          const button = (
+            <button type="button" className={clsx('wb-icon', x.active && 'active', x.danger && 'danger')} disabled={x.disabled}
+              aria-label={x.label} onClick={x.onClick} data-testid={x.testId}>{x.icon}</button>
+          );
+          return (
+            <motion.div key={x.id} layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
+              {x.menu
+                ? <HoverCard className="wb-action-menu" content={(close) => x.menu!(close)}>{button}</HoverCard>
+                : <HoverTip label={x.label}>{button}</HoverTip>}
+            </motion.div>
+          );
+        })}
+        {extra.length > 0 && (
+          <motion.div key="more" layout="position" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.6 }} transition={MOVE}>
+            <HoverCard className="wb-action-menu" content={(close) => extra.map((x) => (
+              <div key={x.id}>
+                <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
+                  onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
+                {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
+              </div>
+            ))}>
+              <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
+            </HoverCard>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
   return (
-    <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} data-drag data-testid="window-bar">
+    <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} ref={barRef} data-drag data-testid="window-bar">
       {mac ? <div className="wb-lights" /> : (bare || layout !== 'tabs') && <span className="wb-brand"><BrandLogo size={18} /></span>}
       {bare ? <span className="wb-fill" /> : layout === 'tabs' && (
         // the overview has its own power button and modes: while they are
@@ -141,9 +207,13 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
             {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
           </nav>
           <span className="wb-fill" />
-          <HoverTip label={`${t('search.title')}  Ctrl K`}>
-            <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
-          </HoverTip>
+          {actionRow(
+            <motion.div key="search" layout="position" transition={MOVE}>
+              <HoverTip label={`${t('search.title')}  Ctrl K`}>
+                <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
+              </HoverTip>
+            </motion.div>,
+          )}
         </>
       ) : (
         <>
@@ -152,13 +222,8 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
             <IconSearch size={14} /><span>{t('search.placeholder')}</span><kbd>Ctrl K</kbd>
           </button>
           <span className="wb-fill" />
+          {actionRow(null)}
         </>
-      )}
-      {view && onView && (
-        <button type="button" className="wb-view" onClick={onView} data-testid="view-switch">
-          {view === 'topo' ? <IconList size={14} /> : <IconNetwork size={14} />}
-          <span>{t(view === 'topo' ? 'app.viewList' : 'app.viewTopo')}</span>
-        </button>
       )}
       {!bare && prefsMenu && <PrefsMenu />}
       {win && (

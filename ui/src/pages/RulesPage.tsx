@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, Card, ExpandButton, IconDownload, IconLayers, IconPlay, IconPlus, IconRoute, IconSplit, IconUpload, Table,
+  Badge, Card, ExpandButton, IconDownload, IconLayers, IconPlay, IconPlus, IconRoute, IconSplit, IconUpload, Table,
   useModalState, type Column,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
@@ -15,6 +15,7 @@ import { refsText } from '@/components/policy/RefsLine';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
 import { AreaList, useLayout } from '@/shell/area';
+import { usePageActions } from '@/store/barActions';
 
 /**
  * Rules: one list of policy sets (where connections go, or whether they
@@ -76,16 +77,6 @@ export default function RulesPage() {
         onClick: (e) => edit.show({ kind: 'condition', set: null }, e) }, ...io.actions]} />
   );
   const directName = policy?.policies?.find((p) => p.id === policy.direct)?.name;
-  const buttons = (
-    <div className="button-row">
-      <Button onClick={(e) => direct.show(undefined, e)} disabled={!policy?.policies?.length}
-        title={directName ?? t('policy.directNone')} data-testid="rules-direct">
-        {t('policy.directEntry')}
-      </Button>
-      <Button onClick={(e) => test.show(undefined, e)} data-testid="rules-test">{t('policy.test')}</Button>
-      {newButton}
-    </div>
-  );
   const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set }, e);
 
   // console layout: direct entry and the sets are the panel's list, the
@@ -107,15 +98,25 @@ export default function RulesPage() {
     active: isPicked(kind, set.id),
     onClick: () => setPick({ kind, id: set.id }),
   });
-  const io0 = io.actions.find((a) => a.key === 'import');
-  const io1 = io.actions.find((a) => a.key === 'export');
+  // the page's own actions in the title bar: new set (a condition set,
+  // import and export on hover), test, and the direct entry
+  const menuRow = (key: string, label: string, Icon: typeof IconPlus, go: (e: MouseEvent<HTMLElement>) => void, close: () => void, testId?: string) => (
+    <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
+  );
+  usePageActions('rules', [
+    { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
+      onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null }) : newPolicy(e)),
+      menu: (close) => <>
+        {menuRow('condition', t('policy.newCondition'), IconLayers,
+          (e) => (console_ ? setPick({ kind: 'condition', id: null }) : edit.show({ kind: 'condition', set: null }, e)), close, 'rules-new-condition')}
+        {io.actions.map((x) => menuRow(x.key, String(x.label), x.key === 'import' ? IconUpload : IconDownload, (e) => x.onClick(e as MouseEvent<HTMLButtonElement>), close, x.testId))}
+      </> },
+    { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test', onClick: (e) => test.show(undefined, e) },
+    !console_ && { key: 'direct', icon: <IconRoute size={16} />, label: `${t('policy.directEntry')} · ${directName ?? t('policy.directNone')}`,
+      testId: 'rules-direct', disabled: !policy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
+  ]);
   const panel = (
     <AreaList title={t('nav.rules')}
-      tools={<>
-        <button type="button" className="wb-icon" title={t('policy.test')} onClick={(e) => test.show(undefined, e)}><IconPlay size={15} /></button>
-        {io0 && <button type="button" className="wb-icon" title={String(io0.label)} onClick={(e) => io0.onClick(e)}><IconUpload size={15} /></button>}
-        {io1 && <button type="button" className="wb-icon" title={String(io1.label)} onClick={(e) => io1.onClick(e)}><IconDownload size={15} /></button>}
-      </>}
       groups={[
         { key: 'entry', items: [{
           key: 'direct', label: t('policy.directEntry'), lead: <IconRoute size={14} />,
@@ -154,7 +155,7 @@ export default function RulesPage() {
           </div>
         </Card>
       ) : (
-        <Card title={t('policy.sets')} count={rows.length} noPadding actions={buttons}>
+        <Card title={t('policy.sets')} count={rows.length} noPadding>
           <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id}
             emptyText={t('policy.noSets')}
             onRowClick={(r, _i, o) => edit.show({ kind: r.kind, set: r.set }, o)} />

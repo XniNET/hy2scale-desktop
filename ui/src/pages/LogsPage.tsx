@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Button, Card, Input, MenuCheck, Pager, SegmentedControl, Select, boolCodec, toast, useStoredState,
+  Card, IconCopy, IconDownload, IconTrash, Input, MenuCheck, Pager, SegmentedControl, Select, boolCodec, toast, useStoredState,
   type SegmentedItem,
 } from '@hy2scale/ui';
 import type { LogEntry } from '@/api';
@@ -12,6 +12,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { dayOf, fmtDay, fmtTime, highlight, stamp, toText, tsOf } from '@/components/logs/logUtils';
 import { AreaList, useLayout } from '@/shell/area';
+import { usePageActions } from '@/store/barActions';
 
 type Level = 'all' | 'info' | 'warn' | 'error';
 
@@ -151,6 +152,12 @@ export default function LogsPage() {
       ] }]} />
   );
 
+  // the page's own actions in the title bar
+  usePageActions('logs', [
+    { key: 'copy', icon: <IconCopy size={16} />, label: t('logs.copy'), disabled: !pageRows.length, onClick: copy, testId: 'logs-copy' },
+    { key: 'export', icon: <IconDownload size={16} />, label: t('logs.export'), disabled: !shown.length, onClick: exportLog, testId: 'logs-export' },
+    { key: 'clear', icon: <IconTrash size={16} />, label: t('logs.clear'), danger: true, disabled: !live.length, onClick: clear, testId: 'logs-clear' },
+  ]);
   return (
     <div className="hy-page logs-page">
       {panel}
@@ -171,9 +178,6 @@ export default function LogsPage() {
               options={[{ value: '', label: t('logs.allSources') }, ...sources.map((s) => ({ value: s, label: s }))]}
             />}
             <Input className="logs-search" value={query} placeholder={t('logs.search')} onChange={(e) => setQuery(e.target.value)} data-testid="logs-search" />
-            <Button size="sm" onClick={clear} disabled={!live.length} data-testid="logs-clear">{t('logs.clear')}</Button>
-            <Button size="sm" onClick={copy} disabled={!pageRows.length} data-testid="logs-copy">{t('logs.copy')}</Button>
-            <Button size="sm" onClick={exportLog} disabled={!shown.length} data-testid="logs-export">{t('logs.export')}</Button>
           </ResponsiveActions>
         }
       >

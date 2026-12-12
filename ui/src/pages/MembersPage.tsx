@@ -3,8 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconKey, IconPlus, Modal,
-  SegmentedControl, Table, Toggle, readStored, writeStored, type Column,
+  Badge, Button, Card, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPlus, Modal,
+  Table, Toggle, type Column,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,11 +15,8 @@ import {
   DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, memberFields, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
-import MemberMap from '@/components/network/MemberMap';
-import ResponsiveActions from '@/components/ResponsiveActions';
+import { usePageActions } from '@/store/barActions';
 
-type View = 'list' | 'map';
-const VIEW_KEY = 'hy-view:members';
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
 /**
@@ -44,6 +41,12 @@ export default function MembersPage() {
   const choose = (id: string, device: string | null = null) => { setPick(id); setMember(device); };
   const a = useNetworkActions(choose);
   const openDialog = (kind: Dialog, net: ClientNetwork) => setDialog({ kind, id: net.id });
+  // the page's own actions in the title bar: invite to the room shown, join or create one
+  usePageActions('members', [
+    n && can(n, 'invite') && n.state !== 'left' && n.state !== 'removed'
+      && { key: 'invite', icon: <IconLink size={16} />, label: t('net.invite'), testId: 'net-invite', onClick: () => a.invite(n) },
+    { key: 'add', icon: <IconPlus size={16} />, label: t('net.add'), testId: 'net-add', onClick: a.join },
+  ]);
   const dn = nets.find((x) => x.id === dialog.id) ?? null;
 
   // sidebar layout: networks and their members are the panel's list
@@ -77,10 +80,6 @@ export default function MembersPage() {
   return (
     <div className="hy-page members-page" data-testid="members-page">
       <AreaList title={t('nav.members')} count={nets.length}
-        tools={<>
-          <button type="button" className="wb-icon" aria-label={t('net.create')} onClick={a.create}><IconPlus size={15} /></button>
-          <button type="button" className="wb-icon" aria-label={t('net.join')} onClick={a.join}><IconKey size={15} /></button>
-        </>}
         empty={t('net.none')}
         groups={[{ key: 'nets', items }]} />
 
@@ -256,18 +255,13 @@ function EventsModal({ n, onClose }: { n: ClientNetwork | null; onClose: () => v
   );
 }
 
-/** One room's members, as a list or a map, with what can be done with the selected one. */
+/** One room's members; a click opens a member's details and what can be done with it. */
 function NetworkView({ n, a, member, setMember }: {
   n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const cap = useCaptureMode();
-  const [view, setViewState] = useState<View>(() => (readStored(VIEW_KEY) === 'map' ? 'map' : 'list'));
-  const setView = (v: View) => { writeStored(VIEW_KEY, v); setViewState(v); };
-  const [detail, setDetail] = useState<string | null>(null);
   const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
-  const sel = others(n).find((m) => m.device === member) ?? null;
-  const shown = n.members.find((m) => m.device === detail) ?? null;
+  const shown = n.members.find((m) => m.device === member) ?? null;
   const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
@@ -301,47 +295,43 @@ function NetworkView({ n, a, member, setMember }: {
     { key: 'seen', title: t('net.lastSeen'), render: (m) => (m.path === 'local' || !m.last_seen ? '—' : <span className="mono">{new Date(m.last_seen).toLocaleTimeString()}</span>), defaultHidden: true },
   ];
 
-  const canExit = !!sel?.name && sel.allow_exit && sel.online && cap.modes;
-  const memberActions = sel && (
-    <ResponsiveActions selectedCount={1} selectedLabel={sel.name ? `@${sel.name}` : sel.device.slice(0, 12)} onClearSelection={() => setMember(null)}>
-      {sel.ipv4 && <Button size="sm" onClick={() => a.copy(sel.ipv4)}>{t('net.copyAddr')}</Button>}
-      {sel.name && <Button size="sm" onClick={() => a.copy(`@${sel.name}`)}>{t('net.copyPath')}</Button>}
-      {canExit && <Button size="sm" onClick={() => cap.choose({ mode: 'global', exit: [`@${sel.name}`] })}>{t('net.useAsExit')}</Button>}
-      <Button size="sm" onClick={() => setDetail(sel.device)}>{t('net.details')}</Button>
-      {can(n, 'role') && sel.role !== 'creator' && (
-        <Button size="sm" onClick={() => a.setRole(n, sel, sel.role === 'admin' ? 'member' : 'admin')}>
-          {t(sel.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin')}</Button>
-      )}
-      {can(n, 'transfer') && sel.role !== 'creator' && <Button size="sm" onClick={() => a.transfer(n, sel)}>{t('net.transfer')}</Button>}
-      {!sel.online && <Button size="sm" title={t('net.forgetHint')} onClick={() => { a.forget(n, sel); setMember(null); }}>{t('net.forget')}</Button>}
-      {canRemove(n, sel) && <Button size="sm" variant="danger" onClick={() => a.remove(n, sel).then((ok) => { if (ok) setMember(null); })}>{t('net.remove')}</Button>}
-    </ResponsiveActions>
-  );
-
   return (
     <>
       <Admissions n={n} />
-      <Card title={t('net.members')} count={others(n).length} noPadding
-        actions={<>
-          {memberActions}
-          <SegmentedControl<View> value={view} onChange={setView}
-            items={[{ key: 'list', label: t('net.viewList'), testId: 'mbr-view-list' }, { key: 'map', label: t('net.viewMap'), testId: 'mbr-view-map' }]} />
-        </>}>
-        {view === 'map' ? (
-          <MemberMap n={n} selected={member} onSelect={setMember} onOpen={(m) => setDetail(m.device)} />
-        ) : (
-          <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
-            data={list}
-            rowClassName={(m) => (m.device === member ? 'selected' : undefined)}
-            onRowClick={(m) => { if (m.path !== 'local') setMember(m.device === member ? null : m.device); }} />
-        )}
+      <Card title={t('net.members')} count={others(n).length} noPadding>
+        <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
+          data={list} onRowClick={(m) => { if (m.path !== 'local') setMember(m.device); }} />
       </Card>
-      <Modal open={!!shown} onClose={() => setDetail(null)}
-        title={shown ? (shown.name && shown.path !== 'local' ? `@${shown.name}` : deviceLabel(shown.device)) : ''}
-        footer={<Button onClick={() => setDetail(null)}>{t('app.close')}</Button>}>
-        {shown && <DetailGrid minColumn={200} items={memberFields(shown, t, a.copy)} />}
-      </Modal>
+      <MemberModal n={n} m={shown} a={a} onClose={() => setMember(null)} />
     </>
+  );
+}
+
+/** A member's details, with everything that can be done with it. */
+function MemberModal({ n, m, a, onClose }: { n: ClientNetwork; m: ClientMember | null; a: NetworkActions; onClose: () => void }) {
+  const { t } = useTranslation();
+  const cap = useCaptureMode();
+  const canExit = !!m?.name && m.allow_exit && m.online && cap.modes;
+  const after = (p: Promise<boolean>) => p.then((ok) => { if (ok) onClose(); });
+  return (
+    <Modal open={!!m} onClose={onClose} title={m ? (m.name ? `@${m.name}` : m.device.slice(0, 12)) : ''}
+      footer={<Button onClick={onClose}>{t('app.close')}</Button>}>
+      {m && <>
+        <DetailGrid minColumn={200} items={memberFields(m, t, a.copy)} />
+        <div className="mbr-detail-actions" data-testid="member-actions">
+          {m.ipv4 && <Button size="sm" onClick={() => a.copy(m.ipv4)}>{t('net.copyAddr')}</Button>}
+          {m.name && <Button size="sm" onClick={() => a.copy(`@${m.name}`)}>{t('net.copyPath')}</Button>}
+          {canExit && <Button size="sm" onClick={() => cap.choose({ mode: 'global', exit: [`@${m.name}`] })}>{t('net.useAsExit')}</Button>}
+          {can(n, 'role') && m.role !== 'creator' && (
+            <Button size="sm" onClick={() => a.setRole(n, m, m.role === 'admin' ? 'member' : 'admin')}>
+              {t(m.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin')}</Button>
+          )}
+          {can(n, 'transfer') && m.role !== 'creator' && <Button size="sm" onClick={() => after(a.transfer(n, m))}>{t('net.transfer')}</Button>}
+          {!m.online && <Button size="sm" title={t('net.forgetHint')} onClick={() => after(a.forget(n, m))}>{t('net.forget')}</Button>}
+          {canRemove(n, m) && <Button size="sm" variant="danger" onClick={() => after(a.remove(n, m))}>{t('net.remove')}</Button>}
+        </div>
+      </>}
+    </Modal>
   );
 }
 

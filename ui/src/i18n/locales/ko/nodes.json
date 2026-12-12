@@ -122,8 +122,6 @@
   "net.transferConfirm": "{{net}}의 생성자를 {{name}}(으)로 이전할까요? 본인은 관리자가 됩니다.",
   "net.unmakeAdmin": "관리자 해제",
   "net.useAsExit": "전역 출구로 사용",
-  "net.viewList": "목록",
-  "net.viewMap": "맵",
   "nodes.addAddress": "+ 주소 추가",
   "nodes.addrManual": "수동",
   "nodes.addrPunch": "홀 펀칭",

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import {
-  Badge, Button, Card, IconPause, IconPlay, Input, SegmentedControl, Select, Table, toast, useConfirm, useModalState, useSelection,
+  Badge, Button, Card, IconPause, IconPlay, IconTrash, Input, SegmentedControl, Select, Table, toast, useConfirm, useModalState, useSelection,
   type Column, type SegmentedItem,
 } from '@hy2scale/ui';
 import { closeAllFlows, closeFlow, type FlowInfo, type Flows } from '@/api';
@@ -16,6 +16,7 @@ import {
   byNewest, durSec, flowKind, flowMatches, ruleText, startMs, type FlowKind,
 } from '@/components/flows/flowUtils';
 import { AreaList, useLayout } from '@/shell/area';
+import { usePageActions } from '@/store/barActions';
 
 type View = 'live' | 'ended';
 type Filter = 'all' | FlowKind;
@@ -155,6 +156,13 @@ export default function ConnectionsPage() {
       ] }]} />
   );
 
+  // the page's own actions in the title bar: pause the list, close every connection
+  usePageActions('connections', [
+    { key: 'pause', icon: paused ? <IconPlay size={16} /> : <IconPause size={16} />, label: paused ? t('flows.resume') : t('flows.pause'),
+      active: paused, onClick: togglePause, testId: 'flows-pause' },
+    { key: 'close-all', icon: <IconTrash size={16} />, label: t('flows.closeAll'), danger: true, disabled: !flows.live.length,
+      onClick: closeAll, testId: 'flows-close-all' },
+  ]);
   return (
     <div className="hy-page flows-page">
       {panel}
@@ -167,9 +175,6 @@ export default function ConnectionsPage() {
             {selected.length > 0 && view === 'live' && (
               <Button size="sm" variant="danger" onClick={closeSelected} data-testid="flows-close">{t('app.close')}</Button>
             )}
-            <Button size="sm" variant="danger" onClick={closeAll} disabled={!flows.live.length} data-testid="flows-close-all">{t('flows.closeAll')}</Button>
-            <Button size="sm" variant={paused ? 'primary' : 'default'} icon={paused ? <IconPlay size={14} /> : <IconPause size={14} />}
-              onClick={togglePause} data-testid="flows-pause">{paused ? t('flows.resume') : t('flows.pause')}</Button>
           </ResponsiveActions>
         }
       >

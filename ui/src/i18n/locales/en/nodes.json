@@ -122,8 +122,6 @@
   "net.transferConfirm": "Make {{name}} the creator of {{net}}? You become an admin.",
   "net.unmakeAdmin": "Remove admin",
   "net.useAsExit": "Use as global exit",
-  "net.viewList": "List",
-  "net.viewMap": "Map",
   "nodes.addAddress": "+ Add address",
   "nodes.addrManual": "Manual",
   "nodes.addrPunch": "Punch",

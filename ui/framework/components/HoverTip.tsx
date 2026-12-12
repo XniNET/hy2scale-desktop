@@ -113,7 +113,7 @@ function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, 
 type Child = ReactElement<Record<string, unknown>> & { ref?: Ref<HTMLElement> };
 
 /** Wires the overlay's handlers and ref into a single child element. */
-function useTrigger(child: Child, on: { enter: () => void; leave: () => void; press?: () => void }) {
+function useTrigger(child: Child, on: { enter: () => void; leave: () => void; press?: () => void; click?: () => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const props = child.props;
   const call = (name: string, e: unknown) => { const f = props[name]; if (typeof f === 'function') f(e); };
@@ -124,6 +124,7 @@ function useTrigger(child: Child, on: { enter: () => void; leave: () => void; pr
     onFocus: (e: unknown) => { call('onFocus', e); if ((e as { target: Element }).target.matches?.(':focus-visible')) on.enter(); },
     onBlur: (e: unknown) => { call('onBlur', e); on.leave(); },
     onMouseDown: (e: unknown) => { call('onMouseDown', e); on.press?.(); },
+    onClick: (e: unknown) => { call('onClick', e); on.click?.(); },
   });
   return { element, anchor };
 }
@@ -176,7 +177,8 @@ export interface HoverCardProps {
 /** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
 export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className }: HoverCardProps) {
   const h = useHoverOpen(delay, 180, disabled);
-  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave });
+  // a click on the control itself does its own thing: the panel goes
+  const { element, anchor } = useTrigger(children as Child, { enter: h.enter, leave: h.leave, click: h.close });
   useEffect(() => {
     if (!h.open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
