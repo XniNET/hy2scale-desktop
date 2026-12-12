@@ -243,6 +243,8 @@ export function Modal({ open, onClose, title, footer, wide, animateFrom, childre
     if (!present) return;
     if (open && !wasOpen.current) {
       wasOpen.current = true;
+      // hover labels and menus under the dialog go at once
+      window.dispatchEvent(new Event('hy-overlay-open'));
       setInteractive(false);
       m.hide();
       queueMotion('open', m);

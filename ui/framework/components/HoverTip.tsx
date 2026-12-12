@@ -16,6 +16,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 export type HoverSide = 'bottom' | 'top' | 'right' | 'left';
 
 const OPEN_DELAY = 450;
+// the label and the panel shown now (one of each at a time): a new one
+// shuts the one of its kind at once (a label inside a panel leaves it be)
+const shown: { label: (() => void) | null; panel: (() => void) | null } = { label: null, panel: null };
 const WARM_FOR = 500;
 let lastClosed = 0;
 const warm = () => performance.now() - lastClosed < WARM_FOR;
@@ -76,6 +79,21 @@ function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean, qui
   }, [closeDelay, open]);
   const close = useCallback(() => { window.clearTimeout(timer.current); if (open) lastClosed = performance.now(); setOpen(false); }, [open]);
   const show = useCallback(() => { window.clearTimeout(timer.current); setInstant(false); setOpen(true); }, []);
+  // one panel at a time: opening shuts the one shown, without its delay
+  useEffect(() => {
+    if (!open) return;
+    const kind = quick ? 'label' : 'panel';
+    const shut = () => { window.clearTimeout(timer.current); armed.current = false; setOpen(false); };
+    if (shown[kind] && shown[kind] !== shut) shown[kind]!();
+    shown[kind] = shut;
+    return () => { if (shown[kind] === shut) shown[kind] = null; };
+  }, [open, quick]);
+  // a dialog opening covers the controls: drop what is shown or pending
+  useEffect(() => {
+    const drop = () => { window.clearTimeout(timer.current); armed.current = false; setOpen(false); };
+    window.addEventListener('hy-overlay-open', drop);
+    return () => window.removeEventListener('hy-overlay-open', drop);
+  }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   return { open, instant, enter, leave, close, show, armed };
@@ -256,6 +274,10 @@ export function ClickCard({ content, children, label, side = 'bottom', className
   const child = children as Child;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    window.addEventListener('hy-overlay-open', close);
+    return () => window.removeEventListener('hy-overlay-open', close);
+  }, [close]);
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => {

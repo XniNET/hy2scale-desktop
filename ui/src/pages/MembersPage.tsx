@@ -18,6 +18,7 @@ import {
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
 import { useNavCycle } from '@/store/navCycle';
+import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
@@ -44,6 +45,9 @@ export default function MembersPage() {
   const choose = (id: string, device: string | null = null) => { setPick(id); setMember(device); };
   const a = useNetworkActions(choose);
   const openDialog = (kind: Dialog, net: ClientNetwork) => setDialog({ kind, id: net.id });
+  // another room: its members come in one by one
+  const viewRef = useRef<HTMLDivElement>(null);
+  useStaggerIn(viewRef, n?.id ?? '', !console_, '.hy-row-card, .hy-table tbody tr');
   const [listMode, listAction] = useListView('members');
   // the title-bar button steps through the rooms
   useNavCycle('members', nets.map((x) => ({ key: x.id, label: x.name })), n?.id ?? null, (id) => choose(id));
@@ -103,7 +107,7 @@ export default function MembersPage() {
         </>}>{null}</Card>
       )}
 
-      {n ? <NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} view={listMode} />
+      {n ? <div className="mbr-view" ref={viewRef}><NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} view={listMode} /></div>
         : !isLoading && console_ && (
           <Card title={t('nav.members')} actions={<>
             <Button size="sm" onClick={a.join}>{t('net.join')}</Button>

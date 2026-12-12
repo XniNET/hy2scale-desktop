@@ -15,28 +15,32 @@ const LATE = 1000;
  * Brings a newly shown page in block by block: each block fades in a
  * little after the one before it, in reading order, and the cards of a
  * list one by one. Blocks that appear soon after (their data came late)
- * join the queue; the topology canvas fades in whole.
+ * join the queue; the topology canvas fades in whole. With `only`, just
+ * those elements come in this way (a part of the page that changed).
  */
-export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: boolean) {
+export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: boolean, only?: string) {
   useLayoutEffect(() => {
     const el = root.current;
     if (!on || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let n = 0;
     const seen = new WeakSet<Element>();
     const mark = () => {
-      for (const b of el.querySelectorAll<HTMLElement>(BLOCKS)) {
+      for (const b of el.querySelectorAll<HTMLElement>(only ?? BLOCKS)) {
         if (seen.has(b)) continue;
         seen.add(b);
         // a block inside another block comes with it, unless it is a card in a list
-        const outer = b.parentElement?.closest(BLOCKS);
+        const outer = only ? null : b.parentElement?.closest(BLOCKS);
         if (outer && el.contains(outer) && !b.matches(ITEMS)) continue;
         b.style.setProperty('--enter-delay', `${Math.min(n, MAX_STEPS) * STEP}ms`);
+        // restart the entry if the element was already in (a part shown again)
+        b.removeAttribute('data-enter');
+        void b.offsetWidth;
         b.setAttribute('data-enter', '');
         n++;
       }
     };
     // the topology is one canvas: it fades in whole
-    if (el.closest('.win-content.full')) { el.classList.add('page-fade'); return; }
+    if (!only && el.closest('.win-content.full')) { el.classList.add('page-fade'); return; }
     mark();
     const mo = new MutationObserver(mark);
     mo.observe(el, { childList: true, subtree: true });
