@@ -51,17 +51,29 @@ func (k *Control) RendezvousCatalog() *mesh.PublicCatalog {
 	return k.rendezvous.catalog
 }
 
-// newPublicList keeps the last accepted list next to the configuration file
-// and hands every accepted list to catalog; the kept one applies at once.
+// LocalListFile is the user's own public-services list (unsigned), next to
+// the configuration file; when it parses, it is the list in use.
+const LocalListFile = "public-services.local.txt"
+
+// newPublicList keeps the last accepted signed list next to the
+// configuration file and hands the list in use (the user's own, the newest
+// signed one or the built-in one) to catalog; it applies at once.
 func (k *Control) newPublicList(catalog *mesh.PublicCatalog) *publist.Updater {
-	path := ""
+	path, local := "", ""
 	if k.path != "" {
 		path = filepath.Join(filepath.Dir(k.path), publist.FileName)
+		local = filepath.Join(filepath.Dir(k.path), LocalListFile)
 	}
 	u := &publist.Updater{
 		UserAgent: "hy2scale-desktop/" + Version,
 		Apply:     func(l *publist.List) { catalog.SetList(meshPublicList(l)) },
 		Active:    func() bool { return !catalog.Snapshot().NeverPublic },
+		Local: func() ([]byte, error) {
+			if local == "" {
+				return nil, nil
+			}
+			return os.ReadFile(local)
+		},
 		Load: func() ([]byte, []byte, error) {
 			if path == "" {
 				return nil, nil, nil
@@ -123,14 +135,19 @@ func writeFileAtomic(path string, b []byte) error {
 }
 
 // rendezvousGitHub: the GitHub addresses in use (repository files, release
-// downloads) and the list they brought.
+// downloads), which list is in use, and the newest signed list.
 type rendezvousGitHub struct {
-	Raw       []rendezvousAddress `json:"raw"`
-	Release   []rendezvousAddress `json:"release"`
-	Sequence  uint64              `json:"sequence"`
-	Expires   *time.Time          `json:"expires"`
-	LastCheck *time.Time          `json:"last_check"`
-	Error     string              `json:"error"`
+	Raw     []rendezvousAddress `json:"raw"`
+	Release []rendezvousAddress `json:"release"`
+	// Source of the list in use: local, signed or builtin; LocalError when
+	// the local file cannot be used.
+	Source     string `json:"source"`
+	LocalError string `json:"local_error"`
+	// Sequence and Expires describe the newest accepted signed list (0: none).
+	Sequence  uint64     `json:"sequence"`
+	Expires   *time.Time `json:"expires"`
+	LastCheck *time.Time `json:"last_check"`
+	Error     string     `json:"error"`
 }
 
 type rendezvousAddress struct {
@@ -140,11 +157,12 @@ type rendezvousAddress struct {
 }
 
 func (k *Control) rendezvousGitHub() rendezvousGitHub {
-	out := rendezvousGitHub{Raw: []rendezvousAddress{}, Release: []rendezvousAddress{}}
+	out := rendezvousGitHub{Raw: []rendezvousAddress{}, Release: []rendezvousAddress{}, Source: publist.SourceBuiltin}
 	u := k.rendezvous.list
 	if u == nil {
 		return out
 	}
+	u.ReloadLocal() // a local file edited by hand shows (and applies) at once
 	st := u.Status()
 	for _, a := range st.Raw {
 		out.Raw = append(out.Raw, rendezvousAddress{Address: a, Origin: publist.IsOrigin(a), Health: st.Health[publist.HealthKey("raw", a)]})
@@ -152,9 +170,10 @@ func (k *Control) rendezvousGitHub() rendezvousGitHub {
 	for _, a := range st.Release {
 		out.Release = append(out.Release, rendezvousAddress{Address: a, Origin: publist.IsOrigin(a), Health: st.Health[publist.HealthKey("release", a)]})
 	}
-	if st.List != nil {
-		e := st.List.Expires
-		out.Sequence, out.Expires = st.List.Sequence, &e
+	out.Source, out.LocalError = st.Source, st.LocalError
+	if st.Signed != nil {
+		e := st.Signed.Expires
+		out.Sequence, out.Expires = st.Signed.Sequence, &e
 	}
 	out.LastCheck, out.Error = st.LastCheck, st.Error
 	return out
@@ -239,11 +258,12 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 		})
 	}
 	register("GET /v1/rendezvous", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
+		github := k.rendezvousGitHub() // first: it may apply an edited local list
 		result := struct {
 			mesh.PublicCatalogView
 			Networks []rendezvousNetwork `json:"networks"`
 			GitHub   rendezvousGitHub    `json:"github"`
-		}{PublicCatalogView: catalog.Snapshot(), Networks: []rendezvousNetwork{}, GitHub: k.rendezvousGitHub()}
+		}{PublicCatalogView: catalog.Snapshot(), Networks: []rendezvousNetwork{}, GitHub: github}
 		manager := k.OverlayManager()
 		if manager != nil {
 			for _, network := range manager.List() {
