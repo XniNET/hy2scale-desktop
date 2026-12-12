@@ -49,5 +49,6 @@
   "pub.status": "상태",
   "pub.title": "공용 랑데부",
   "pub.unavailable": "서비스가 아직 공용 랑데부를 지원하지 않습니다.",
-  "pub.use": "공용 서비스 사용"
+  "pub.use": "공용 서비스 사용",
+  "pub.health.stale": "최근 확인 안 함"
 }

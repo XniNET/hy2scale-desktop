@@ -49,5 +49,6 @@
   "pub.status": "Status",
   "pub.title": "Public rendezvous",
   "pub.unavailable": "The service does not offer public rendezvous yet.",
-  "pub.use": "Use public services"
+  "pub.use": "Use public services",
+  "pub.health.stale": "Not checked lately"
 }

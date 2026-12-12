@@ -151,13 +151,24 @@ function GitHubCard({ data, onRefresh }: { data: Rendezvous; onRefresh: () => Pr
   const [busy, setBusy] = useState(false);
   const gh = data.github;
   const when = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
+  // An error older than the newest success in the list was not retried
+  // since: not checked lately, rather than failing.
+  const newestOk = gh.raw.reduce((m, a) => Math.max(m, a.health?.last_ok ? Date.parse(a.health.last_ok) : 0), 0);
+  const stale = (a: GitHubAddress) => {
+    const tried = a.health?.checked ? Date.parse(a.health.checked) : 0;
+    return newestOk > 0 && tried < newestOk;
+  };
   const columns: Column<GitHubAddress>[] = [
     { key: 'address', title: t('pub.endpoint'), render: (a) => (
       <span className="pub-endpoint"><code>{a.origin ? 'raw.githubusercontent.com' : a.address}</code>{a.origin && <Badge variant="muted">{t('pub.origin')}</Badge>}</span>
     ) },
     { key: 'health', title: t('pub.health.title'), render: (a) => {
       if (!a.health) return <span className="text-muted">{t('pub.health.unused')}</span>;
-      if (a.health.error) return <span className="pub-error" title={a.health.error}>{t('pub.health.failing')}</span>;
+      if (a.health.error) {
+        return stale(a)
+          ? <span className="text-muted" title={a.health.error}>{t('pub.health.stale')}</span>
+          : <span className="pub-error" title={a.health.error}>{t('pub.health.failing')}</span>;
+      }
       return <span className="mono">{a.health.latency_ms != null ? `${a.health.latency_ms} ms` : t('pub.health.ok')}</span>;
     } },
     { key: 'last', title: t('pub.lastOk'), render: (a) => (a.health?.last_ok ? <span className="mono">{new Date(a.health.last_ok).toLocaleTimeString()}</span> : '—') },

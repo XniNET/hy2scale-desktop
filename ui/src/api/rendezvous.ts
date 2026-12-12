@@ -10,6 +10,8 @@ export interface RendezvousHealth {
   last_ok: string | null;
   latency_ms: number | null;
   error: string;
+  /** last try, success or failure (GitHub addresses) */
+  checked?: string | null;
 }
 
 export interface RendezvousEndpoint {

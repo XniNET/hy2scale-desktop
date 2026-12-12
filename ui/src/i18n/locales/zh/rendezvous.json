@@ -49,5 +49,6 @@
   "pub.status": "状态",
   "pub.title": "公共相会",
   "pub.unavailable": "服务尚未提供公共相会。",
-  "pub.use": "使用公共服务"
+  "pub.use": "使用公共服务",
+  "pub.health.stale": "最近未检查"
 }
