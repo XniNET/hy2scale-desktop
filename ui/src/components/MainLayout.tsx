@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
-import { useLayoutStore } from '@/store/layout';
+import { useHeroModes, useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
 import BrandLogo from '@/components/BrandLogo';
@@ -36,6 +36,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const layout = useLayoutStore((s) => s.layout);
   const { mac } = usePlatform();
+  const heroModes = useHeroModes((x) => x.visible);
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const keys = Object.keys(navPaths);
@@ -106,7 +107,18 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             <div className="con-rail">
               <div className="con-brand" data-drag>{!mac && <BrandLogo size={28} />}</div>
               <Sidebar sections={navGroups.map((g) => ({ key: g.key, label: g.label ? t(g.label) : undefined, items: g.items.map(item) }))}
-                beforeBottom={<div className="rail-mode"><ModeButton /></div>}
+                beforeBottom={
+                  // like the client layout's capsule: away while the
+                  // overview's own switch and modes are on screen
+                  <AnimatePresence initial={false}>
+                    {(active !== 'overview' || !heroModes) && (
+                      <motion.div key="mode" className="rail-mode" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}>
+                        <ModeButton />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                }
                 bottomItems={endNav.map(item)} activeKey={active} onSelect={go} collapsed />
             </div>
             <div className="con-col">

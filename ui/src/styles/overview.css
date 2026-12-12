@@ -141,13 +141,13 @@
 
 /* ====== Home: hero, quick tiles ====== */
 .ov-hero{display:flex;align-items:center;gap:20px;padding:20px;margin-bottom:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
-.ov-power{width:64px;height:64px;flex:none;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;background:var(--text-muted);box-shadow:0 0 0 6px color-mix(in srgb,var(--text-muted) 16%,transparent);transition:background .25s,box-shadow .25s,transform .15s}
+.ov-power{position:relative;width:64px;height:64px;flex:none;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;background:var(--text-muted);box-shadow:0 0 0 6px color-mix(in srgb,var(--text-muted) 16%,transparent);transition:background .25s,box-shadow .25s,transform .15s}
 .ov-power:hover{transform:scale(1.04)}
 .ov-power:active{transform:scale(.97)}
 .ov-power:disabled{cursor:default;opacity:.75}
 .ov-power.rule{background:var(--green);box-shadow:0 0 0 6px color-mix(in srgb,var(--green) 20%,transparent)}
 .ov-power.global{background:var(--primary);box-shadow:0 0 0 6px color-mix(in srgb,var(--primary) 20%,transparent)}
-.ov-power.busy{background:var(--orange);animation:csPulse 1s ease-in-out infinite}
+.ov-power.busy{background:var(--orange);box-shadow:0 0 0 6px color-mix(in srgb,var(--orange) 20%,transparent)}
 .ov-power.error{background:var(--red);box-shadow:0 0 0 6px color-mix(in srgb,var(--red) 18%,transparent)}
 .ov-hero-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ov-hero-state{font-size:20px;font-weight:700;letter-spacing:-.3px;color:var(--text-muted)}
@@ -200,3 +200,15 @@
 /* a block reached from the title-bar button flashes once */
 @keyframes ov-focus{0%,30%{box-shadow:0 0 0 2px var(--blue),var(--shadow)}100%{box-shadow:0 0 0 2px transparent,var(--shadow)}}
 .ov-hero.ov-focus,.ov-tiles.ov-focus,.ov-grid.ov-focus{animation:ov-focus .9s ease-out;border-radius:var(--radius)}
+
+/* the power switch pulses while it works: rings run out slowly when on,
+   quickly while connecting */
+.ov-power::before,.ov-power::after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.ov-power.rule{--pulse:var(--green)}
+.ov-power.global{--pulse:var(--primary)}
+.ov-power.busy{--pulse:var(--orange)}
+@keyframes ovPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pulse) 45%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pulse) 0%,transparent)}}
+.ov-power.rule::before,.ov-power.rule::after,.ov-power.global::before,.ov-power.global::after{animation:ovPulse 2.8s ease-out infinite}
+.ov-power.rule::after,.ov-power.global::after{animation-delay:1.4s}
+.ov-power.busy::before{animation:ovPulse 1.1s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.ov-power::before,.ov-power::after{animation:none!important}}
