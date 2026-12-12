@@ -59,7 +59,10 @@ export default function Hero() {
     return () => { io.disconnect(); setModes(true); };
   }, [setModes]);
 
-  const state = st?.state.state ?? 'off';
+  // the switch follows the press at once: a mode that is wanted shows as
+  // that mode (connecting until the service is on), off as off
+  const raw = st?.state.state ?? 'off';
+  const state = c.mode === 'off' ? (raw === 'error' ? 'error' : 'off') : raw === 'on' ? 'on' : 'connecting';
   const cls = state === 'connecting' ? 'busy' : state === 'on' ? c.mode : state;
   const sub = state === 'on' ? `${t('conn.since')} ${fmtSince(st?.state.since)}`
     : state === 'error' ? (st?.state.error || '') : state === 'off' ? t('conn.offSub') : '';

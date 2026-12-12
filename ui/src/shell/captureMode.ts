@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { toast } from '@hy2scale/ui';
 import { connect, disconnect, type CaptureMode } from '@/api';
 import { useLive } from '@/store/live';
@@ -10,60 +11,160 @@ import { memberExits } from '@/components/network/members';
 export type Mode = 'off' | 'rule' | 'global';
 export const SCOPES = ['dynamic', 'all'] as const;
 export const LANS = ['direct', 'exit'] as const;
+type Scope = (typeof SCOPES)[number];
+type Lan = (typeof LANS)[number];
+
+/** Where the user wants the capture to be. */
+interface Target { mode: Mode; scope: Scope; lan: Lan; exit: string[] }
+
+/*
+ * The switches answer at once: a press sets the target, which the controls
+ * show straight away, and one worker brings the service there, a step at a
+ * time (a short pause between steps). Presses made while it works only
+ * move the target: the worker always ends at the last one, never at a
+ * state a quick press passed through. The target stays shown until the
+ * service reports it (or a few seconds pass).
+ */
+const COOLDOWN = 250;
+const HOLD = 4000;
+const TRUST = 3000;
+
+const useIntent = create<{ target: Target | null; seq: number; settled: number }>(() => ({ target: null, seq: 0, settled: 0 }));
+
+// what the worker needs from the components: the latest config saver
+let saver: ReturnType<typeof useSaveConfig> | null = null;
+let configCap: () => CaptureMode | undefined = () => undefined;
+// the worker's own knowledge of on/off right after it acted (the status
+// that follows arrives a moment later)
+let known: { running: boolean; at: number } | null = null;
+let working = false;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isRunning(): boolean {
+  if (known && Date.now() - known.at < TRUST) return known.running;
+  const s = useLive.getState().status?.state.state;
+  return s === 'on' || s === 'connecting';
+}
+
+async function apply(t: Target) {
+  if (t.mode === 'off') {
+    if (isRunning()) { await disconnect(); known = { running: false, at: Date.now() }; }
+    return;
+  }
+  const cap = configCap();
+  if (cap !== undefined && saver) {
+    const patch: Partial<CaptureMode> = {};
+    if ((cap.mode === 'global' ? 'global' : 'rule') !== t.mode) patch.mode = t.mode;
+    if ((cap.scope || 'dynamic') !== t.scope) patch.scope = t.scope;
+    if ((cap.lan || 'direct') !== t.lan) patch.lan = t.lan;
+    if (t.mode === 'global' && t.exit.length && t.exit.join() !== (cap.exit || []).join()) patch.exit = t.exit;
+    if (Object.keys(patch).length) await saver((c) => { c.capture = { ...(c.capture || {}), ...patch }; });
+  }
+  if (!isRunning()) {
+    const s = await connect();
+    if (s.state === 'error' && s.error) throw new Error(s.error);
+    known = { running: true, at: Date.now() };
+  }
+}
+
+async function work() {
+  if (working) return;
+  working = true;
+  let done = -1;
+  try {
+    for (;;) {
+      const { target, seq } = useIntent.getState();
+      if (!target || seq === done) break;
+      if (done !== -1) await sleep(COOLDOWN);
+      const latest = useIntent.getState();
+      if (!latest.target) break;
+      try {
+        await apply(latest.target);
+      } catch (e) {
+        toast.error(String((e as Error).message || e));
+        useIntent.setState({ target: null, settled: 0 });
+        break;
+      }
+      done = latest.seq;
+    }
+  } finally {
+    working = false;
+    if (useIntent.getState().target) useIntent.setState({ settled: Date.now() });
+  }
+}
+
+function want(t: Target) {
+  useIntent.setState((s) => ({ target: t, seq: s.seq + 1, settled: 0 }));
+  void work();
+}
 
 /**
- * The capture mode as the title bar and the tray show it: off (not
- * connected), rule (dynamic or all traffic) or global (one exit; LAN
- * direct or not), and the actions that change it.
+ * The capture mode as the title bar, the overview and the tray show it:
+ * off (not connected), rule (dynamic or all traffic) or global (one exit;
+ * LAN direct or not), and the actions that change it.
  */
 export function useCaptureMode() {
   const st = useLive((s) => s.status);
   const { data: doc } = useConfig();
-  const save = useSaveConfig();
+  const save = useSaveConfig({ retryConflict: true, latest: true });
   const topo = useExitTopology();
   const { data: nets } = useNetworks();
+  const intent = useIntent();
+  const [, tick] = useState(0);
   // exits: node paths, then members that allow it (@name)
   const paths = [...topo.paths, ...memberExits(nets)];
-  const [busy, setBusy] = useState(false);
 
   const cap: CaptureMode | undefined = doc?.config.capture;
+  saver = save;
+  configCap = () => doc?.config.capture;
   const modes = cap !== undefined; // the service knows capture modes
   const running = st?.state.state === 'on' || st?.state.state === 'connecting';
-  const mode: Mode = !running ? 'off' : cap?.mode === 'global' ? 'global' : 'rule';
-  const scope = cap?.scope || 'dynamic';
-  const lan = cap?.lan || 'direct';
-  const exit = cap?.exit?.length ? cap.exit : paths.slice(0, 1);
-
-  const run = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    try { await fn(); } catch (e) { toast.error(String((e as Error).message || e)); } finally { setBusy(false); }
+  const actual: Target = {
+    mode: !running ? 'off' : cap?.mode === 'global' ? 'global' : 'rule',
+    scope: (cap?.scope || 'dynamic') as Scope,
+    lan: (cap?.lan || 'direct') as Lan,
+    exit: cap?.exit?.length ? cap.exit : paths.slice(0, 1),
   };
-  const setCapture = (next: Partial<CaptureMode>) => save((c) => { c.capture = { ...(c.capture || {}), ...next }; });
-  const ensureOn = async () => { if (!running) { const s = await connect(); if (s.state === 'error' && s.error) throw new Error(s.error); } };
+  const t = intent.target;
+  const reached = !!t && t.mode === actual.mode
+    && (t.mode === 'off' || (t.scope === actual.scope && t.lan === actual.lan && (t.mode !== 'global' || t.exit.join() === actual.exit.join())));
+  // the target is shown until the service reports it, or for a while after the worker is done
+  const expired = !!intent.settled && Date.now() - intent.settled > HOLD;
+  useEffect(() => {
+    if (!t || working) return;
+    if (reached || expired) { useIntent.setState({ target: null, settled: 0 }); return; }
+    if (intent.settled) { const id = setTimeout(() => tick((v) => v + 1), HOLD); return () => clearTimeout(id); }
+  }, [t, reached, expired, intent.settled]);
+  const shown = t ?? actual;
 
-  /** Selects a mode; pressing the selected one switches its way of working. */
-  const press = (m: Mode) => run(async () => {
-    if (m === 'off') { if (running) await disconnect(); return; }
-    if (m === mode) {
+  const press = (m: Mode) => {
+    if (m === 'off') return want({ ...shown, mode: 'off' });
+    if (m === shown.mode) {
+      // pressing the selected one switches its way of working
       if (!modes) return;
-      if (m === 'rule') await setCapture({ scope: scope === 'dynamic' ? 'all' : 'dynamic' });
-      else await setCapture({ lan: lan === 'direct' ? 'exit' : 'direct' });
-      return;
+      return want(m === 'rule' ? { ...shown, scope: shown.scope === 'dynamic' ? 'all' : 'dynamic' } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
     }
-    if (modes) await setCapture(m === 'global' ? { mode: 'global', exit } : { mode: 'rule' });
-    else if (m === 'global') return;
-    await ensureOn();
-  });
+    if (m === 'global' && !modes) return;
+    want({ ...shown, mode: m, exit: shown.exit.length ? shown.exit : paths.slice(0, 1) });
+  };
   /** Sets the given choices and connects. */
-  const choose = (next: Partial<CaptureMode>) => run(async () => { await setCapture(next); await ensureOn(); });
-  const setOnLoss = (block: boolean) => run(() => save((c) => { c.tun = { ...c.tun, on_loss: block ? 'block' : 'open' }; }));
+  const choose = (next: Partial<CaptureMode>) => want({
+    mode: (next.mode === 'global' ? 'global' : next.mode === 'rule' ? 'rule' : shown.mode === 'off' ? (cap?.mode === 'global' ? 'global' : 'rule') : shown.mode),
+    scope: (next.scope as Scope) ?? shown.scope,
+    lan: (next.lan as Lan) ?? shown.lan,
+    exit: next.exit?.length ? next.exit : shown.exit,
+  });
+  const setOnLoss = (block: boolean) => save((c) => { c.tun = { ...c.tun, on_loss: block ? 'block' : 'open' }; })
+    .catch((e) => toast.error(String((e as Error).message || e)));
 
   return {
-    mode, scope, lan, exit, modes, running, busy, paths,
+    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, running, paths,
+    /** kept for the controls' look; presses are never refused */
+    busy: false,
     onLoss: (doc?.config.tun.on_loss || 'block') as 'block' | 'open',
     press, choose, setOnLoss,
     /** On or off; on comes back in the configured mode. */
-    toggle: () => (mode === 'off' ? press(cap?.mode === 'global' && modes ? 'global' : 'rule') : press('off')),
+    toggle: () => (shown.mode === 'off' ? press(cap?.mode === 'global' && modes ? 'global' : 'rule') : press('off')),
   };
 }

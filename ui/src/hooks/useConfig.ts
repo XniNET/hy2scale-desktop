@@ -35,12 +35,17 @@ const causeKey = (c: Cause) => `${c.policy}|${c.path}|${c.reason}`;
  * (they decide without the destination) is confirmed first; declining
  * rejects with SaveCancelled.
  */
-export function useSaveConfig(opts?: { checkCapture?: boolean }) {
+export function useSaveConfig(opts?: { checkCapture?: boolean; retryConflict?: boolean; latest?: boolean }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const check = !!opts?.checkCapture;
-  return useCallback(async (update: (c: Config) => Config | void): Promise<ConfigDoc> => {
-    const doc: ConfigDoc = qc.getQueryData<ConfigDoc>(configKey) ?? await qc.fetchQuery<ConfigDoc>({ queryKey: configKey, queryFn: getConfig });
+  const retry = !!opts?.retryConflict;
+  // latest: read the config afresh before each change (connecting and
+  // disconnecting rewrite it, so a cached copy is often a revision behind)
+  const latest = !!opts?.latest;
+  const save = useCallback(async (update: (c: Config) => Config | void, fresh = false, again = false): Promise<ConfigDoc> => {
+    const doc: ConfigDoc = (!fresh && qc.getQueryData<ConfigDoc>(configKey))
+      || await qc.fetchQuery<ConfigDoc>({ queryKey: configKey, queryFn: getConfig, staleTime: 0 });
     const draft = cloneConfig(doc.config);
     const next = update(draft) || draft;
     if (check) {
@@ -66,10 +71,14 @@ export function useSaveConfig(opts?: { checkCapture?: boolean }) {
       return saved;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
+        // a change the user did not make (the service saved something of its
+        // own): with retryConflict, make this change again on the fresh config
+        if (retry && !again) return save(update, true, true);
         await qc.invalidateQueries({ queryKey: configKey });
         toast.info(i18n.t('config.changedElsewhere'));
       }
       throw e;
     }
-  }, [qc, check, confirm]);
+  }, [qc, check, confirm, retry]);
+  return useCallback((update: (c: Config) => Config | void) => save(update, latest), [save, latest]);
 }
