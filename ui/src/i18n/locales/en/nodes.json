@@ -201,5 +201,9 @@
   "nodes.via": "via {{name}}",
   "punch.ringTitle": "Hole-punched by {{names}}",
   "punch.route": "Punch",
-  "punch.state.connected": "Punched"
+  "punch.state.connected": "Punched",
+  "net.add": "Join or create",
+  "net.prev": "Previous",
+  "net.next": "Next",
+  "net.actions": "Actions"
 }

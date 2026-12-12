@@ -99,7 +99,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
 
   const dialogs = (
     <Modal open={dialog !== null} onClose={() => { if (!busy) close(); }}
-      title={dialog === 'invite' ? `${t('net.invite')} · ${inviteNet?.name ?? ''}` : t(dialog === 'join' ? 'net.join' : 'net.create')}
+      title={dialog === 'invite' ? `${t('net.invite')} · ${inviteNet?.name ?? ''}` : t('net.add')}
       footer={dialog === 'invite' ? (inviteCode
         ? <Button variant="primary" onClick={close}>{t('app.close')}</Button>
         : <>
@@ -129,6 +129,8 @@ export function useNetworkActions(onAdded: (id: string) => void) {
         </FormStack>
       ) : (
         <FormStack gap={16}>
+          <SegmentedControl<'join' | 'create'> value={dialog === 'join' ? 'join' : 'create'} onChange={(v) => { if (!busy) setDialog(v); }}
+            items={[{ key: 'join', label: t('net.join'), testId: 'net-add-join' }, { key: 'create', label: t('net.create'), testId: 'net-add-create' }]} />
           {dialog === 'join' ? (
             <FormGroup label={t('net.inviteCode')}>
               <Input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} className="mono" autoFocus

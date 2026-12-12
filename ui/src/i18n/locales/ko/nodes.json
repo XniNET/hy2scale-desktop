@@ -201,5 +201,9 @@
   "nodes.via": "{{name}} 경유",
   "punch.ringTitle": "펀칭 시작: {{names}}",
   "punch.route": "펀칭",
-  "punch.state.connected": "펀칭됨"
+  "punch.state.connected": "펀칭됨",
+  "net.add": "참가 또는 만들기",
+  "net.prev": "이전",
+  "net.next": "다음",
+  "net.actions": "작업"
 }

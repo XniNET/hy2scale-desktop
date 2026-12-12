@@ -17,5 +17,5 @@ export const navPaths: Record<string, string> = {
   overview: '/overview', network: '/network', members: '/members', rules: '/rules',
   activity: '/activity', settings: '/settings',
 };
-export const mainNav = ['overview', 'network', 'members', 'rules', 'activity'];
+export const mainNav = ['overview', 'members', 'network', 'rules', 'activity'];
 export const endNav = ['settings'];

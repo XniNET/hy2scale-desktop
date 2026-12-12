@@ -194,15 +194,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 /* Members page: the networks as tabs of their own (tabs layout), then the
    picked network's settings and members. */
 .members-page{display:flex;flex-direction:column;gap:16px}
-.mbr-nets{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px}
-.mbr-net{display:flex;flex-direction:column;gap:4px;min-width:190px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s}
-.mbr-net:hover{border-color:var(--primary)}
-.mbr-net.on{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset}
-.mbr-net.muted{opacity:.65}
-.mbr-net-head{display:flex;align-items:center;gap:8px;font-size:13.5px}
-.mbr-net-count{margin-left:auto;font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
-.mbr-net-sub{font-family:var(--mono);font-size:11.5px;color:var(--text-muted)}
-.mbr-net-add{display:flex;align-items:center;gap:8px;margin-left:auto}
 .mbr-exit{display:inline-flex;align-items:center;gap:8px}
 .mbr-sel{font-size:12.5px;font-weight:600;color:var(--primary);margin-right:2px}
 /* the member map */
@@ -272,3 +263,46 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .layout-tabs .win-content .ov-tiles>.hy-card{border:none;border-radius:0;margin:0;padding:16px 24px 18px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
 .layout-tabs .ov-page>.ov-grid{margin:0 0 0 -1px}
 .layout-tabs .win-content .ov-grid>.hy-card{border:none;border-radius:0;margin:0;padding:22px 24px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
+
+/* Members: rooms as a row of cards */
+.mbr-rooms{position:relative;display:flex;align-items:stretch;min-width:0}
+.mbr-rooms-track{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1;padding:2px;scroll-behavior:auto}
+.mbr-rooms-track::-webkit-scrollbar{display:none}
+.mbr-rooms-arrow{position:absolute;top:50%;z-index:2;width:28px;height:28px;margin-top:-14px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);box-shadow:var(--shadow-pop);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s,color .15s}
+.mbr-rooms-arrow.left{left:-8px}
+.mbr-rooms-arrow.right{right:-8px}
+.mbr-rooms-arrow.show{opacity:1;pointer-events:auto}
+.mbr-rooms-arrow:hover{color:var(--primary);border-color:var(--primary)}
+.mbr-room{flex:0 0 220px;width:220px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:11px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
+.mbr-room:hover{border-color:color-mix(in srgb,var(--primary) 55%,var(--border))}
+.mbr-room.on{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset;background:color-mix(in srgb,var(--primary) 5%,var(--surface))}
+.mbr-room.muted{opacity:.7}
+.mbr-room:focus-visible{box-shadow:0 0 0 2px var(--primary)}
+.mbr-room-head{display:flex;align-items:center;gap:8px;font-size:13.5px;min-width:0}
+.mbr-room-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbr-room-count{margin-left:auto;font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.mbr-room-addr{display:block;overflow:hidden;white-space:nowrap;font-family:var(--mono);font-size:11.5px;color:var(--text-muted)}
+.mbr-room-addr>span{display:inline-block;white-space:pre}
+.mbr-room:not(.on) .mbr-room-addr{text-overflow:ellipsis}
+.mbr-room:not(.on) .mbr-room-addr>span{display:inline}
+.mbr-room-addr.scroll>span{animation:mbrAddr var(--dur,6s) ease-in-out 0.8s infinite alternate}
+@keyframes mbrAddr{0%,12%{transform:none}88%,100%{transform:translateX(var(--shift))}}
+@media(prefers-reduced-motion:reduce){.mbr-room-addr.scroll>span{animation:none}}
+.mbr-room.add{flex-basis:160px;flex-direction:row;align-items:center;justify-content:center;gap:8px;border-style:dashed;background:none;color:var(--text-secondary);font:inherit;font-size:13px}
+.mbr-room.add:hover{color:var(--primary);border-color:var(--primary)}
+/* the room's hover menu */
+.mbr-menu-card{padding:5px}
+.mbr-menu{display:flex;flex-direction:column;min-width:260px;max-width:340px}
+.mbr-menu-head{padding:6px 10px 8px}
+.mbr-menu-row{display:flex;align-items:center;gap:10px;min-height:30px;padding:0 10px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-secondary);font:inherit;font-size:12.5px;cursor:pointer;text-align:left;width:100%}
+.mbr-menu-row:hover:not(:disabled){background:var(--surface-hover);color:var(--text)}
+.mbr-menu-row:disabled{opacity:.5;cursor:default}
+.mbr-menu-row.danger{color:var(--red)}
+.mbr-menu-row.danger:hover:not(:disabled){background:var(--red-bg);color:var(--red)}
+.mbr-menu-row.copy code{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--text);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbr-menu-label{color:var(--text-muted);flex:none}
+.mbr-menu-meta{margin-left:auto;color:var(--text-muted);font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbr-menu-row.toggle{cursor:default;justify-content:space-between}
+.mbr-menu-sep{height:1px;margin:4px 6px;background:var(--border-light)}
+/* top-bar layout: the room cards keep their frame on the one surface */
+.layout-tabs .mbr-rooms{padding-bottom:4px}

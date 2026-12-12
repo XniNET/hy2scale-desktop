@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, DetailGrid, IconKey, IconPlus, Modal, SegmentedControl, Table, Toggle, readStored, writeStored,
-  type Column,
+  Badge, Button, Card, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconKey, IconPlus, Modal,
+  SegmentedControl, Table, Toggle, readStored, writeStored, type Column,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, NetworkTools, RoleBadge, can, canRemove, exitSummary, memberFields, onlineCount, others,
+  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, memberFields, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import MemberMap from '@/components/network/MemberMap';
@@ -20,12 +20,13 @@ import ResponsiveActions from '@/components/ResponsiveActions';
 
 type View = 'list' | 'map';
 const VIEW_KEY = 'hy-view:members';
+type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
 /**
- * Client networks and their members, apart from the gateways' node trees:
- * members join by invitation, each with an
- * address in the network's ranges. The tabs layout lists the networks
- * above the one shown; the console layout lists them in its panel.
+ * Client networks (rooms) and their members. The top-bar layout shows the
+ * rooms as a row of cards to pick from, a dashed card at the end to join
+ * or create one; hovering a card opens what can be done with it. The
+ * sidebar layout lists the rooms and members in its panel.
  */
 export default function MembersPage() {
   const { t } = useTranslation();
@@ -35,21 +36,17 @@ export default function MembersPage() {
   const asked = location.state as { net?: string; member?: string } | null;
   const [pick, setPick] = useState<string | null>(asked?.net ?? null);
   const [member, setMember] = useState<string | null>(asked?.member ?? null);
+  const [dialog, setDialog] = useState<{ kind: Dialog; id: string | null }>({ kind: null, id: null });
   useEffect(() => {
     if (asked?.net) { setPick(asked.net); setMember(asked.member ?? null); }
   }, [asked?.net, asked?.member]);
   const n = nets.find((x) => x.id === pick) ?? nets[0] ?? null;
   const choose = (id: string, device: string | null = null) => { setPick(id); setMember(device); };
   const a = useNetworkActions(choose);
+  const openDialog = (kind: Dialog, net: ClientNetwork) => setDialog({ kind, id: net.id });
+  const dn = nets.find((x) => x.id === dialog.id) ?? null;
 
-  const addButtons = (
-    <>
-      <Button size="sm" onClick={a.join}>{t('net.join')}</Button>
-      <Button size="sm" onClick={a.create}>{t('net.create')}</Button>
-    </>
-  );
-
-  // console layout: networks and their members are the panel's list
+  // sidebar layout: networks and their members are the panel's list
   const items: AreaItem[] = [];
   for (const x of nets) {
     items.push({
@@ -81,58 +78,174 @@ export default function MembersPage() {
     <div className="hy-page members-page" data-testid="members-page">
       <AreaList title={t('nav.members')} count={nets.length}
         tools={<>
-          <button type="button" className="wb-icon" title={t('net.create')} onClick={a.create}><IconPlus size={15} /></button>
-          <button type="button" className="wb-icon" title={t('net.join')} onClick={a.join}><IconKey size={15} /></button>
+          <button type="button" className="wb-icon" aria-label={t('net.create')} onClick={a.create}><IconPlus size={15} /></button>
+          <button type="button" className="wb-icon" aria-label={t('net.join')} onClick={a.join}><IconKey size={15} /></button>
         </>}
         empty={t('net.none')}
         groups={[{ key: 'nets', items }]} />
 
-      {!console_ && nets.length > 0 && (
-        <div className="mbr-nets" role="tablist">
-          {nets.map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={n?.id === x.id}
-              className={clsx('mbr-net', n?.id === x.id && 'on', !x.enabled && 'muted')}
-              onClick={() => choose(x.id)} data-testid={`net-tab-${x.name}`}>
-              <span className="mbr-net-head">
-                <span className={clsx('net-dot', x.enabled && x.state === 'online' && 'on')} />
-                <b>{x.name}</b>
-                <span className="mbr-net-count">{onlineCount(x)}/{others(x).length}</span>
-              </span>
-              <span className="mbr-net-sub">{x.ipv4_prefix}</span>
-            </button>
-          ))}
-          <div className="mbr-net-add">{addButtons}</div>
-        </div>
+      {!console_ && !isLoading && (
+        <Rooms nets={nets} current={n} onPick={(id) => choose(id)} a={a} onDialog={openDialog} />
+      )}
+      {console_ && n && (
+        <Card title={<NetworkTitle n={n} />} actions={<>
+          <Toggle size="sm" checked={n.enabled} aria-label={t('net.enabled')} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />
+          <HoverCard className="mbr-menu-card" content={(close) => <RoomMenu n={n} a={a} onDialog={(k) => { close(); openDialog(k, n); }} close={close} />}>
+            <button type="button" className="wb-icon" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
+          </HoverCard>
+        </>}>{null}</Card>
       )}
 
       {n ? <NetworkView key={n.id} n={n} a={a} member={member} setMember={setMember} />
-        : !isLoading && (
-          <Card title={t('nav.members')} actions={addButtons}>
+        : !isLoading && console_ && (
+          <Card title={t('nav.members')} actions={<>
+            <Button size="sm" onClick={a.join}>{t('net.join')}</Button>
+            <Button size="sm" onClick={a.create}>{t('net.create')}</Button>
+          </>}>
             <div className="net-empty">{t('net.none')}</div>
           </Card>
         )}
+
+      <EditModal n={dialog.kind === 'edit' ? dn : null} onClose={() => setDialog({ kind: null, id: null })} a={a} />
+      <ExitModal n={dialog.kind === 'exit' ? dn : null} onClose={() => setDialog({ kind: null, id: null })} a={a} />
+      {dialog.kind === 'derp' && dn && <DERPModal n={dn} onClose={() => setDialog({ kind: null, id: null })} a={a} />}
+      <EventsModal n={dialog.kind === 'events' ? dn : null} onClose={() => setDialog({ kind: null, id: null })} />
       {a.dialogs}
     </div>
   );
 }
 
-/** One network: its settings, then its members as a list or a map. */
-function NetworkView({ n, a, member, setMember }: {
-  n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void;
+/**
+ * The rooms as a row of cards. It scrolls sideways (wheel or the arrow
+ * buttons, no scroll bar); the last card joins or creates a room.
+ */
+function Rooms({ nets, current, onPick, a, onDialog }: {
+  nets: ClientNetwork[]; current: ClientNetwork | null; onPick: (id: string) => void; a: NetworkActions;
+  onDialog: (k: Dialog, n: ClientNetwork) => void;
 }) {
   const { t } = useTranslation();
-  const cap = useCaptureMode();
-  const [view, setViewState] = useState<View>(() => (readStored(VIEW_KEY) === 'map' ? 'map' : 'list'));
-  const setView = (v: View) => { writeStored(VIEW_KEY, v); setViewState(v); };
-  const [exitOpen, setExitOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [derpOpen, setDERPOpen] = useState(false);
-  const [detail, setDetail] = useState<string | null>(null);
-  const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
-  const sel = others(n).find((m) => m.device === member) ?? null;
-  const shown = n.members.find((m) => m.device === detail) ?? null;
-  const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
-  const eventColumns: Column<ClientMembershipEvent>[] = [
+  const track = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const update = () => setEdge({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    // a mouse wheel scrolls the row sideways
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    el.addEventListener('wheel', wheel, { passive: false });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', update); el.removeEventListener('wheel', wheel); ro.disconnect(); };
+  }, [nets.length]);
+  const page = (dir: number) => track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.8, behavior: 'smooth' });
+
+  return (
+    <div className="mbr-rooms" data-testid="rooms">
+      <button type="button" className={clsx('mbr-rooms-arrow left', edge.left && 'show')} aria-label={t('net.prev')} onClick={() => page(-1)}><IconChevronLeft size={16} /></button>
+      <div className="mbr-rooms-track" ref={track}>
+        {nets.map((x) => (
+          <HoverCard key={x.id} className="mbr-menu-card"
+            content={(close) => <RoomMenu n={x} a={a} onDialog={(k) => { close(); onDialog(k, x); }} close={close} />}>
+            <RoomCard n={x} on={current?.id === x.id} onPick={() => onPick(x.id)} a={a} />
+          </HoverCard>
+        ))}
+        <button type="button" className="mbr-room add" onClick={a.join} data-testid="room-add">
+          <IconPlus size={18} /><span>{t('net.add')}</span>
+        </button>
+      </div>
+      <button type="button" className={clsx('mbr-rooms-arrow right', edge.right && 'show')} aria-label={t('net.next')} onClick={() => page(1)}><IconChevronRight size={16} /></button>
+    </div>
+  );
+}
+
+/** One room: state, name, members online, its switch; its addresses on one line (the selected card scrolls them). */
+const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onPick: () => void; a: NetworkActions } & React.HTMLAttributes<HTMLDivElement>>(
+  function RoomCard({ n, on, onPick, a, ...rest }, ref) {
+    const addrBox = useRef<HTMLSpanElement>(null);
+    const addrText = useRef<HTMLSpanElement>(null);
+    const [shift, setShift] = useState(0);
+    const addresses = [n.ipv4, n.ipv6].filter(Boolean).join('  ·  ');
+    useLayoutEffect(() => {
+      const box = addrBox.current, text = addrText.current;
+      if (box && text) setShift(Math.max(0, text.scrollWidth - box.clientWidth));
+    }, [addresses]);
+    const live = n.enabled && n.state === 'online';
+    return (
+      <div {...rest} ref={ref} role="button" tabIndex={0} className={clsx('mbr-room', on && 'on', !n.enabled && 'muted')}
+        onClick={onPick} onKeyDown={(e) => { if (e.key === 'Enter') onPick(); }} data-testid={`net-tab-${n.name}`}>
+        <span className="mbr-room-head">
+          <span className={clsx('net-dot', live && 'on')} />
+          <b className="mbr-room-name">{n.name}</b>
+          <span className="mbr-room-count">{onlineCount(n)}/{others(n).length}</span>
+          {n.state !== 'left' && n.state !== 'removed' && (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />
+            </span>
+          )}
+        </span>
+        <span className={clsx('mbr-room-addr', on && shift > 0 && 'scroll')} ref={addrBox}>
+          <span ref={addrText} style={{ '--shift': `${-shift}px`, '--dur': `${Math.max(4, shift / 18)}s` } as React.CSSProperties}>{addresses || '—'}</span>
+        </span>
+      </div>
+    );
+  },
+);
+
+/** What can be done with a room, by this device's rights. */
+function RoomMenu({ n, a, onDialog, close }: { n: ClientNetwork; a: NetworkActions; onDialog: (k: Dialog) => void; close: () => void }) {
+  const { t } = useTranslation();
+  const departed = n.state === 'left' || n.state === 'removed';
+  const copy = (label: string, value: string) => value && (
+    <button type="button" className="mbr-menu-row copy" onClick={() => { a.copy(value); close(); }}>
+      <span className="mbr-menu-label">{label}</span><code>{value}</code>
+    </button>
+  );
+  const item = (label: string, onClick: () => void, meta?: string, danger?: boolean, disabled?: boolean, hint?: string) => (
+    <button type="button" className={clsx('mbr-menu-row', danger && 'danger')} disabled={disabled} title={hint} onClick={onClick}>
+      <span>{label}</span>{meta && <span className="mbr-menu-meta">{meta}</span>}
+    </button>
+  );
+  const flag = (label: string, checked: boolean, key: 'allow_exit' | 'allow_relay') => (
+    <label className="mbr-menu-row toggle"><span>{label}</span>
+      <Toggle size="sm" checked={checked} aria-label={label} onChange={(e) => a.patch(n.id, { [key]: e.target.checked })} /></label>
+  );
+  return (
+    <div className="mbr-menu" data-testid={`room-menu-${n.name}`}>
+      <div className="mbr-menu-head"><NetworkTitle n={n} /></div>
+      {copy('IPv4', n.ipv4)}
+      {copy('IPv6', n.ipv6)}
+      {copy(`${t('net.prefix')} IPv4`, n.ipv4_prefix)}
+      {copy(`${t('net.prefix')} IPv6`, n.ipv6_prefix)}
+      {!departed && <>
+        <div className="mbr-menu-sep" />
+        {flag(t('net.allowExit'), n.allow_exit, 'allow_exit')}
+        {flag(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}
+        <div className="mbr-menu-sep" />
+        {can(n, 'invite') && item(t('net.invite'), () => { close(); a.invite(n); })}
+        {item(t('net.edit'), () => onDialog('edit'))}
+        {item(t('net.exitVia'), () => onDialog('exit'), exitSummary(n, t))}
+        {item(t('net.derp'), () => onDialog('derp'), n.derp?.length ? t('net.derpManual', { count: n.derp.length }) : t('net.derpAuto'))}
+      </>}
+      {item(t('net.events'), () => onDialog('events'), String(n.events?.length ?? 0))}
+      <div className="mbr-menu-sep" />
+      {departed
+        ? item(t('net.deleteLocal'), () => { close(); a.leave(n); }, undefined, true)
+        : item(t('net.leave'), () => { close(); a.leave(n); }, undefined, true, !can(n, 'leave'), can(n, 'leave') ? undefined : t('net.leaveTransferFirst'))}
+    </div>
+  );
+}
+
+/** A room's membership events. */
+function EventsModal({ n, onClose }: { n: ClientNetwork | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const deviceLabel = (device: string) => n?.members.find((m) => m.device === device)?.name || device || '—';
+  const columns: Column<ClientMembershipEvent>[] = [
     { key: 'at', title: t('net.eventTime'), render: (event) => new Date(event.at).toLocaleString() },
     { key: 'kind', title: t('net.event'), render: (event) => t(`net.event.${event.kind}`) },
     { key: 'author', title: t('net.eventAuthor'), render: (event) => deviceLabel(event.author) },
@@ -141,14 +254,34 @@ function NetworkView({ n, a, member, setMember }: {
       <span title={event.reason || undefined}>{t(event.valid ? 'net.eventApplied' : 'net.eventRejected')}</span>
     ) },
   ];
+  return (
+    <Modal open={!!n} onClose={onClose} wide title={n ? `${t('net.events')} · ${n.name}` : ''}
+      footer={<Button onClick={onClose}>{t('app.close')}</Button>}>
+      {n && <Table id="net-membership-events" columns={columns} data={[...(n.events ?? [])].sort((left, right) => right.at - left.at)}
+        rowKey={(event, index) => [event.at, event.author, index].join(':')} emptyText={t('net.noEvents')} />}
+    </Modal>
+  );
+}
+
+/** One room's members, as a list or a map, with what can be done with the selected one. */
+function NetworkView({ n, a, member, setMember }: {
+  n: ClientNetwork; a: NetworkActions; member: string | null; setMember: (d: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const cap = useCaptureMode();
+  const [view, setViewState] = useState<View>(() => (readStored(VIEW_KEY) === 'map' ? 'map' : 'list'));
+  const setView = (v: View) => { writeStored(VIEW_KEY, v); setViewState(v); };
+  const [detail, setDetail] = useState<string | null>(null);
+  const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
+  const sel = others(n).find((m) => m.device === member) ?? null;
+  const shown = n.members.find((m) => m.device === detail) ?? null;
+  const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
   if (n.state === 'removed' || n.state === 'left') {
-    return <Card title={<NetworkTitle n={n} />} actions={<NetworkTools n={n} a={a} />}>
-      {n.departure && <p>{t(n.state === 'removed' ? 'net.removedDetails' : 'net.leftDetails', {
-        author: deviceLabel(n.departure.author), time: new Date(n.departure.at).toLocaleString(),
-      })}</p>}
-    </Card>;
+    return n.departure ? <p className="text-muted">{t(n.state === 'removed' ? 'net.removedDetails' : 'net.leftDetails', {
+      author: deviceLabel(n.departure.author), time: new Date(n.departure.at).toLocaleString(),
+    })}</p> : null;
   }
 
   const columns: Column<ClientMember>[] = [
@@ -165,12 +298,11 @@ function NetworkView({ n, a, member, setMember }: {
     { key: 'path', title: t('net.path'), render: (m) => <MemberPath m={m} /> },
     { key: 'latency', title: t('net.latency'), render: (m) => (m.online && m.latency_ms != null && m.path !== 'local' ? <span className="mono">{m.latency_ms} ms</span> : '—'),
       sortValue: (m) => m.latency_ms ?? Infinity },
-    { key: 'exit', title: t('net.exit'), render: (m) => (m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>) },
+    { key: 'exit', title: t('net.exit'), render: (m) => (m.allow_exit ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>), defaultHidden: true },
     { key: 'relay', title: t('net.relay'), render: (m) => (m.allow_relay ? <Badge variant="green">{t('net.exitAllowed')}</Badge> : <span className="text-muted">—</span>), defaultHidden: true },
     { key: 'seen', title: t('net.lastSeen'), render: (m) => (m.path === 'local' || !m.last_seen ? '—' : <span className="mono">{new Date(m.last_seen).toLocaleTimeString()}</span>), defaultHidden: true },
   ];
 
-  // what can be done with the selected member
   const canExit = !!sel?.name && sel.allow_exit && sel.online && cap.modes;
   const memberActions = sel && (
     <ResponsiveActions selectedCount={1} selectedLabel={sel.name ? `@${sel.name}` : sel.device.slice(0, 12)} onClearSelection={() => setMember(null)}>
@@ -190,28 +322,7 @@ function NetworkView({ n, a, member, setMember }: {
 
   return (
     <>
-      <Card title={<NetworkTitle n={n} />} actions={<NetworkTools n={n} a={a} onEdit={() => setEditOpen(true)} />}>
-        <DetailGrid variant="plain" minColumn={300} className="mbr-info" items={[
-          { key: 'v4', label: `${t('net.thisDevice')} IPv4`, value: addr(n.ipv4) },
-          { key: 'v6', label: `${t('net.thisDevice')} IPv6`, value: addr(n.ipv6) },
-          { key: 'p4', label: `${t('net.prefix')} IPv4`, value: <span className="mono">{n.ipv4_prefix}</span> },
-          { key: 'p6', label: `${t('net.prefix')} IPv6`, value: <span className="mono">{n.ipv6_prefix}</span> },
-          { key: 'on', label: t('net.members'), value: t('net.onlineOf', { on: onlineCount(n), all: others(n).length }) },
-          { key: 'creator', label: t('net.creator'), value: deviceLabel(n.creator) },
-          { key: 'derp', label: t('net.derp'), value: (
-            <span className="mbr-exit" title={n.derp?.join(', ')}>
-              {n.derp?.length ? t('net.derpManual', { count: n.derp.length }) : t('net.derpAuto')}
-              <Button size="sm" variant="ghost" onClick={() => setDERPOpen(true)}>{t('net.exitEdit')}</Button></span>
-          ) },
-          { key: 'exit', label: t('net.exitVia'), value: (
-            <span className="mbr-exit">{exitSummary(n, t)}
-              <Button size="sm" variant="ghost" onClick={() => setExitOpen(true)}>{t('net.exitEdit')}</Button></span>
-          ) },
-        ]} />
-      </Card>
-
       <Admissions n={n} />
-
       <Card title={t('net.members')} count={others(n).length} noPadding
         actions={<>
           {memberActions}
@@ -227,15 +338,6 @@ function NetworkView({ n, a, member, setMember }: {
             onRowClick={(m) => { if (m.path !== 'local') setMember(m.device === member ? null : m.device); }} />
         )}
       </Card>
-
-      <Card title={t('net.events')} noPadding>
-        <Table id="net-membership-events" columns={eventColumns} data={[...(n.events ?? [])].sort((left, right) => right.at - left.at)}
-          rowKey={(event, index) => [event.at, event.author, index].join(':')} emptyText={t('net.noEvents')} />
-      </Card>
-
-      <EditModal n={editOpen ? n : null} onClose={() => setEditOpen(false)} a={a} />
-      <ExitModal n={exitOpen ? n : null} onClose={() => setExitOpen(false)} a={a} />
-      {derpOpen && <DERPModal n={n} onClose={() => setDERPOpen(false)} a={a} />}
       <Modal open={!!shown} onClose={() => setDetail(null)}
         title={shown ? (shown.name && shown.path !== 'local' ? `@${shown.name}` : deviceLabel(shown.device)) : ''}
         footer={<Button onClick={() => setDetail(null)}>{t('app.close')}</Button>}>

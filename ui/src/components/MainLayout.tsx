@@ -16,7 +16,7 @@ export { navPaths };
 // The console layout's sidebar keeps hy2scale's groups.
 const navGroups: { key: string; label?: string; items: string[] }[] = [
   { key: 'main', items: ['overview'] },
-  { key: 'network', label: 'nav.groupNetwork', items: ['network', 'members', 'rules'] },
+  { key: 'network', label: 'nav.groupNetwork', items: ['members', 'network', 'rules'] },
   { key: 'activity', items: ['activity'] },
 ];
 

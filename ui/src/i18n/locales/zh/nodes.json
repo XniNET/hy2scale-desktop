@@ -201,5 +201,9 @@
   "nodes.via": "经由 {{name}}",
   "punch.ringTitle": "打洞发起方：{{names}}",
   "punch.route": "打洞",
-  "punch.state.connected": "已打洞"
+  "punch.state.connected": "已打洞",
+  "net.add": "加入或创建",
+  "net.prev": "上一页",
+  "net.next": "下一页",
+  "net.actions": "操作"
 }
