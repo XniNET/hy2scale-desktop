@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -6,6 +7,7 @@ import { PathHops } from '@/components/flows/FlowCells';
 import type { NavSelect } from '@/hooks/useNavSelect';
 import { fmtRate } from '@/hooks/useFormat';
 import { LANS, SCOPES, useCaptureMode } from '@/shell/captureMode';
+import { useHeroModes } from '@/store/layout';
 import { useLive } from '@/store/live';
 import { fmtSince } from '@/utils/time';
 
@@ -46,6 +48,16 @@ export default function Hero() {
   const samples = useLive((s) => s.traffic);
   const c = useCaptureMode();
   const issues = useIssues();
+  // the top bar shows its capsule while these controls are scrolled away
+  const modesRef = useRef<HTMLDivElement>(null);
+  const setModes = useHeroModes((x) => x.set);
+  useEffect(() => {
+    const el = modesRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setModes(e.isIntersecting), { threshold: 0.5 });
+    io.observe(el);
+    return () => { io.disconnect(); setModes(true); };
+  }, [setModes]);
 
   const state = st?.state.state ?? 'off';
   const cls = state === 'connecting' ? 'busy' : state === 'on' ? c.mode : state;
@@ -77,7 +89,7 @@ export default function Hero() {
       <div className="ov-hero-main">
         <div className={clsx('ov-hero-state', cls)}>{t(`conn.state.${state}`)}</div>
         {sub && <div className="ov-hero-sub">{sub}</div>}
-        <div className="ov-modes">
+        <div className="ov-modes" ref={modesRef}>
           <div className="ov-mode-seg">
             <button type="button" className={clsx(c.mode === 'rule' && 'on rule')} disabled={c.busy} onClick={() => c.press('rule')}>
               <IconSplit size={14} />{t('mode.rule')}

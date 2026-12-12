@@ -22,3 +22,9 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   prefsMenu: readStored(PREFS_KEY) === '1',
   setPrefsMenu: (on) => { writeStored(PREFS_KEY, on ? '1' : null); set({ prefsMenu: on }); },
 }));
+
+/** Whether the overview's own mode controls are on screen (the top bar's capsule stands in when they are not). */
+export const useHeroModes = create<{ visible: boolean; set: (v: boolean) => void }>((set) => ({
+  visible: true,
+  set: (visible) => set({ visible }),
+}));

@@ -9,7 +9,7 @@ import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
-import { useLayoutStore } from '@/store/layout';
+import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
@@ -49,6 +49,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
   // old slot closes while the new one opens in whole pixels that always add
   // up to that width: the centred row never moves.
   const prefsMenu = useLayoutStore((x) => x.prefsMenu);
+  const heroModes = useHeroModes((x) => x.visible);
   const navRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const logs = useLocation().pathname.startsWith('/activity/logs');
@@ -121,12 +122,12 @@ export default function WindowBar({ bare, layout = 'tabs', active, view, onView,
     <div className={clsx('wb', mac && 'wb-mac', win && 'wb-win')} data-drag data-testid="window-bar">
       {mac ? <div className="wb-lights" /> : (bare || layout !== 'tabs') && <span className="wb-brand"><BrandLogo size={18} /></span>}
       {bare ? <span className="wb-fill" /> : layout === 'tabs' && (
-        // the overview has its own power button and modes: the capsule
-        // shrinks away there and grows back on the other pages
+        // the overview has its own power button and modes: while they are
+        // on screen the capsule shrinks away, and grows back elsewhere
         <AnimatePresence initial={false}>
-          {active !== 'overview' && (
-            <motion.div key="capsule" className="wb-capsule" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>
+          {(active !== 'overview' || !heroModes) && (
+            <motion.div key="capsule" className="wb-capsule" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}>
               <ModeCapsule />
             </motion.div>
           )}

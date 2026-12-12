@@ -44,7 +44,7 @@
 .wb-brand img,.wb-brand svg{width:18px;height:18px}
 .wb-lights{width:68px;flex-shrink:0}
 .wb-fill{flex:1;align-self:stretch}
-.wb-capsule{display:flex;transform-origin:left center}
+.wb-capsule{display:flex;transform-origin:center}
 .wb-tabs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:2px}
 .wb-tab{position:relative;display:flex;align-items:center;height:30px;padding:0 8px;border:none;background:none;border-radius:999px;cursor:pointer;color:var(--text-muted);font-size:13px;font-weight:600;white-space:nowrap;font-family:inherit;transition:background .28s ease,color .28s ease}
 .wb-tab svg{flex-shrink:0}
