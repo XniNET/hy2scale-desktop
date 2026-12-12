@@ -325,3 +325,13 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-card-more{flex:none;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px -6px -4px 0;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
 .mbr-card-more:hover,.mbr-card-more[aria-expanded="true"]{background:var(--surface-hover);color:var(--primary)}
 .mbr-detail-switches{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px}
+
+/* Top-bar layout: a page comes in block by block (shell/stagger.ts), not
+   as a whole sliding up */
+.layout-tabs .page-enter{animation:none}
+.layout-tabs .ov-grid>.hy-card{animation:none}
+.layout-tabs [data-enter]{animation:blockIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--enter-delay,0ms)}
+.layout-tabs .page-enter.page-fade{animation:blockFade .3s ease both}
+@keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes blockFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.layout-tabs [data-enter],.layout-tabs .page-enter.page-fade{animation:none}}

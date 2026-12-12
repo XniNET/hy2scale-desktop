@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Sidebar } from '@hy2scale/ui';
@@ -7,6 +7,7 @@ import { useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar from '@/shell/WindowBar';
 import SearchPalette from '@/shell/SearchPalette';
+import { useStaggerIn } from '@/shell/stagger';
 import { ModeButton } from '@/shell/ModeCapsule';
 import { LayoutContext } from '@/shell/area';
 import { endNav, navIcons, navPaths } from '@/shell/nav';
@@ -56,8 +57,11 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <Icon /> }; };
+  // the top-bar layout brings a page in block by block
+  const pageRef = useRef<HTMLDivElement>(null);
+  useStaggerIn(pageRef, active, layout === 'tabs');
   const page = (
-    <div className="page-enter" key={active}>
+    <div className="page-enter" key={active} ref={pageRef}>
       <ServiceUpdateBar />
       {children}
     </div>
