@@ -22,12 +22,32 @@ export interface RendezvousEndpoint {
   /** added by the user */
   custom: boolean;
   enabled: boolean;
-  /** disabled by the maintainers' signed list */
+  /** disabled by the public-services list */
   denied?: boolean;
   health: RendezvousHealth | null;
 }
 
 export interface RendezvousNetwork { id: string; name: string; public: boolean }
+
+/** A GitHub address: "origin" (GitHub itself) or a mirror template. */
+export interface GitHubAddress {
+  address: string;
+  origin: boolean;
+  health: RendezvousHealth | null;
+}
+
+/** Where the signed public-services list is fetched from, and the list in use. */
+export interface RendezvousGitHub {
+  /** addresses for repository files (the list), in order */
+  raw: GitHubAddress[];
+  /** addresses for release downloads, in order */
+  release: GitHubAddress[];
+  /** 0: no list yet */
+  sequence: number;
+  expires: string | null;
+  last_check: string | null;
+  error: string;
+}
 
 export interface Rendezvous {
   /** the device never uses public services */
@@ -36,10 +56,13 @@ export interface Rendezvous {
   permission_mode: 'release' | 'dev';
   endpoints: RendezvousEndpoint[];
   networks: RendezvousNetwork[];
+  github: RendezvousGitHub;
 }
 
 export const getRendezvous = () => daemon.get<Rendezvous>('/rendezvous');
 export const patchRendezvous = (p: { never_public: boolean }) => daemon.patch<void>('/rendezvous', p);
+/** Fetch the public-services list now. */
+export const refreshPublicList = () => daemon.post<void>('/rendezvous/refresh', {});
 export const setEndpointEnabled = (id: string, enabled: boolean) =>
   daemon.patch<void>(`/rendezvous/endpoints/${encodeURIComponent(id)}`, { enabled });
 export const addEndpoint = (kind: 'nostr' | 'mqtt', address: string) => daemon.post<RendezvousEndpoint>('/rendezvous/endpoints', { kind, address });

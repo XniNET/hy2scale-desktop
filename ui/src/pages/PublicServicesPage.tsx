@@ -5,8 +5,8 @@ import {
   Badge, Button, Card, FormGroup, FormStack, Input, Modal, Table, Toggle, useConfirm, useToast, type Column,
 } from '@hy2scale/ui';
 import {
-  addEndpoint, getRendezvous, patchRendezvous, removeEndpoint, setEndpointEnabled, setNetworkPublic,
-  type Rendezvous, type RendezvousEndpoint, type RendezvousKind,
+  addEndpoint, getRendezvous, patchRendezvous, refreshPublicList, removeEndpoint, setEndpointEnabled, setNetworkPublic,
+  type GitHubAddress, type Rendezvous, type RendezvousEndpoint, type RendezvousKind,
 } from '@/api/rendezvous';
 import { AreaList, useLayout } from '@/shell/area';
 
@@ -24,7 +24,7 @@ export default function PublicServicesPage() {
   const qc = useQueryClient();
   const console_ = useLayout() === 'console';
   const { data, error } = useQuery<Rendezvous>({ queryKey: ['rendezvous'], queryFn: getRendezvous, refetchInterval: 10000, retry: false });
-  const [kind, setKind] = useState<RendezvousKind | 'all'>('all');
+  const [kind, setKind] = useState<RendezvousKind | 'github' | 'all'>('all');
   const [adding, setAdding] = useState<'nostr' | 'mqtt' | null>(null);
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,6 +72,7 @@ export default function PublicServicesPage() {
 
   const endpoints = data?.endpoints ?? [];
   const shown = KINDS.filter((k) => kind === 'all' || k === kind);
+  const github = data?.github;
   const count = (k: RendezvousKind) => endpoints.filter((e) => e.kind === k && e.enabled && !locked(e)).length;
 
   return (
@@ -80,6 +81,7 @@ export default function PublicServicesPage() {
         groups={[{ key: 'kinds', items: [
           { key: 'all', label: t('pub.all'), meta: String(endpoints.length), active: kind === 'all', onClick: () => setKind('all') },
           ...KINDS.map((k) => ({ key: k, label: t(`pub.kind.${k}`), meta: `${count(k)}/${endpoints.filter((e) => e.kind === k).length}`, active: kind === k, onClick: () => setKind(k) })),
+          { key: 'github', label: t('pub.kind.github'), meta: github?.sequence ? `#${github.sequence}` : '—', active: kind === 'github', onClick: () => setKind('github') },
         ] }]} />
 
       {error && !data && <Card title={t('nav.public')}><div className="net-empty">{t('pub.unavailable')}</div></Card>}
@@ -105,6 +107,12 @@ export default function PublicServicesPage() {
               </div>
             )}
           </Card>
+
+          {(kind === 'all' || kind === 'github') && (
+            <GitHubCard data={data} onRefresh={async () => {
+              try { await refreshPublicList(); toast.success(t('pub.listChecked')); } catch (e) { fail(e); } finally { refresh(); }
+            }} />
+          )}
 
           {shown.map((k) => (
             <Card key={k} title={t(`pub.kind.${k}`)} count={endpoints.filter((e) => e.kind === k).length} noPadding
@@ -134,5 +142,36 @@ export default function PublicServicesPage() {
         </FormStack>
       </Modal>
     </div>
+  );
+}
+
+/** GitHub: where the signed public-services list is fetched from. */
+function GitHubCard({ data, onRefresh }: { data: Rendezvous; onRefresh: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const gh = data.github;
+  const when = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
+  const columns: Column<GitHubAddress>[] = [
+    { key: 'address', title: t('pub.endpoint'), render: (a) => (
+      <span className="pub-endpoint"><code>{a.origin ? 'raw.githubusercontent.com' : a.address}</code>{a.origin && <Badge variant="muted">{t('pub.origin')}</Badge>}</span>
+    ) },
+    { key: 'health', title: t('pub.health.title'), render: (a) => {
+      if (!a.health) return <span className="text-muted">{t('pub.health.unused')}</span>;
+      if (a.health.error) return <span className="pub-error" title={a.health.error}>{t('pub.health.failing')}</span>;
+      return <span className="mono">{a.health.latency_ms != null ? `${a.health.latency_ms} ms` : t('pub.health.ok')}</span>;
+    } },
+    { key: 'last', title: t('pub.lastOk'), render: (a) => (a.health?.last_ok ? <span className="mono">{new Date(a.health.last_ok).toLocaleTimeString()}</span> : '—') },
+  ];
+  return (
+    <Card title={t('pub.kind.github')} count={gh.raw.length} noPadding
+      actions={<Button size="sm" loading={busy} data-testid="pub-list-check"
+        onClick={async () => { setBusy(true); try { await onRefresh(); } finally { setBusy(false); } }}>{t('pub.checkNow')}</Button>}>
+      <div className="pub-hint" data-testid="pub-list-state">
+        {gh.sequence > 0 ? t('pub.listState', { sequence: gh.sequence, expires: when(gh.expires) }) : t('pub.noList')}
+        {gh.last_check && <> · {t('pub.lastCheck', { time: when(gh.last_check) })}</>}
+        {gh.error && <> · <span className="pub-error" title={gh.error}>{t('pub.health.failing')}</span></>}
+      </div>
+      <Table id="pub-github" columns={columns} paginate={false} rowKey={(a) => a.address} data={gh.raw} emptyText={t('pub.none')} />
+    </Card>
   );
 }
