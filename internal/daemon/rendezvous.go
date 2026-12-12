@@ -296,6 +296,16 @@ func (k *Control) rendezvousRoutes(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	register("PATCH /v1/rendezvous/kinds/{kind}", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
+		var request struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if !decodeRendezvous(w, r, &request) || request.Enabled == nil {
+			writeRendezvousInvalid(w)
+			return
+		}
+		writeRendezvousMutation(w, catalog.SetKindEnabled(mesh.PublicKind(r.PathValue("kind")), *request.Enabled))
+	})
 	register("POST /v1/rendezvous/endpoints", func(w http.ResponseWriter, r *http.Request, catalog *mesh.PublicCatalog) {
 		var request struct {
 			Kind    mesh.PublicKind `json:"kind"`
