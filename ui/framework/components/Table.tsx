@@ -47,9 +47,11 @@ export interface TableProps<T> {
   view?: 'table' | 'cards';
   /** A card's own content in the card view (instead of title and fields). */
   renderCard?: (row: T, index: number) => ReactNode;
+  /** In the card view: a control at the card's bottom right (an actions menu). */
+  cardEnd?: (row: T, index: number) => ReactNode;
 }
 
-export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassName, emptyText, selection, id, paginate = true, onRowClick: rowAction, view = 'table', renderCard }: TableProps<T>) {
+export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassName, emptyText, selection, id, paginate = true, onRowClick: rowAction, view = 'table', renderCard, cardEnd }: TableProps<T>) {
   const tid = tableId(id, allColumns.map((c) => c.key));
   const prefs = useColumnPrefs(tid, allColumns);
   const columns = prefs.visible;
@@ -99,6 +101,7 @@ export function Table<T>({ columns: allColumns, data: rawData, rowKey, rowClassN
                   </dl>
                 )}
                 </>}
+                {cardEnd && <div className="hy-row-card-end">{cardEnd(row, i)}</div>}
               </div>
             );
           })}

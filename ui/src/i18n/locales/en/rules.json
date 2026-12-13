@@ -216,5 +216,8 @@
   "policy.syntax.country": "A two-letter country code",
   "policy.syntax.asn": "A network's AS number",
   "policy.syntax.asnPrefix": "With or without AS",
-  "policy.syntax.many": "Separate several values with commas"
+  "policy.syntax.many": "Separate several values with commas",
+  "policy.setDirect": "Set as direct entry",
+  "policy.unsetDirect": "Unset direct entry",
+  "policy.deleteManyConfirm": "Delete {{count}} rule sets?"
 }

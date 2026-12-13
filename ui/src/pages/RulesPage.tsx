@@ -3,17 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Card, IconDownload, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table,
-  useModalState, type Column, IconFilter,
+  Badge, Button, Card, ClickCard, IconDownload, IconEllipsisVertical, IconFilter, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table, toast, useConfirm, useModalState, useSelection, type Column,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
-import { useConfig } from '@/hooks/useConfig';
-import { getGeoStatus } from '@/api';
+import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
+import { ApiError, getGeoStatus } from '@/api';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
-import { RefsBadge, RefsCell } from '@/components/policy/RefsLine';
+import { RefsBadge, RefsCell, refsList } from '@/components/policy/RefsLine';
 import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
+import ResponsiveActions from '@/components/ResponsiveActions';
 import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
@@ -56,6 +56,70 @@ export default function RulesPage() {
     ...(policy?.conditions || []).map((set) => ({ kind: 'condition' as const, set, refs: setRefs(policy, set.id) })),
   ], [policy]);
 
+  const [listMode, listAction] = useListView('rules');
+  // rows can be picked in the table view (cards have their own menu): one
+  // picked offers its own actions, several the ones that apply to all
+  const keyOf = (r: Row) => `${r.kind}:${r.set.id}`;
+  const tableView = listMode === 'table';
+  const selection = useSelection(useMemo(() => (tableView ? rows.map(keyOf) : []), [rows, tableView]));
+  const picked = rows.filter((r) => selection.selected.has(keyOf(r)));
+  // a set's actions (the menu at a card's bottom right, a row's end)
+  const save = useSaveConfig({ checkCapture: true });
+  const confirm = useConfirm();
+  const fail = (e: unknown) => {
+    if (!isSaveCancelled(e) && !(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
+  };
+  const setDirect = async (id: string) => {
+    try {
+      await save((c) => { if (c.policy) c.policy.direct = id; });
+      toast.success(t('policy.saved'));
+    } catch (e) { fail(e); }
+  };
+  // deleting sets: refused while something outside them still uses one
+  // (another set, or the direct entry)
+  const removeSets = async (list: Row[]) => {
+    if (!list.length) return;
+    const ids = new Set(list.map((r) => r.set.id));
+    const blocking = list.flatMap((r) => r.refs.filter((f) => f.kind === 'direct' || !ids.has(f.id)))
+      .filter((f, i, all) => all.findIndex((g) => g.kind === f.kind && g.id === f.id) === i);
+    if (blocking.length) { toast.error(t('policy.inUse', { refs: refsList(blocking, t) })); return; }
+    const message = list.length === 1 ? t('policy.deleteConfirm', { name: list[0].set.name }) : t('policy.deleteManyConfirm', { count: list.length });
+    if (!await confirm({ title: t('app.delete'), message, danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel') })) return;
+    try {
+      await save((c) => {
+        const p = c.policy;
+        if (!p) return;
+        p.policies = (p.policies || []).filter((s) => !list.some((r) => r.kind === 'policy' && r.set.id === s.id));
+        p.conditions = (p.conditions || []).filter((s) => !list.some((r) => r.kind === 'condition' && r.set.id === s.id));
+      });
+      selection.clear();
+      toast.success(t('policy.deleted'));
+    } catch (e) { fail(e); }
+  };
+  const removeSet = (r: Row) => removeSets([r]);
+  const actionsMenu = (r: Row) => {
+    const isDirect = policy?.direct === r.set.id;
+    return (
+      <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
+        <div className="mbr-menu">
+          <button type="button" className="mbr-menu-row" data-testid="set-menu-edit"
+            onClick={(e) => { close(); edit.show({ kind: r.kind, set: r.set }, e); }}>{t('app.edit')}</button>
+          {r.kind === 'policy' && (
+            <button type="button" className="mbr-menu-row" data-testid="set-menu-direct"
+              onClick={() => { close(); setDirect(isDirect ? '' : r.set.id); }}>
+              {t(isDirect ? 'policy.unsetDirect' : 'policy.setDirect')}
+            </button>
+          )}
+          <div className="mbr-menu-sep" />
+          <button type="button" className="mbr-menu-row danger" data-testid="set-menu-delete"
+            onClick={() => { close(); removeSet(r); }}>{t('app.delete')}</button>
+        </div>
+      )}>
+        <button type="button" className="mbr-card-more" aria-label={t('net.actions')} data-testid="set-menu"><IconEllipsisVertical size={15} /></button>
+      </ClickCard>
+    );
+  };
+
   const cols: Column<Row>[] = [
     {
       key: 'name', title: t('policy.name'), sortValue: (r) => r.set.name,
@@ -72,6 +136,8 @@ export default function RulesPage() {
     },
     { key: 'rules', title: t('policy.rules'), sortValue: (r) => r.set.rules.length, render: (r) => r.set.rules.length },
     { key: 'refs', title: t('policy.usedBy'), render: (r) => <RefsCell refs={r.refs} /> },
+    // the table view's actions (the card view has them at its corner)
+    ...(listMode === 'table' ? [{ key: 'actions', title: '', className: 'col-actions', render: actionsMenu }] : []),
   ];
 
   const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null }, e);
@@ -102,7 +168,6 @@ export default function RulesPage() {
   const menuRow = (key: string, label: string, Icon: typeof IconPlus, go: (e: MouseEvent<HTMLElement>) => void, close: () => void, testId?: string) => (
     <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
   );
-  const [listMode, listAction] = useListView('rules');
   // the title bar's search finds rule sets
   usePageSearch({
     page: 'rules', label: t('nav.rules'),
@@ -168,11 +233,24 @@ export default function RulesPage() {
             ))}
           </>} />
       ) : (
+        <>
+        <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
+          {picked.length === 1 && picked[0].kind === 'policy' && (
+            <Button size="sm" data-testid="sel-direct" onClick={() => setDirect(policy?.direct === picked[0].set.id ? '' : picked[0].set.id)}>
+              {t(policy?.direct === picked[0].set.id ? 'policy.unsetDirect' : 'policy.setDirect')}
+            </Button>
+          )}
+          <Button size="sm" variant="danger" data-testid="sel-delete" onClick={() => removeSets(picked)}>{t('app.bulkDelete')}</Button>
+          {picked.length === 1 && (
+            <Button size="sm" variant="success" data-testid="sel-edit" onClick={(e) => edit.show({ kind: picked[0].kind, set: picked[0].set }, e)}>{t('app.edit')}</Button>
+          )}
+        </ResponsiveActions>
         <Card title={t('policy.sets')} count={rows.length} noPadding>
-          <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id} view={listMode}
+          <Table id="policy.sets" columns={cols} data={rows} rowKey={keyOf} view={listMode} selection={tableView ? selection : undefined}
             emptyText={t('policy.noSets')}
-            onRowClick={(r, _i, o) => edit.show({ kind: r.kind, set: r.set }, o)} />
+            onRowClick={(r, _i, o) => edit.show({ kind: r.kind, set: r.set }, o)} cardEnd={actionsMenu} />
         </Card>
+        </>
       )}
       <SetModal {...edit.modalProps} kind={edit.data?.kind ?? 'policy'} editing={edit.data?.set ?? null} policy={policy} geo={geo} />
       <DirectModal {...direct.modalProps} policy={policy} />

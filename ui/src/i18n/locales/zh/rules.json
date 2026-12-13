@@ -216,5 +216,8 @@
   "policy.syntax.country": "两个字母的国家或地区代码",
   "policy.syntax.asn": "网络的 AS 号",
   "policy.syntax.asnPrefix": "可带或不带 AS 前缀",
-  "policy.syntax.many": "多个值用逗号分隔"
+  "policy.syntax.many": "多个值用逗号分隔",
+  "policy.setDirect": "设为直连入口",
+  "policy.unsetDirect": "取消直连入口",
+  "policy.deleteManyConfirm": "删除 {{count}} 个规则集？"
 }
