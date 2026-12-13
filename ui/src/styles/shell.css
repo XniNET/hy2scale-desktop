@@ -499,8 +499,8 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 /* the opening: big and alone in the middle */
 .wel-intro .wel-head{margin-bottom:0}
 .wel-intro .wel-mark svg{width:150px;height:150px;margin-bottom:26px;animation:welLogoIn .8s cubic-bezier(.22,1,.36,1) both}
-.wel-intro .wel-title{font-size:32px;margin-bottom:8px;animation:welTextIn .6s ease .8s both}
-.wel-intro .wel-text{font-size:15px;animation:welTextIn .6s ease 1.05s both}
+.wel-intro .wel-title{font-size:32px;margin-bottom:8px;animation:welTextIn .55s ease .5s both}
+.wel-intro .wel-text{font-size:15px;animation:welTextIn .55s ease .7s both}
 .wel-intro .wel-body,.wel-settling .wel-body{overflow:hidden}
 .wel-intro .wel-body{max-height:0}
 .wel-intro .wel-body-in{opacity:0;transform:translateY(90px)}
@@ -532,8 +532,15 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-sketch{width:100%;max-width:104px;display:block}
 .ws-edge{stroke:var(--border);stroke-width:1.2}
 .wel-lang{width:160px}
-.wel-foot{margin-top:22px;width:100%;max-width:440px;display:flex;justify-content:flex-end}
-.wel-foot .hy-btn{min-width:120px;justify-content:center}
+.wel-foot{margin-top:24px;width:100%;max-width:440px}
+.wel-done{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;border:1px solid var(--primary);border-radius:var(--radius);background:var(--primary);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  box-shadow:0 8px 22px -12px color-mix(in srgb,var(--primary) 80%,transparent);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
+.wel-done svg{transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.wel-done:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 12px 26px -12px color-mix(in srgb,var(--primary) 90%,transparent)}
+.wel-done:hover svg{transform:translateX(3px)}
+.wel-done:active{transform:translateY(0)}
+.wel-done:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.wel-done:disabled{opacity:.7;cursor:default;transform:none}
 /* the animated logo: colours from the app's theme */
 .alogo{--al-ring:#4d6ea3;--al-core:#102545;--al-letter:#102545;--al-chain:#9ca3af;--al-signal:#397cdb}
 [data-theme="dark"] .alogo{--al-ring:#6f8fc7;--al-core:#96b0e2;--al-letter:#e3e6ed;--al-chain:#6b7488;--al-signal:#b6e7ff}

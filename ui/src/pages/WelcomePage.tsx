@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Button, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
+import { IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -12,7 +12,7 @@ import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } fro
 
 const KEY = 'hy-welcome-done';
 // the opening: the logo alone, then the two lines, a pause, then the page
-const HOLD_MS = 2400;
+const HOLD_MS = 2100;
 const SETTLE_MS = 1100;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -139,7 +139,10 @@ function Welcome({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <div className="wel-foot">
-            <Button variant="primary" onClick={finish} disabled={busy} data-testid="welcome-done">{t('welcome.done')}</Button>
+            <button type="button" className="wel-done" onClick={finish} disabled={busy} data-testid="welcome-done">
+              {busy ? <span className="hy-spinner sm" /> : <span>{t('welcome.done')}</span>}
+              <IconChevronRight size={16} />
+            </button>
           </div>
           </div>
         </div>
