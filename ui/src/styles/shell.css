@@ -407,8 +407,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .hy-sortable-row.mpath-off .mpath-fixed,.hy-sortable-row.mpath-off .mpath-state,.hy-sortable-row.mpath-off .hy-sortable-grip{opacity:.45}
 
 /* member details (laid out like a connection's) */
-.mbr-detail-dot{width:12px;height:12px}
-.mbr-detail .fd-sub{flex-wrap:wrap;gap:6px}
+.mbr-detail-title{display:inline-flex;align-items:center;gap:8px}
 .mbr-detail-edit{margin-left:auto;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--primary);background:none;border:0;padding:0;cursor:pointer}
 .mbr-detail-edit:hover{text-decoration:underline}
 .live-pop.live-inline{font-size:12.5px}

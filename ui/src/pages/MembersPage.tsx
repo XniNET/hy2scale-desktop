@@ -493,7 +493,8 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
   );
   const allows = (on: boolean) => (on ? t('net.exitAllowed') : '—');
   return (
-    <Modal open={!!m} onClose={onClose} wide title={t('net.details')}
+    <Modal open={!!m} onClose={onClose} wide
+      title={m ? <span className="mbr-detail-title"><span className={memberDot(m)} />{title}</span> : ''}
       footer={<div className="mbr-detail-foot" data-testid="member-actions">
         {/* the details copy themselves on a click: only the other actions here */}
         {actions.filter((x) => !x.copy && x.key !== 'paths').map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
@@ -502,13 +503,12 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
       </div>}>
       {m && (
         <div className="fd mbr-detail" data-testid="member-detail">
-          <div className="fd-head">
-            <span className={clsx(memberDot(m), 'mbr-detail-dot')} />
-            <div className="fd-title">
-              <button type="button" className="fd-host" onClick={() => a.copy(self || !m.name ? m.device : `@${m.name}`)}>{title}</button>
-              <span className="fd-sub"><MemberTags n={n} m={m} /></span>
-            </div>
-            {!self && <Badge variant={m.online ? 'green' : 'muted'}>{t(m.online ? 'net.online' : 'net.offline')}</Badge>}
+          <div className="fd-stats">
+            {stat(t('net.latency'), self ? '—' : !m.online ? <span className="text-muted">{t('net.offline')}</span>
+              : m.latency_ms != null ? <span className={latencyClass(m.latency_ms)}>{m.latency_ms} ms</span> : '—')}
+            {stat(t('net.role'), m.role ? t(`net.role.${m.role}`) : '—')}
+            {stat(t('net.exit'), allows(self ? n.allow_exit : m.allow_exit))}
+            {stat(t('net.relay'), allows(self ? !!n.allow_relay : m.allow_relay))}
           </div>
 
           {!self && (
@@ -522,13 +522,6 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
               <MemberPathsLive n={n} device={m.device} />
             </section>
           )}
-
-          <div className="fd-stats">
-            {stat(t('net.latency'), !self && m.online && m.latency_ms != null ? <span className={latencyClass(m.latency_ms)}>{m.latency_ms} ms</span> : '—')}
-            {stat(t('net.role'), m.role ? t(`net.role.${m.role}`) : '—')}
-            {stat(t('net.exit'), allows(self ? n.allow_exit : m.allow_exit))}
-            {stat(t('net.relay'), allows(self ? !!n.allow_relay : m.allow_relay))}
-          </div>
 
           <div className="fd-meta">
             {meta('IPv4', m.ipv4)}
