@@ -183,6 +183,11 @@ export default function NodesPage() {
   };
 
   // ---------------------------------------------------------------- columns
+  const ownIP = useLive((st) => st.status?.public_ip);
+  const ownEgress = ownIP && (ownIP.ipv4 || ownIP.ipv6) ? {
+    ipv4: ownIP.ipv4 ? { ip: ownIP.ipv4, ok: true } : null,
+    ipv6: ownIP.ipv6 ? { ip: ownIP.ipv6, ok: true } : null,
+  } : null;
   const columns: TreeColumn<NodeEntry>[] = [
     {
       key: 'status', title: t('nodes.status'), width: '75px', className: 'col-status',
@@ -254,7 +259,10 @@ export default function NodesPage() {
         const e = n.egress;
         return (e?.ipv4?.ok && e.ipv4.ip ? String(e.ipv4.ip) : '') || (e?.ipv6?.ok && e.ipv6.ip ? String(e.ipv6.ip) : '') || null;
       },
-      render: (n) => (n.is_self ? <span className="iface-muted">—</span> : <EgressCell t={t} egress={n.egress} probed={n.egress_probed} />),
+      // this device: its own public addresses, as the status reports them
+      render: (n) => (n.is_self
+        ? (ownEgress ? <EgressCell t={t} egress={ownEgress} /> : <span className="iface-muted">—</span>)
+        : <EgressCell t={t} egress={n.egress} probed={n.egress_probed} />),
     },
     {
       key: 'traffic', title: t('nodes.traffic'), width: '160px', className: 'col-traffic',
