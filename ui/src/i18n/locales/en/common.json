@@ -143,5 +143,11 @@
   "app.viewCards": "Card view",
   "search.inPage": "Search {{page}}",
   "search.clear": "Clear search",
-  "app.rename": "Rename"
+  "app.rename": "Rename",
+  "guide.members.title": "No member network yet",
+  "guide.members.text": "Your devices reach each other directly in a network of their own.",
+  "guide.nodes.title": "No gateway yet",
+  "guide.nodes.text": "Add a hy2scale gateway to reach its nodes.",
+  "guide.rules.title": "No rules yet",
+  "guide.rules.text": "Rules decide which way each connection goes."
 }

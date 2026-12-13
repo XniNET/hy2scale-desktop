@@ -143,5 +143,11 @@
   "app.viewCards": "卡片视图",
   "search.inPage": "搜索{{page}}",
   "search.clear": "清除搜索",
-  "app.rename": "重命名"
+  "app.rename": "重命名",
+  "guide.members.title": "还没有成员网络",
+  "guide.members.text": "让你的设备在同一个网络里直接互通。",
+  "guide.nodes.title": "还没有网关",
+  "guide.nodes.text": "添加一个 hy2scale 网关，就能使用它的节点。",
+  "guide.rules.title": "还没有规则",
+  "guide.rules.text": "规则决定每条连接从哪里走。"
 }

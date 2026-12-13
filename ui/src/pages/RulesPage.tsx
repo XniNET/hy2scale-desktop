@@ -11,6 +11,8 @@ import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { RefsBadge, RefsCell } from '@/components/policy/RefsLine';
+import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
 import { AreaList, useLayout } from '@/shell/area';
@@ -159,13 +161,9 @@ export default function RulesPage() {
   return (
     <div className="hy-page rules-page" data-testid="rules-page">
       <CaptureStrip policy={policy} onOpen={openFromStrip} />
-      {data && !policy ? (
-        <Card title={t('policy.sets')}>
-          <div className="pempty" data-testid="rules-empty">
-            <div className="pempty-title">{t('policy.noRules')}</div>
-            {newButton}
-          </div>
-        </Card>
+      {data && !rows.length ? (
+        <EmptyGuide art={<RulesArt />} title={t('guide.rules.title')} text={t('guide.rules.text')} testId="rules-empty"
+          actions={newButton} />
       ) : (
         <Card title={t('policy.sets')} count={rows.length} noPadding>
           <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id} view={listMode}

@@ -437,3 +437,40 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .geo-db-del{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
 .geo-db-del:hover{color:var(--red);background:var(--red-bg)}
 .geo-error{color:var(--red)}
+
+/* ====== Empty-page guide ====== */
+.guide{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 24px 48px;max-width:440px;margin:24px auto 0}
+.guide-art{width:300px;max-width:100%;margin-bottom:18px}
+.guide-title{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--text)}
+.guide-text{margin:0 0 20px;font-size:13px;color:var(--text-muted);line-height:1.6}
+.guide-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ga{width:100%;height:auto;display:block;overflow:visible}
+.ga-halo{fill:var(--primary-light);opacity:.55}
+.ga-ring{fill:none;stroke:var(--primary);stroke-opacity:.18;stroke-width:1.5;stroke-dasharray:3 6}
+.ga-link{fill:none;stroke:var(--border);stroke-width:2;stroke-linecap:round;stroke-dasharray:6 7;animation:gaFlow 2.4s linear infinite}
+.ga-link-main{stroke:var(--primary);stroke-opacity:.7}
+.ga-link-soft{stroke-opacity:.6;animation-duration:3.6s}
+.ga-lane-blue{stroke:var(--blue,var(--primary));stroke-opacity:.6}
+.ga-lane-green{stroke:var(--green);stroke-opacity:.6}
+.ga-lane-red{stroke:var(--red);stroke-opacity:.45;animation:none}
+.ga-dev{fill:var(--surface);stroke:var(--text-muted);stroke-width:1.6}
+.ga-dev-main{stroke:var(--primary);stroke-width:2}
+.ga-screen{fill:var(--primary);opacity:.22}
+.ga-screen-soft{fill:var(--text-muted);opacity:.14}
+.ga-base{fill:none;stroke:var(--text-muted);stroke-width:2;stroke-linecap:round}
+.ga-gw-ring{fill:var(--surface);stroke:var(--primary);stroke-width:2}
+.ga-gw{fill:var(--primary)}
+.ga-node{fill:var(--surface);stroke:var(--text-muted);stroke-width:2}
+.ga-node-alt{stroke:var(--green)}
+.ga-spark{fill:var(--primary);animation:gaPulse 2.4s ease-in-out infinite}
+.ga-pkt{fill:var(--primary);opacity:.75;animation:gaPulse 2.4s ease-in-out infinite}
+.ga-d2{animation-delay:.8s}.ga-d3{animation-delay:1.6s}
+.ga-decide{fill:var(--surface);stroke:var(--primary);stroke-width:2}
+.ga-decide-mark{stroke:var(--primary);stroke-width:2;stroke-linecap:round}
+.ga-end{stroke-width:2;fill:var(--surface)}
+.ga-end-blue{stroke:var(--blue,var(--primary))}.ga-end-green{stroke:var(--green)}.ga-end-red{stroke:var(--red)}
+.ga-end-mark{fill:none;stroke:var(--text-muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes gaFlow{to{stroke-dashoffset:-26}}
+@keyframes gaPulse{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.ga-spark,.ga-pkt{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.ga-link,.ga-spark,.ga-pkt{animation:none}}

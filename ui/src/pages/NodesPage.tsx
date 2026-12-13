@@ -16,6 +16,8 @@ import { useDeselectOnBlankClick } from '@/hooks/useDeselectOnBlankClick';
 import { boldMarkup } from '@/utils/richText';
 import { copyToClipboard } from '@/utils/clipboard';
 import ResponsiveActions from '@/components/ResponsiveActions';
+import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { NodesArt } from '@/components/guide/art';
 import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } from '@/components/nodes/model';
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
@@ -368,6 +370,30 @@ export default function NodesPage() {
       groups={[{ key: 'nodes', items: nodeItems }]} />
   );
 
+  const dialogs = (
+    <>
+      <GatewayModal {...edit.modalProps} editing={edit.data?.editing ?? null} prefill={edit.data?.prefill ?? null} />
+      <GatewayImportModal
+        {...importer.modalProps}
+        onImport={(prefill, anchor) => { importer.close(); edit.show({ editing: null, prefill }, anchor); }}
+      />
+    </>
+  );
+  // nothing configured yet: the guide instead of an empty list or canvas
+  if (!console_ && cfg && !cfg.gateways?.length) {
+    return (
+      <div className="hy-page">
+        {panel}
+        <EmptyGuide art={<NodesArt />} title={t('guide.nodes.title')} text={t('guide.nodes.text')} testId="nodes-guide"
+          actions={<>
+            <Button variant="primary" onClick={(e) => edit.show({ editing: null, prefill: null }, e)}>{t('gateways.add')}</Button>
+            <Button onClick={(e) => importer.show(undefined, e)}>{t('gateways.importTitle')}</Button>
+          </>} />
+        {dialogs}
+      </div>
+    );
+  }
+
   return (
     <div className={view === 'topo' ? 'hy-topo-full' : 'hy-page'}>
       {panel}
@@ -411,11 +437,7 @@ export default function NodesPage() {
         roots={roots}
         syncing={isSyncing}
       />
-      <GatewayModal {...edit.modalProps} editing={edit.data?.editing ?? null} prefill={edit.data?.prefill ?? null} />
-      <GatewayImportModal
-        {...importer.modalProps}
-        onImport={(prefill, anchor) => { importer.close(); edit.show({ editing: null, prefill }, anchor); }}
-      />
+      {dialogs}
       <GatewayDetailModal
         {...gwDetail.modalProps}
         row={gwDetailRow}

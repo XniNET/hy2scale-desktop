@@ -22,6 +22,8 @@ import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 import { MemberPathsModal } from '@/components/network/MemberPathsModal';
+import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { MembersArt } from '@/components/guide/art';
 import { MemberPathsLive } from '@/components/network/MemberPathsLive';
 import { IPFlag } from '@/components/geo/CountryFlag';
 
@@ -111,7 +113,13 @@ export default function MembersPage() {
         empty={t('net.none')}
         groups={[{ key: 'nets', items }]} />
 
-      {!console_ && !isLoading && (
+      {!console_ && !isLoading && nets.length === 0 ? (
+        <EmptyGuide art={<MembersArt />} title={t('guide.members.title')} text={t('guide.members.text')} testId="members-guide"
+          actions={<>
+            <Button variant="primary" onClick={a.create}>{t('net.create')}</Button>
+            <Button onClick={a.join}>{t('net.join')}</Button>
+          </>} />
+      ) : !console_ && !isLoading && (
         <Rooms nets={nets} current={n} onPick={(id) => choose(id)} a={a} onDialog={openDialog} />
       )}
       {console_ && n && <RoomPanel n={n} a={a} onDialog={(k) => openDialog(k, n)} />}

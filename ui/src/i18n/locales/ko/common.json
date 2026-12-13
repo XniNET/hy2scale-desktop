@@ -143,5 +143,11 @@
   "app.viewCards": "카드 보기",
   "search.inPage": "{{page}} 검색",
   "search.clear": "검색 지우기",
-  "app.rename": "이름 바꾸기"
+  "app.rename": "이름 바꾸기",
+  "guide.members.title": "멤버 네트워크가 없습니다",
+  "guide.members.text": "내 기기들이 하나의 네트워크에서 직접 연결됩니다.",
+  "guide.nodes.title": "게이트웨이가 없습니다",
+  "guide.nodes.text": "hy2scale 게이트웨이를 추가하면 그 노드를 쓸 수 있습니다.",
+  "guide.rules.title": "규칙이 없습니다",
+  "guide.rules.text": "규칙은 각 연결이 어디로 갈지 정합니다."
 }
