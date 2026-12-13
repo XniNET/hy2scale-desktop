@@ -3,7 +3,7 @@ module github.com/xninets/hy2scale-desktop
 go 1.27.0
 
 require (
-	github.com/FrankoonG/hy2scale/core v0.0.0-20261213104245-489a5f9b95c4
+	github.com/FrankoonG/hy2scale/core v0.0.0-20261213111035-bc5b39b9e3bf
 	github.com/apernet/hysteria/core/v2 v2.14.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/coder/websocket v1.8.14
