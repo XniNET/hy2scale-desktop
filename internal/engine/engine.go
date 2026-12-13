@@ -64,6 +64,9 @@ type Engine struct {
 	res   *resolver
 	names *Names
 	geo   atomic.Pointer[geoip.Set] // nil: no database
+	// geoOwned: geo is the client's store (UseGeoSet); the configuration's
+	// geoip paths are then not used
+	geoOwned atomic.Bool
 
 	mu       sync.Mutex
 	gateways map[string]*gatewayState // by configured name
@@ -638,8 +641,21 @@ func (e *Engine) Names() *Names { return e.names }
 // Config returns the configuration in effect (do not modify it).
 func (e *Engine) Config() *Config { return e.cfg.Load() }
 
-// loadGeoIP opens cfg's databases (replacing the loaded set).
+// UseGeoSet makes set the GeoIP databases: the client's store, which
+// changes it in place as databases are installed, updated or removed.
+func (e *Engine) UseGeoSet(set *geoip.Set) {
+	e.geoOwned.Store(true)
+	if old := e.geo.Swap(set); old != nil && old != set {
+		old.Close()
+	}
+}
+
+// loadGeoIP opens cfg's databases (replacing the loaded set), unless the
+// store provides them.
 func (e *Engine) loadGeoIP(cfg *Config) error {
+	if e.geoOwned.Load() {
+		return nil
+	}
 	if len(cfg.GeoIP) == 0 {
 		if old := e.geo.Swap(nil); old != nil {
 			old.Close()

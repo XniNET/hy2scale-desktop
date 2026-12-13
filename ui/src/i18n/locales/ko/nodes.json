@@ -241,5 +241,8 @@
   "net.editPaths": "경로 편집",
   "net.online": "온라인",
   "net.mode": "모드",
-  "net.editRoom": "룸 편집"
+  "net.editRoom": "룸 편집",
+  "net.directPaths": "멤버 직접 연결",
+  "net.birthday": "다중 포트 홀 펀칭",
+  "net.birthdayHint": "무작위 포트 NAT 뒤의 멤버에게도 직접 연결을 시도합니다."
 }

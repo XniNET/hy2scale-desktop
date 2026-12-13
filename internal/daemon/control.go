@@ -31,6 +31,7 @@ import (
 	"github.com/xninets/hy2scale-desktop/internal/capture"
 	"github.com/xninets/hy2scale-desktop/internal/client"
 	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninets/hy2scale-desktop/internal/geostore"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )
@@ -112,6 +113,7 @@ type Control struct {
 	rendezvous rendezvousControl
 	icons      appIcons
 	publicIP   *PublicIP
+	geo        *geostore.Store // GeoIP databases (nil without a configuration directory)
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -357,6 +359,11 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	f.Overlay = k.file.Overlay
 	f.Rendezvous = k.file.Rendezvous
 	f.Capture = f.Capture.Defaults()
+	// database paths are installed into the store, not kept in the file
+	if k.geo != nil && len(f.GeoIP) > 0 {
+		k.installGeoPaths(f.GeoIP)
+		f.GeoIP = nil
+	}
 	doc, err := k.doc(&f)
 	if err != nil {
 		return api.ConfigDoc{}, err
@@ -757,6 +764,7 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/apps/icon", k.appIcon)
 	mux.HandleFunc("GET /v1/events", k.events)
 	k.overlayRoutes(mux)
+	k.geoRoutes(mux)
 	k.rendezvousRoutes(mux)
 	return mux
 }

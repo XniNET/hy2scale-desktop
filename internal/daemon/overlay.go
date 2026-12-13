@@ -30,10 +30,12 @@ type overlayControl struct {
 // A nil room starts the manager without a node transport.
 func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf, room overlay.Room) *Control {
 	k := &Control{c: c, path: path, file: file, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
+	k.openGeoStore() // before the public-services list is restored: it supplies the sources
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
 	manager.SetMembershipSaver(k.saveOverlayMembership)
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
+	k.startGeoStore()
 	if err := manager.Apply(file.Overlay.Clone()); err != nil {
 		manager.Close()
 		log.Print("[overlay] invalid startup configuration")
@@ -69,6 +71,9 @@ func (k *Control) OverlayManager() *overlay.Manager {
 
 // Close releases the overlay manager. It is safe to call more than once.
 func (k *Control) Close() {
+	if k.geo != nil {
+		k.geo.DisableAuto()
+	}
 	k.overlay.mu.Lock()
 	defer k.overlay.mu.Unlock()
 	if k.overlay.manager != nil {
@@ -332,6 +337,19 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, map[string]any{"path": path, "usable": reason == "", "reason": reason, "detail": detail})
+	})
+	mux.HandleFunc("GET /v1/direct", func(w http.ResponseWriter, r *http.Request) {
+		k.overlay.mu.Lock()
+		defer k.overlay.mu.Unlock()
+		writeJSON(w, k.overlay.controller.Direct())
+	})
+	mux.HandleFunc("PUT /v1/direct", func(w http.ResponseWriter, r *http.Request) {
+		var req mesh.DirectSettings
+		if readOverlayJSON(w, r, &req) {
+			k.withOverlayController(w, func(controller *mesh.Controller) error {
+				return controller.SetDirect(req)
+			})
+		}
 	})
 	mux.HandleFunc("GET /v1/relay", func(w http.ResponseWriter, r *http.Request) {
 		k.overlay.mu.Lock()

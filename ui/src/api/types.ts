@@ -414,6 +414,9 @@ export interface MemberPathsView {
 
 export interface MemberPathCheck { path: string; usable: boolean; reason: string; detail: string }
 
+/** How members' direct paths are made: no_birthday unset = the many-port method on. */
+export interface DirectSettings { no_birthday: boolean; rotate: boolean }
+
 /** What this device relays for other members (0 = no limit). */
 export interface RelayBudget { total_kbps: number; pair_kbps: number }
 export interface RelayUsage {

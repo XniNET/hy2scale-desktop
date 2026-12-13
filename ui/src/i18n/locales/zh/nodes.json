@@ -241,5 +241,8 @@
   "net.editPaths": "编辑路径",
   "net.online": "在线",
   "net.mode": "模式",
-  "net.editRoom": "编辑房间"
+  "net.editRoom": "编辑房间",
+  "net.directPaths": "成员直连",
+  "net.birthday": "多端口打洞",
+  "net.birthdayHint": "对方 NAT 随机分配端口时也尝试直连。"
 }

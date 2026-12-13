@@ -5,6 +5,7 @@ import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
 import { RelayLimit } from './RelayLimit';
+import { DirectPaths } from './DirectPaths';
 import { PartSave } from './PartSave';
 
 export default function NetworkTab({ form, relay, inline }: { form: NetworkForm; relay: RelayForm; inline?: boolean }) {
@@ -73,6 +74,7 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
       </FormStack>
     </Card>
     <RelayLimit form={relay} inline={inline} />
+    <DirectPaths />
     </>
   );
 }

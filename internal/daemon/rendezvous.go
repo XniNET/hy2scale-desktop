@@ -16,6 +16,7 @@ import (
 
 	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/FrankoonG/hy2scale/core/publist"
+	"github.com/xninets/hy2scale-desktop/internal/geostore"
 )
 
 var errRendezvousUnavailable = errors.New("public rendezvous configuration unavailable")
@@ -66,8 +67,13 @@ func (k *Control) newPublicList(catalog *mesh.PublicCatalog) *publist.Updater {
 	}
 	u := &publist.Updater{
 		UserAgent: "hy2scale-desktop/" + Version,
-		Apply:     func(l *publist.List) { catalog.SetList(meshPublicList(l)) },
-		Active:    func() bool { return !catalog.Snapshot().NeverPublic },
+		Apply: func(l *publist.List) {
+			catalog.SetList(meshPublicList(l))
+			if k.geo != nil {
+				k.geo.SetSources(geostore.SourcesFromList(l))
+			}
+		},
+		Active: func() bool { return !catalog.Snapshot().NeverPublic },
 		Local: func() ([]byte, error) {
 			if local == "" {
 				return nil, nil

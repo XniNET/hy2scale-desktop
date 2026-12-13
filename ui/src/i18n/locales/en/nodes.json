@@ -241,5 +241,8 @@
   "net.editPaths": "Edit paths",
   "net.online": "Online",
   "net.mode": "Mode",
-  "net.editRoom": "Edit room"
+  "net.editRoom": "Edit room",
+  "net.directPaths": "Member direct paths",
+  "net.birthday": "Many-port punching",
+  "net.birthdayHint": "Also reach members behind a random-port NAT directly."
 }
