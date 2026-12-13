@@ -229,5 +229,6 @@
   "net.relayPair": "Per pair (Mbps)",
   "net.unlimited": "Unlimited",
   "net.relayNow": "Relaying now",
-  "net.memberRelayed": "Via member"
+  "net.memberRelayed": "Via member",
+  "net.pathReason.degraded": "Degraded"
 }

@@ -229,5 +229,6 @@
   "net.relayPair": "每对成员 (Mbps)",
   "net.unlimited": "无限制",
   "net.relayNow": "当前转发",
-  "net.memberRelayed": "经成员中继"
+  "net.memberRelayed": "经成员中继",
+  "net.pathReason.degraded": "路径变差"
 }

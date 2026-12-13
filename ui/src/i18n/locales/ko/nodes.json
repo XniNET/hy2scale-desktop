@@ -229,5 +229,6 @@
   "net.relayPair": "멤버 쌍당 (Mbps)",
   "net.unlimited": "무제한",
   "net.relayNow": "현재 중계",
-  "net.memberRelayed": "멤버 경유"
+  "net.memberRelayed": "멤버 경유",
+  "net.pathReason.degraded": "품질 저하"
 }
