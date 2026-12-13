@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import TabbedPage from '@/components/TabbedPage';
@@ -34,9 +34,40 @@ export default function SettingsPage() {
   return <FlatSettings parts={parts} />;
 }
 
+interface SubHead { id: string; label: string }
+
 function FlatSettings({ parts }: { parts: { key: string; label: string; render: () => React.ReactNode }[] }) {
   const body = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(parts[0].key);
+  const [currentSub, setCurrentSub] = useState('');
+  // the second level of the contents: each part's section headings (card
+  // titles and dividers), read from the page as it is drawn
+  const [subs, setSubs] = useState<Record<string, SubHead[]>>({});
+  useLayoutEffect(() => {
+    const read = () => {
+      const next: Record<string, SubHead[]> = {};
+      for (const p of parts) {
+        const section = document.getElementById(`set-${p.key}`);
+        if (!section) continue;
+        const heads: SubHead[] = [];
+        section.querySelectorAll<HTMLElement>('.hy-card-title, .section-divider').forEach((el, i) => {
+          const label = el.textContent?.trim() || '';
+          // a section named as its part repeats the part's own title: hidden
+          el.closest('.hy-card-header')?.classList.toggle('set-same', label === p.label);
+          if (!label || label === p.label) return;
+          const target = (el.closest('.hy-card') as HTMLElement | null) && el.classList.contains('hy-card-title') ? el.closest('.hy-card') as HTMLElement : el;
+          target.id ||= `set-${p.key}-${i}`;
+          heads.push({ id: target.id, label });
+        });
+        next[p.key] = heads;
+      }
+      setSubs((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    };
+    read();
+    const mo = new MutationObserver(read);
+    if (body.current) mo.observe(body.current, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [parts.map((p) => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   // while a picked part is being scrolled to, the parts passed on the way
   // do not take the focus; it is checked again once the scrolling stops
   const going = useRef<{ timer?: number } | null>(null);
@@ -56,19 +87,27 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
         const el = document.getElementById(`set-${p.key}`);
         if (el && el.getBoundingClientRect().top <= top) on = p.key;
       }
-      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) on = parts[parts.length - 1].key;
+      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      if (atEnd) on = parts[parts.length - 1].key;
       setCurrent(on);
+      // within it, the heading last passed (none above its first one)
+      let sub = '';
+      const heads = document.querySelectorAll<HTMLElement>(`#set-${on} [id^="set-${on}-"]`);
+      heads.forEach((h) => { if (h.getBoundingClientRect().top <= top) sub = h.id; });
+      if (atEnd && heads.length) sub = heads[heads.length - 1].id;
+      setCurrentSub(sub);
     };
     spy();
     scroller.addEventListener('scroll', spy, { passive: true });
     return () => scroller.removeEventListener('scroll', spy);
   }, [parts.map((p) => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (k: string) => {
+  const go = (k: string, sub?: string) => {
     setCurrent(k);
+    setCurrentSub(sub ?? '');
     if (going.current) window.clearTimeout(going.current.timer);
     // released by the scroll stopping (or at once if nothing scrolls)
     going.current = { timer: window.setTimeout(() => { going.current = null; }, 300) };
-    document.getElementById(`set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById(sub ?? `set-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   // the title bar's search finds the parts
   const { t } = useTranslation();
@@ -77,12 +116,19 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
     results: (s) => parts.filter((p) => !s || p.label.toLowerCase().includes(s)).map((p) => ({ key: p.key, label: p.label, run: () => go(p.key) })),
   });
   // the title-bar button steps through the parts
-  useNavCycle('settings', parts.map((p) => ({ key: p.key, label: p.label })), current, go);
+  useNavCycle('settings', parts.map((p) => ({ key: p.key, label: p.label })), current, (k) => go(k));
   return (
     <div className="hy-page set-flat" ref={body}>
       <nav className="set-toc" data-testid="settings-toc">
         {parts.map((p) => (
-          <button type="button" key={p.key} className={clsx('set-toc-item', current === p.key && 'on')} onClick={() => go(p.key)}>{p.label}</button>
+          <div key={p.key} className="set-toc-group">
+            <button type="button" className={clsx('set-toc-item', current === p.key && !currentSub && 'on', current === p.key && 'in')}
+              onClick={() => go(p.key)}>{p.label}</button>
+            {(subs[p.key] || []).map((h) => (
+              <button type="button" key={h.id} className={clsx('set-toc-item sub', currentSub === h.id && 'on')}
+                onClick={() => go(p.key, h.id)}>{h.label}</button>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="set-body">

@@ -253,12 +253,20 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 
 /* Settings, client layout: contents on the left, every part on one page */
 .set-flat{display:grid;grid-template-columns:168px minmax(0,1fr);gap:28px;align-items:start}
-.set-toc{position:sticky;top:0;display:flex;flex-direction:column;gap:2px}
+.set-toc{position:sticky;top:0;display:flex;flex-direction:column;gap:6px}
+.set-toc-group{display:flex;flex-direction:column;gap:0}
 .set-toc-item{text-align:left;height:32px;padding:0 12px;border:none;background:none;border-radius:var(--radius-sm);color:var(--text-secondary);font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
 .set-toc-item:hover{color:var(--text);background:var(--surface-hover)}
 .set-toc-item.on{color:var(--primary);background:var(--primary-light);font-weight:600}
-.set-body{display:flex;flex-direction:column;gap:36px;min-width:0}
+.set-toc-item.in:not(.on){color:var(--text)}
+/* the second level: the part's sections, under a guide line */
+.set-toc-item.sub{height:26px;margin-left:12px;padding-left:12px;border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:12.5px;font-weight:400;color:var(--text-muted);box-shadow:inset 1px 0 0 var(--border)}
+.set-toc-item.sub.on{box-shadow:inset 2px 0 0 var(--primary);font-weight:500}
+.set-body{display:flex;flex-direction:column;gap:0;min-width:0}
+/* parts are divided like the sections within them */
+.set-part+.set-part{border-top:1px solid var(--border-light);margin-top:24px;padding-top:24px}
 .set-part{display:flex;flex-direction:column;gap:16px;scroll-margin-top:0}
+.set-part .hy-card,.set-part .section-divider{scroll-margin-top:8px}
 .set-part-title{margin:0;font-size:15px;font-weight:600;color:var(--text)}
 .rail-mode{display:flex;justify-content:center;padding:6px 0 4px}
 
@@ -417,3 +425,4 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .act-sub{display:contents}
 .act-fade>*{animation:blockFade .25s ease both}
 @media(prefers-reduced-motion:reduce){.act-fade>*{animation:none}}
+.set-part .hy-card-header.set-same{display:none}
