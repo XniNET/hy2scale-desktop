@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import clsx from 'clsx';
+import { IconX } from '../icons';
 
 export interface ActionDockProps {
   /** Shown while true: it rises from the bottom, and sinks away when false. */
@@ -12,6 +13,9 @@ export interface ActionDockProps {
   children: ReactNode;
   /** Changing it shakes the dock (an attempt to leave with edits pending). */
   nudge?: number;
+  /** An × at the left end that drops what is pending (a selection). */
+  onDismiss?: () => void;
+  dismissLabel?: string;
   className?: string;
   testId?: string;
 }
@@ -21,7 +25,7 @@ export interface ActionDockProps {
  * page: unsaved edits (Revert / Save) or a selection (its actions). It
  * exists only while there is something pending.
  */
-export function ActionDock({ open, label, children, nudge = 0, className, testId }: ActionDockProps) {
+export function ActionDock({ open, label, children, nudge = 0, onDismiss, dismissLabel, className, testId }: ActionDockProps) {
   const reduce = useReducedMotion();
   // the page keeps room under its content while the dock stands over it
   useEffect(() => {
@@ -51,6 +55,11 @@ export function ActionDock({ open, label, children, nudge = 0, className, testId
             animate={nudge && !reduce ? { x: [0, -10, 9, -6, 4, 0] } : { x: 0 }}
             transition={{ duration: 0.42, ease: 'easeOut' }}
           >
+            {onDismiss && (
+              <button type="button" className="hy-dock-x" onClick={onDismiss} aria-label={dismissLabel} title={dismissLabel} data-testid={testId && `${testId}-x`}>
+                <IconX size={16} />
+              </button>
+            )}
             <span className="hy-dock-label">{label}</span>
             <span className="hy-dock-actions">{children}</span>
           </motion.div>

@@ -300,8 +300,8 @@ export default function NodesPage() {
     !console_ && { key: 'view', pin: true, icon: pageView === 'topo' ? <IconList size={16} /> : <IconNetwork size={16} />, testId: 'view-switch',
       label: t(pageView === 'topo' ? 'app.viewList' : 'app.viewTopo'), onClick: () => setPageView(pageView === 'topo' ? 'list' : 'topo') },
   ]);
-  const actions: ReactNode = (
-    <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
+  const actionsFor = (inline: boolean): ReactNode => (
+    <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear} inline={inline}>
       {onlyGateways ? <>
         {gwSel.some((r) => r.cfg.disabled) && <Button size="sm" onClick={() => toggleGateways(gwSel, true)}>{t('app.bulkEnable')}</Button>}
         {gwSel.some((r) => !r.cfg.disabled) && <Button size="sm" onClick={() => toggleGateways(gwSel, false)}>{t('app.bulkDisable')}</Button>}
@@ -377,11 +377,11 @@ export default function NodesPage() {
             }}
             onOpenDetails={(qpath, anchor) => open(qpath, anchor)}
             isReachableAt={reach}
-            actions={actions}
+            actions={actionsFor(true)}
             empty={roots.length ? undefined : empty}
           />
         ) : (
-          <Card fill={1} title={t('nodes.title')} count={treeNodes.length} actions={actions} noPadding>
+          <Card fill={1} title={t('nodes.title')} count={treeNodes.length} actions={actionsFor(false)} noPadding>
             <TreeTable
               id="nodes"
               columns={columns}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionBar, ActionDock, Button } from '@hy2scale/ui';
+import { ActionBar, ActionDock } from '@hy2scale/ui';
 import { useLayout } from '@/shell/area';
 
 interface Props {
@@ -13,6 +13,8 @@ interface Props {
   children?: ReactNode;
   /** View options (behind a trailing button when wide). */
   more?: ReactNode;
+  /** Keep the bar with the list in every layout (a canvas has its own panels). */
+  inline?: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * window rises while rows are selected (the list keeps only its view
  * options). Console layout: the framework ActionBar above the list.
  */
-export default function ResponsiveActions({ selectedCount = 0, onClearSelection, selectedLabel, children, more }: Props) {
+export default function ResponsiveActions({ selectedCount = 0, onClearSelection, selectedLabel, children, more, inline }: Props) {
   const { t } = useTranslation();
   const labels = {
     selected: selectedLabel ?? t('app.selected', { count: selectedCount }),
@@ -28,13 +30,14 @@ export default function ResponsiveActions({ selectedCount = 0, onClearSelection,
     actions: t('app.actions'),
     more: t('app.viewOptions'),
   };
-  if (useLayout() !== 'console') {
+  const console_ = useLayout() === 'console';
+  if (!console_ && !inline) {
     return (
       <>
         {more && <ActionBar selectedCount={0} more={more} labels={labels} />}
-        <ActionDock open={selectedCount > 0} label={labels.selected} testId="selection-dock">
+        <ActionDock open={selectedCount > 0} label={labels.selected} testId="selection-dock"
+          onDismiss={onClearSelection} dismissLabel={labels.clear}>
           {children}
-          {onClearSelection && <Button size="sm" onClick={onClearSelection} data-testid="selection-clear">{labels.clear}</Button>}
         </ActionDock>
       </>
     );

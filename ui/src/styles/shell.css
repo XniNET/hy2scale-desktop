@@ -426,3 +426,4 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .act-fade>*{animation:blockFade .25s ease both}
 @media(prefers-reduced-motion:reduce){.act-fade>*{animation:none}}
 .set-part .hy-card-header.set-same{display:none}
+body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-body{padding-bottom:88px}
