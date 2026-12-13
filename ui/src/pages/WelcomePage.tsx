@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { IconChevronLeft, IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
-import { MembersArt, NodesArt, RulesArt } from '@/components/guide/art';
+import { MembersArt, NodesArt } from '@/components/guide/art';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -171,9 +171,8 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
           </div>
           </>) : (<>
           <div className="wel-uses">
-            {useCase('nodes', '/network', <NodesArt />)}
             {useCase('members', '/members', <MembersArt />)}
-            {useCase('rules', '/rules', <RulesArt />)}
+            {useCase('nodes', '/network', <NodesArt />)}
           </div>
           <div className="wel-foot">
             <button type="button" className="wel-btn" onClick={() => go('setup')} disabled={busy} data-testid="welcome-back">

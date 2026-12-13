@@ -159,9 +159,7 @@
   "welcome.startTitle": "Where to start?",
   "welcome.startText": "Pick one to go straight there.",
   "welcome.use.nodes": "Go through nodes",
-  "welcome.use.nodesText": "Add a hy2scale gateway and use its nodes.",
+  "welcome.use.nodesText": "Add a hy2scale gateway and send your internet traffic out through its nodes.",
   "welcome.use.members": "Connect my devices",
-  "welcome.use.membersText": "Let your devices reach each other directly.",
-  "welcome.use.rules": "Route by rules",
-  "welcome.use.rulesText": "Decide where each connection goes."
+  "welcome.use.membersText": "Give each of your devices its own private address and reach them from anywhere, as if they were on one local network."
 }
