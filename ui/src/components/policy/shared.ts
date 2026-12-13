@@ -22,21 +22,44 @@ export interface FieldInfo {
   geo?: boolean;
   /** a node's field (its sources); kept read-only on this device */
   server?: boolean;
+  /** the forms a value takes, shown on hover: an example and what it means (i18n key) */
+  syntax?: { ex: string; key: string }[];
 }
+
+const IP_SYNTAX = [
+  { ex: '192.0.2.1', key: 'policy.syntax.ipOne' },
+  { ex: '192.0.2.0/24', key: 'policy.syntax.ipCidr' },
+  { ex: '192.0.2.10-192.0.2.20', key: 'policy.syntax.ipRange' },
+  { ex: '2001:db8::/32', key: 'policy.syntax.ipV6' },
+];
+const PORT_SYNTAX = [
+  { ex: '443', key: 'policy.syntax.portOne' },
+  { ex: '8000-9000', key: 'policy.syntax.portRange' },
+];
 
 export const SOURCE_KINDS = ['local', 'forward', 'socks5', 'http', 'ss', 'trojan', 'hy2', 'ikev2', 'l2tp', 'openvpn', 'wireguard', 'access', 'relay'];
 export const PROTOS = ['tcp', 'udp', 'icmp'];
 
 /** Fields of a connection this device decides on, in the order the editor offers them. */
 export const FIELDS: FieldInfo[] = [
-  { field: 'src_ip', input: 'text', placeholder: '192.0.2.0/24' },
-  { field: 'src_port', input: 'text', placeholder: '1024-65535' },
+  { field: 'src_ip', input: 'text', placeholder: '192.0.2.0/24', syntax: IP_SYNTAX },
+  { field: 'src_port', input: 'text', placeholder: '1024-65535', syntax: PORT_SYNTAX },
   { field: 'proto', input: 'choice', choices: PROTOS },
-  { field: 'dst_ip', input: 'text', placeholder: '198.51.100.0/24' },
-  { field: 'dst_port', input: 'text', placeholder: '443, 8000-9000' },
-  { field: 'dst_domain', input: 'text', placeholder: 'example.com, =exact.com, ~keyword' },
-  { field: 'dst_geo', input: 'text', placeholder: 'JP, DE', geo: true },
-  { field: 'dst_asn', input: 'text', placeholder: '13335', geo: true },
+  { field: 'dst_ip', input: 'text', placeholder: '198.51.100.0/24', syntax: IP_SYNTAX },
+  { field: 'dst_port', input: 'text', placeholder: '443, 8000-9000', syntax: PORT_SYNTAX },
+  { field: 'dst_domain', input: 'text', placeholder: 'example.com, =exact.com, ~keyword', syntax: [
+    { ex: 'example.com', key: 'policy.syntax.domainSuffix' },
+    { ex: '=example.com', key: 'policy.syntax.domainExact' },
+    { ex: '*.example.com', key: 'policy.syntax.domainSub' },
+    { ex: '~example', key: 'policy.syntax.domainKeyword' },
+  ] },
+  { field: 'dst_geo', input: 'text', placeholder: 'JP, DE', geo: true, syntax: [
+    { ex: 'JP', key: 'policy.syntax.country' },
+  ] },
+  { field: 'dst_asn', input: 'text', placeholder: '13335', geo: true, syntax: [
+    { ex: '13335', key: 'policy.syntax.asn' },
+    { ex: 'AS13335', key: 'policy.syntax.asnPrefix' },
+  ] },
 ];
 
 /** Fields only a node has (its inbound services); shown, not offered. */

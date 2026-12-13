@@ -102,3 +102,9 @@
 .pset .config-editor{height:auto;min-height:240px;overflow:visible}
 .pset .config-editor .cm-editor{height:auto;min-height:240px;border-radius:var(--radius)}
 .pset .config-editor .cm-scroller{overflow-y:hidden;overflow-x:auto}
+/* a value field's forms, on hover */
+.cond-values-wrap{display:block;flex:1;min-width:0}
+.cond-syntax{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline;white-space:normal}
+.cond-syntax-row{display:contents}
+.cond-syntax code{font-family:var(--mono);font-size:11.5px;color:inherit;font-weight:600}
+.cond-syntax-foot{grid-column:1/-1;margin-top:4px;opacity:.7}

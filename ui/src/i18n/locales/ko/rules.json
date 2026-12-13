@@ -202,5 +202,19 @@
   "exit.member.unavailable": "클라이언트 네트워크 사용 불가",
   "exit.member.other": "사용 불가",
   "policy.editPolicyShort": "정책 집합 편집",
-  "policy.editConditionShort": "조건 집합 편집"
+  "policy.editConditionShort": "조건 집합 편집",
+  "policy.syntax.ipOne": "주소 하나",
+  "policy.syntax.ipCidr": "서브넷",
+  "policy.syntax.ipRange": "주소 범위",
+  "policy.syntax.ipV6": "IPv6도 같은 방식",
+  "policy.syntax.portOne": "포트 하나",
+  "policy.syntax.portRange": "포트 범위",
+  "policy.syntax.domainSuffix": "도메인과 모든 하위 도메인",
+  "policy.syntax.domainExact": "이 도메인만",
+  "policy.syntax.domainSub": "하위 도메인만",
+  "policy.syntax.domainKeyword": "이 단어를 포함한 도메인",
+  "policy.syntax.country": "두 글자 국가·지역 코드",
+  "policy.syntax.asn": "네트워크의 AS 번호",
+  "policy.syntax.asnPrefix": "AS 접두사는 있어도 없어도 됨",
+  "policy.syntax.many": "여러 값은 쉼표로 구분"
 }

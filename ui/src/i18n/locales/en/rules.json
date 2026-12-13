@@ -202,5 +202,19 @@
   "exit.member.unavailable": "Client networks unavailable",
   "exit.member.other": "Not usable",
   "policy.editPolicyShort": "Edit policy set",
-  "policy.editConditionShort": "Edit condition set"
+  "policy.editConditionShort": "Edit condition set",
+  "policy.syntax.ipOne": "One address",
+  "policy.syntax.ipCidr": "A subnet",
+  "policy.syntax.ipRange": "A range of addresses",
+  "policy.syntax.ipV6": "IPv6 the same way",
+  "policy.syntax.portOne": "One port",
+  "policy.syntax.portRange": "A range of ports",
+  "policy.syntax.domainSuffix": "The domain and its subdomains",
+  "policy.syntax.domainExact": "Only this domain",
+  "policy.syntax.domainSub": "Only its subdomains",
+  "policy.syntax.domainKeyword": "Any domain containing the word",
+  "policy.syntax.country": "A two-letter country code",
+  "policy.syntax.asn": "A network's AS number",
+  "policy.syntax.asnPrefix": "With or without AS",
+  "policy.syntax.many": "Separate several values with commas"
 }

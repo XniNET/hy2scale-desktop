@@ -202,5 +202,19 @@
   "exit.member.unavailable": "客户端网不可用",
   "exit.member.other": "不可用",
   "policy.editPolicyShort": "编辑策略集",
-  "policy.editConditionShort": "编辑条件集"
+  "policy.editConditionShort": "编辑条件集",
+  "policy.syntax.ipOne": "单个地址",
+  "policy.syntax.ipCidr": "一个网段",
+  "policy.syntax.ipRange": "一段地址范围",
+  "policy.syntax.ipV6": "IPv6 写法相同",
+  "policy.syntax.portOne": "单个端口",
+  "policy.syntax.portRange": "一段端口范围",
+  "policy.syntax.domainSuffix": "域名本身及所有子域名",
+  "policy.syntax.domainExact": "只匹配这一个域名",
+  "policy.syntax.domainSub": "只匹配子域名",
+  "policy.syntax.domainKeyword": "包含这个关键词的域名",
+  "policy.syntax.country": "两个字母的国家或地区代码",
+  "policy.syntax.asn": "网络的 AS 号",
+  "policy.syntax.asnPrefix": "可带或不带 AS 前缀",
+  "policy.syntax.many": "多个值用逗号分隔"
 }

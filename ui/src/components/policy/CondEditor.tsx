@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { Button, IconButton, Input, MultiSelect, Select, SegmentedControl, IconX } from '@hy2scale/ui';
+import { Button, HoverTip, IconButton, Input, MultiSelect, Select, SegmentedControl, IconX } from '@hy2scale/ui';
 import type { Cond, CondField } from '@/api/policy';
 import { FIELDS, fieldInfo, parseValues } from './shared';
 
@@ -143,7 +143,18 @@ function Node({ value, onChange, onRemove, depth, ctx, root }: {
       </div>
       <div className="cond-value">
         {info.input === 'text'
-          ? <ValuesInput values={inner.values} placeholder={info.placeholder} onChange={(v) => setInner({ ...inner, values: v })} />
+          ? (
+            <HoverTip side="bottom" label={info.syntax && (
+              <span className="cond-syntax" data-testid="cond-syntax">
+                {info.syntax.map((x) => <span key={x.ex} className="cond-syntax-row"><code>{x.ex}</code><span>{t(x.key)}</span></span>)}
+                <span className="cond-syntax-foot">{t('policy.syntax.many')}</span>
+              </span>
+            )}>
+              <span className="cond-values-wrap">
+                <ValuesInput values={inner.values} placeholder={info.placeholder} onChange={(v) => setInner({ ...inner, values: v })} />
+              </span>
+            </HoverTip>
+          )
           : (
             <MultiSelect testId="cond-multi"
               options={(info.choices || []).map((c) => ({ value: c, label: c.toUpperCase() }))}
