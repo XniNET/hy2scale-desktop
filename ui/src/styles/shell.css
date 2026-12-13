@@ -563,6 +563,13 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-pane.back{animation:welPaneBack .85s cubic-bezier(.16,1,.3,1) both}
 .wel-pane.fwd .wel-use{animation:welPaneFwd .9s cubic-bezier(.16,1,.3,1) backwards}
 .wel-pane.fwd .wel-use:nth-child(2){animation-delay:.12s}
+.wel-words.out{animation:welWordsOut .4s ease both}
+.wel-pane.out-fwd :is(.wel-row,.wel-use,.wel-foot){animation:welOutLeft .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
+.wel-pane.out-back :is(.wel-row,.wel-use,.wel-foot){animation:welOutRight .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
+.wel-pane[class*="out-"]{pointer-events:none}
+@keyframes welWordsOut{to{opacity:0;transform:translateY(-4px)}}
+@keyframes welOutLeft{to{opacity:0;transform:translateX(-40px)}}
+@keyframes welOutRight{to{opacity:0;transform:translateX(40px)}}
 @keyframes welPaneFwd{from{opacity:0;transform:translateX(48px)}}
 @keyframes welPaneBack{from{opacity:0;transform:translateX(-48px)}}
 @media(prefers-reduced-motion:reduce){.wel-words.swap,.wel-pane.fwd,.wel-pane.back,.wel-pane.fwd .wel-use{animation:none}}

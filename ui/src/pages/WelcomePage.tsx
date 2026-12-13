@@ -15,6 +15,8 @@ const KEY = 'hy-welcome-done';
 // the opening: the logo alone, then the two lines, a pause, then the page
 const HOLD_MS = 2100;
 const SETTLE_MS = 1100;
+const OUT_STEP_MS = 55;
+const OUT_MS = 420;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Whether the first-run page has been finished on this device. */
@@ -89,7 +91,19 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
   const [step, setStep] = useState<'setup' | 'start'>('setup');
   // which way the last step change went (none before the first one)
   const [dir, setDir] = useState<'fwd' | 'back' | null>(null);
-  const go = (to: 'setup' | 'start') => { setDir(to === 'start' ? 'fwd' : 'back'); setStep(to); };
+  // leaving a step: its items go one by one (left when going on, right
+  // when going back) while the words fade, then the next step comes in
+  const [leaving, setLeaving] = useState<'fwd' | 'back' | null>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const go = (to: 'setup' | 'start') => {
+    if (leaving) return;
+    const way = to === 'start' ? 'fwd' : 'back';
+    const items = paneRef.current ? [...paneRef.current.querySelectorAll<HTMLElement>('.wel-row, .wel-use, .wel-foot')] : [];
+    if (reduced() || !items.length) { setDir(way); setStep(to); return; }
+    items.forEach((el, i) => el.style.setProperty('--out-delay', `${i * OUT_STEP_MS}ms`));
+    setLeaving(way);
+    window.setTimeout(() => { setLeaving(null); setDir(way); setStep(to); }, (items.length - 1) * OUT_STEP_MS + OUT_MS);
+  };
 
   // done: keep the name, remember the page was seen, and open where asked
   const complete = async (to?: string) => {
@@ -107,7 +121,7 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
   };
 
   const useCase = (key: string, to: string, art: React.ReactNode) => (
-    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
+    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy || !!leaving} data-testid={`welcome-use-${key}`}>
       <span className="wel-use-art" aria-hidden="true">{art}</span>
       <span className="wel-use-body">
         <b>{t(`welcome.use.${key}`)}</b>
@@ -131,14 +145,14 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
       <div className="wel-stage">
         <div className="wel-head">
           <div className="wel-mark"><AnimatedLogo size={150} /></div>
-          <div className={clsx('wel-words', dir && 'swap')} key={step}>
+          <div className={clsx('wel-words', dir && 'swap', leaving && 'out')} key={step}>
             <h1 className="wel-title">{t(step === 'setup' ? 'welcome.title' : 'welcome.startTitle')}</h1>
             <p className="wel-text">{t(step === 'setup' ? 'welcome.text' : 'welcome.startText')}</p>
           </div>
         </div>
         <div className="wel-body" ref={bodyRef}>
           <div className="wel-body-in">
-          <div className={clsx('wel-pane', dir)} key={step}>
+          <div className={clsx('wel-pane', dir, leaving && `out-${leaving}`)} key={step} ref={paneRef}>
           {step === 'setup' ? (<>
           <div className="wel-form">
             <label className="wel-row">
