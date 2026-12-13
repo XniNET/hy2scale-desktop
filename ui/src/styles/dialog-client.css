@@ -1,0 +1,16 @@
+/* Dialogs in the client layout: dressed like its pages (one surface, no
+   boxed sections, hairlines between parts, rounder shapes). The console
+   layout keeps the framework's dialog. */
+html[data-layout="tabs"] .hy-modal-backdrop,
+html[data-layout="tabs"] .hy-modal-overlay:not(.hy-modal-layer){background:rgba(15,18,28,.22);backdrop-filter:blur(4px)}
+html[data-layout="tabs"] .hy-modal{border-radius:18px;border:1px solid var(--border-light);box-shadow:0 24px 64px rgba(15,18,28,.16),0 2px 8px rgba(15,18,28,.06)}
+html[data-layout="tabs"] .hy-modal-header{border-bottom:none;padding:22px 26px 4px}
+html[data-layout="tabs"] .hy-modal-header h2{font-size:18px;font-weight:700}
+html[data-layout="tabs"] .hy-modal-body{padding:16px 26px 20px}
+html[data-layout="tabs"] .hy-modal-footer{border-top:none;padding:6px 26px 22px}
+html[data-layout="tabs"] .hy-modal-footer .hy-btn{border-radius:999px;padding-left:18px;padding-right:18px}
+/* boxed figures become a row split by hairlines, as on the pages */
+html[data-layout="tabs"] .hy-modal .fd-stats{gap:0;padding:4px 0;border-top:1px solid var(--border-light);border-bottom:1px solid var(--border-light)}
+html[data-layout="tabs"] .hy-modal .fd-stat{background:none;border-radius:0;padding:8px 14px}
+html[data-layout="tabs"] .hy-modal .fd-stat+.fd-stat{box-shadow:inset 1px 0 0 var(--border-light)}
+html[data-layout="tabs"] .hy-modal .fd-stat:first-child{padding-left:0}

@@ -80,6 +80,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
   useStaggerIn(pageRef, active, layout === 'tabs');
+  // dialogs live outside the shell: the root says which layout dresses them
+  useEffect(() => { document.documentElement.dataset.layout = layout; }, [layout]);
   // another page (or sub-page) starts at its top, not where the last was scrolled to
   useLayoutEffect(() => {
     const scroller = pageRef.current?.closest('.win-content');
