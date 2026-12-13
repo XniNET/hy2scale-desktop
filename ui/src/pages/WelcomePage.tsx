@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
+import { IconChevronLeft, IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
+import { MembersArt, NodesArt, RulesArt } from '@/components/guide/art';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -25,7 +26,7 @@ export const welcomeDone = () => localStorage.getItem(KEY) === '1';
  * in Settings. Opened on purpose (replay), a corner button plays the
  * opening again.
  */
-export default function WelcomePage({ onDone, replay }: { onDone: () => void; replay?: boolean }) {
+export default function WelcomePage({ onDone, replay }: { onDone: (to?: string) => void; replay?: boolean }) {
   const { t } = useTranslation();
   const [run, setRun] = useState(0);
   return (<>
@@ -38,7 +39,7 @@ export default function WelcomePage({ onDone, replay }: { onDone: () => void; re
   </>);
 }
 
-function Welcome({ onDone }: { onDone: () => void }) {
+function Welcome({ onDone }: { onDone: (to?: string) => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data } = useConfig();
@@ -84,19 +85,37 @@ function Welcome({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const finish = async () => {
+  // the first step is the basics; the second offers where to start
+  const [step, setStep] = useState<'setup' | 'start'>('setup');
+  // which way the last step change went (none before the first one)
+  const [dir, setDir] = useState<'fwd' | 'back' | null>(null);
+  const go = (to: 'setup' | 'start') => { setDir(to === 'start' ? 'fwd' : 'back'); setStep(to); };
+
+  // done: keep the name, remember the page was seen, and open where asked
+  const complete = async (to?: string) => {
     const next = name.trim();
     setBusy(true);
     try {
       if (next && next !== (data?.config.name || '')) await save((c) => { c.name = next; });
       localStorage.setItem(KEY, '1');
-      onDone();
+      onDone(to);
     } catch (e) {
       toast.error(String((e as Error).message || e));
     } finally {
       setBusy(false);
     }
   };
+
+  const useCase = (key: string, to: string, art: React.ReactNode) => (
+    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
+      <span className="wel-use-art" aria-hidden="true">{art}</span>
+      <span className="wel-use-body">
+        <b>{t(`welcome.use.${key}`)}</b>
+        <small>{t(`welcome.use.${key}Text`)}</small>
+      </span>
+      <IconChevronRight size={16} />
+    </button>
+  );
 
   const themeCard = (key: ThemePref) => (
     <button type="button" key={key} className={clsx('wel-choice', pref === key && 'on')} onClick={() => setThemePref(key)}
@@ -112,16 +131,20 @@ function Welcome({ onDone }: { onDone: () => void }) {
       <div className="wel-stage">
         <div className="wel-head">
           <div className="wel-mark"><AnimatedLogo size={150} /></div>
-          <h1 className="wel-title">{t('welcome.title')}</h1>
-          <p className="wel-text">{t('welcome.text')}</p>
+          <div className={clsx('wel-words', dir && 'swap')} key={step}>
+            <h1 className="wel-title">{t(step === 'setup' ? 'welcome.title' : 'welcome.startTitle')}</h1>
+            <p className="wel-text">{t(step === 'setup' ? 'welcome.text' : 'welcome.startText')}</p>
+          </div>
         </div>
         <div className="wel-body" ref={bodyRef}>
           <div className="wel-body-in">
+          <div className={clsx('wel-pane', dir)} key={step}>
+          {step === 'setup' ? (<>
           <div className="wel-form">
             <label className="wel-row">
               <span className="wel-label">{t('app.deviceName')}</span>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} data-testid="welcome-name"
-                onKeyDown={(e) => { if (e.key === 'Enter') finish(); }} />
+                onKeyDown={(e) => { if (e.key === 'Enter') go('start'); }} />
             </label>
             <div className="wel-row inline">
               <span className="wel-label">{t('app.language')}</span>
@@ -139,10 +162,28 @@ function Welcome({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <div className="wel-foot">
-            <button type="button" className="wel-done" onClick={finish} disabled={busy} data-testid="welcome-done">
-              {busy ? <span className="hy-spinner sm" /> : <span>{t('welcome.done')}</span>}
-              <IconChevronRight size={16} />
+            <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">
+              {t('welcome.skip')}
             </button>
+            <button type="button" className="wel-btn primary" onClick={() => go('start')} disabled={busy} data-testid="welcome-next">
+              <span>{t('welcome.next')}</span><IconChevronRight size={16} />
+            </button>
+          </div>
+          </>) : (<>
+          <div className="wel-uses">
+            {useCase('nodes', '/network', <NodesArt />)}
+            {useCase('members', '/members', <MembersArt />)}
+            {useCase('rules', '/rules', <RulesArt />)}
+          </div>
+          <div className="wel-foot">
+            <button type="button" className="wel-btn" onClick={() => go('setup')} disabled={busy} data-testid="welcome-back">
+              <IconChevronLeft size={16} /><span>{t('welcome.back')}</span>
+            </button>
+            <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">
+              {busy ? <span className="hy-spinner sm" /> : t('welcome.skip')}
+            </button>
+          </div>
+          </>)}
           </div>
           </div>
         </div>

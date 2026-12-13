@@ -152,6 +152,16 @@
   "guide.rules.text": "규칙은 각 연결이 어디로 갈지 정합니다.",
   "welcome.title": "HY2 SCALE에 오신 것을 환영합니다",
   "welcome.text": "기본 설정 몇 가지만 정하세요. 나중에 설정에서 바꿀 수 있습니다.",
-  "welcome.done": "완료",
-  "welcome.replay": "다시 재생"
+  "welcome.replay": "다시 재생",
+  "welcome.skip": "건너뛰기",
+  "welcome.next": "다음",
+  "welcome.back": "이전",
+  "welcome.startTitle": "어디서 시작할까요?",
+  "welcome.startText": "하나를 고르면 바로 이동합니다.",
+  "welcome.use.nodes": "노드로 연결",
+  "welcome.use.nodesText": "hy2scale 게이트웨이를 추가해 노드를 사용합니다.",
+  "welcome.use.members": "내 기기 연결",
+  "welcome.use.membersText": "내 기기들이 서로 직접 연결됩니다.",
+  "welcome.use.rules": "규칙으로 분류",
+  "welcome.use.rulesText": "연결마다 나가는 길을 정합니다."
 }

@@ -532,15 +532,41 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-sketch{width:100%;max-width:104px;display:block}
 .ws-edge{stroke:var(--border);stroke-width:1.2}
 .wel-lang{width:160px}
-.wel-foot{margin-top:24px;width:100%;max-width:440px}
-.wel-done{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;border:1px solid var(--primary);border-radius:var(--radius);background:var(--primary);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
-  box-shadow:0 8px 22px -12px color-mix(in srgb,var(--primary) 80%,transparent);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
-.wel-done svg{transition:transform .2s cubic-bezier(.22,1,.36,1)}
-.wel-done:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 12px 26px -12px color-mix(in srgb,var(--primary) 90%,transparent)}
-.wel-done:hover svg{transform:translateX(3px)}
-.wel-done:active{transform:translateY(0)}
-.wel-done:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-.wel-done:disabled{opacity:.7;cursor:default;transform:none}
+.wel-foot{margin-top:24px;width:100%;max-width:440px;display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.wel-btn{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,filter .18s ease,border-color .18s ease,color .18s ease}
+.wel-btn:hover{color:var(--text);border-color:color-mix(in srgb,var(--primary) 50%,var(--border))}
+.wel-btn svg{transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.wel-btn.primary{border-color:var(--primary);background:var(--primary);color:#fff;box-shadow:0 8px 22px -12px color-mix(in srgb,var(--primary) 80%,transparent)}
+.wel-btn.primary:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 12px 26px -12px color-mix(in srgb,var(--primary) 90%,transparent)}
+.wel-btn.primary:hover svg{transform:translateX(3px)}
+.wel-btn:not(.primary):hover svg{transform:translateX(-3px)}
+.wel-btn:active{transform:translateY(0)}
+.wel-btn:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.wel-btn:disabled{opacity:.7;cursor:default;transform:none}
+/* step two: where to start */
+.wel-uses{display:flex;flex-direction:column;gap:10px}
+.wel-use{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px 10px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.wel-use:hover{transform:translateY(-2px);border-color:var(--primary);box-shadow:0 8px 22px -12px color-mix(in srgb,var(--primary) 60%,transparent)}
+.wel-use:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wel-use:disabled{opacity:.7;cursor:default;transform:none}
+.wel-use-art{flex:none;width:118px;height:66px;border-radius:var(--radius-sm);background:var(--bg);overflow:hidden;display:grid;place-items:center}
+.wel-use-art svg{width:100%;height:100%}
+.wel-use-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.wel-use-body b{font-size:14px;font-weight:600}
+.wel-use-body small{font-size:12px;color:var(--text-muted);line-height:1.45}
+.wel-use > svg{flex:none;color:var(--text-muted);transition:transform .2s cubic-bezier(.22,1,.36,1),color .2s ease}
+.wel-use:hover > svg{color:var(--primary);transform:translateX(3px)}
+/* moving between the steps: the words swap, the step slides in from the side
+   it comes from, its parts one after another */
+.wel-words.swap{animation:welTextIn .4s ease both}
+.wel-pane.fwd{animation:welPaneFwd .5s cubic-bezier(.16,1,.3,1) both}
+.wel-pane.back{animation:welPaneBack .5s cubic-bezier(.16,1,.3,1) both}
+.wel-pane.fwd .wel-use{animation:welPaneFwd .55s cubic-bezier(.16,1,.3,1) both}
+.wel-pane.fwd .wel-use:nth-child(2){animation-delay:.06s}
+.wel-pane.fwd .wel-use:nth-child(3){animation-delay:.12s}
+@keyframes welPaneFwd{from{opacity:0;transform:translateX(36px)}}
+@keyframes welPaneBack{from{opacity:0;transform:translateX(-36px)}}
+@media(prefers-reduced-motion:reduce){.wel-words.swap,.wel-pane.fwd,.wel-pane.back,.wel-pane.fwd .wel-use{animation:none}}
 /* the animated logo: colours from the app's theme */
 .alogo{--al-ring:#4d6ea3;--al-core:#102545;--al-letter:#102545;--al-chain:#9ca3af;--al-signal:#397cdb}
 [data-theme="dark"] .alogo{--al-ring:#6f8fc7;--al-core:#96b0e2;--al-letter:#e3e6ed;--al-chain:#6b7488;--al-signal:#b6e7ff}

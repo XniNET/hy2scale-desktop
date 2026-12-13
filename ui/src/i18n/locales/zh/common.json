@@ -152,6 +152,16 @@
   "guide.rules.text": "规则决定每条连接从哪里走。",
   "welcome.title": "欢迎使用 HY2 SCALE",
   "welcome.text": "先做几项基本设置，之后都可以在设置里修改。",
-  "welcome.done": "完成",
-  "welcome.replay": "重新播放"
+  "welcome.replay": "重新播放",
+  "welcome.skip": "跳过",
+  "welcome.next": "下一步",
+  "welcome.back": "上一步",
+  "welcome.startTitle": "从哪里开始？",
+  "welcome.startText": "选一项，直接带你过去。",
+  "welcome.use.nodes": "通过节点上网",
+  "welcome.use.nodesText": "添加 hy2scale 网关，使用它的节点。",
+  "welcome.use.members": "连接我的设备",
+  "welcome.use.membersText": "让你的设备在同一个网络里直接互通。",
+  "welcome.use.rules": "按规则分流",
+  "welcome.use.rulesText": "决定每条连接从哪里走。"
 }

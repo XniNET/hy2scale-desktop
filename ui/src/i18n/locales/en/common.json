@@ -152,6 +152,16 @@
   "guide.rules.text": "Rules decide which way each connection goes.",
   "welcome.title": "Welcome to HY2 SCALE",
   "welcome.text": "A few basics first; all of them are in Settings later.",
-  "welcome.done": "Done",
-  "welcome.replay": "Replay"
+  "welcome.replay": "Replay",
+  "welcome.skip": "Skip",
+  "welcome.next": "Next",
+  "welcome.back": "Back",
+  "welcome.startTitle": "Where to start?",
+  "welcome.startText": "Pick one to go straight there.",
+  "welcome.use.nodes": "Go through nodes",
+  "welcome.use.nodesText": "Add a hy2scale gateway and use its nodes.",
+  "welcome.use.members": "Connect my devices",
+  "welcome.use.membersText": "Let your devices reach each other directly.",
+  "welcome.use.rules": "Route by rules",
+  "welcome.use.rulesText": "Decide where each connection goes."
 }
