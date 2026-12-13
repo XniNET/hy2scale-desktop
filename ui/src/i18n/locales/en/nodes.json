@@ -230,5 +230,15 @@
   "net.unlimited": "Unlimited",
   "net.relayNow": "Relaying now",
   "net.memberRelayed": "Via member",
-  "net.pathReason.degraded": "Degraded"
+  "net.pathReason.degraded": "Degraded",
+  "net.live.loading": "Loading…",
+  "net.live.none": "No paths",
+  "net.live.state": "State",
+  "net.live.use": "Use",
+  "net.live.good": "Good",
+  "net.live.active": "In use",
+  "net.live.standby": "{{count}} standby",
+  "net.editPaths": "Edit paths",
+  "net.online": "Online",
+  "net.mode": "Mode"
 }

@@ -337,18 +337,3 @@ export function ExitModal({ n, onClose, a }: { n: ClientNetwork | null; onClose:
   );
 }
 
-/** One member's details. */
-export function memberFields(m: ClientMember, t: (k: string) => string, copy: (s: string) => void) {
-  const addr = (v: string) => v ? <code className="net-addr" onClick={() => copy(v)}>{v}</code> : '—';
-  return [
-    { key: 'role', label: t('net.role'), value: m.role ? t(`net.role.${m.role}`) : '—' },
-    { key: 'path', label: t('net.path'), value: <MemberPath m={m} /> },
-    { key: 'lat', label: t('net.latency'), value: m.online && m.latency_ms != null && m.path !== 'local' ? `${m.latency_ms} ms` : '—' },
-    { key: 'v4', label: 'IPv4', value: addr(m.ipv4) },
-    { key: 'v6', label: 'IPv6', value: addr(m.ipv6) },
-    { key: 'exit', label: t('net.exit'), value: m.allow_exit ? t('net.exitAllowed') : '—' },
-    { key: 'relay', label: t('net.relay'), value: m.allow_relay ? t('net.exitAllowed') : '—' },
-    { key: 'seen', label: t('net.lastSeen'), value: m.last_seen ? new Date(m.last_seen).toLocaleString() : '—' },
-    { key: 'dev', label: t('net.device'), value: <code className="net-addr" title={m.device} onClick={() => copy(m.device)}>{m.device.slice(0, 16)}</code> },
-  ];
-}

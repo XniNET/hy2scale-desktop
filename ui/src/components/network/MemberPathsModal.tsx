@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -7,9 +7,8 @@ import {
 } from '@hy2scale/ui';
 import {
   checkMemberPathOf, getMemberPathsOf, setMemberPathsOf,
-  type ClientMember, type ClientNetwork, type MemberPathMode, type MemberPathView,
+  type ClientMember, type ClientNetwork, type MemberPathMode,
 } from '@/api';
-import { latencyClass } from '@/utils/latency';
 
 /** One row of the editor: a built-in path (fixed) or a custom one (typed). */
 interface Row {
@@ -62,12 +61,6 @@ export function MemberPathsModal({ n, m, onClose }: { n: ClientNetwork; m: Clien
     setDisabled(new Set(next.filter((_, i) => view.paths[i].builtin && view.paths[i].disabled).map((r) => r.id)));
   }, [open, view, m]);
 
-  // the live state of each row: built-ins by id, custom ones by their path
-  const live = useMemo(() => {
-    const map = new Map<string, MemberPathView>();
-    for (const p of view?.paths || []) map.set(p.builtin ? p.id : `custom:${p.path}`, p);
-    return map;
-  }, [view]);
   const customs = rows.filter((r) => !r.pid && r.path.trim()).map((r) => r.path.trim());
   const checks = useQueries({
     queries: customs.map((p) => ({
@@ -126,14 +119,11 @@ export function MemberPathsModal({ n, m, onClose }: { n: ClientNetwork; m: Clien
   };
 
   const name = m?.name || m?.device.slice(0, 12) || '';
-  const note = (r: Row, p: MemberPathView | undefined) => {
-    if (!r.pid) {
-      const c = r.path.trim() ? checkOf(r.path.trim()) : undefined;
-      if (c && !c.usable) return t(`net.pathReason.${c.reason}`, { defaultValue: c.detail || c.reason });
-    }
-    if (r.pid && disabled.has(r.id)) return t('net.pathReason.disabled');
-    if (p && !p.usable && p.reason) return t(`net.pathReason.${p.reason}`, { defaultValue: p.reason });
-    return '';
+  // only what stops a save is said here; the live state is in the member's details
+  const problem = (r: Row) => {
+    if (r.pid || !r.path.trim()) return '';
+    const c = checkOf(r.path.trim());
+    return c && BLOCKING.has(c.reason) ? t(`net.pathReason.${c.reason}`, { defaultValue: c.detail || c.reason }) : '';
   };
 
   return (
@@ -173,12 +163,11 @@ export function MemberPathsModal({ n, m, onClose }: { n: ClientNetwork; m: Clien
             </HoverTip>
           ))}
           renderItem={(r) => {
-            const p = live.get(r.pid ?? `custom:${r.path.trim()}`);
             const off = !!r.pid && disabled.has(r.id);
-            const text = note(r, p);
-            const blocking = !r.pid && BLOCKING.has(checkOf(r.path.trim())?.reason || '');
+            const text = problem(r);
             return (
-              <div className={clsx('mpath-row', blocking && 'warn')}>
+              <div className={clsx('exit-path-row mpath-row', text && 'warn')} title={text || undefined}
+                data-testid={text ? 'exit-path-warn' : undefined}>
                 {many && (
                   <HoverTip label={t('net.pathPrefer')}>
                     <button type="button" className={clsx('mpath-star', preferred.has(r.id) && 'on')} disabled={off}
@@ -188,21 +177,10 @@ export function MemberPathsModal({ n, m, onClose }: { n: ClientNetwork; m: Clien
                     </button>
                   </HoverTip>
                 )}
-                {r.pid ? (
-                  <span className="mpath-fixed mono">
-                    {r.path}
-                    {p?.kind === 'direct' && <span className="mpath-kind">{t('net.pathDirect')}</span>}
-                  </span>
-                ) : (
+                {r.pid ? <span className="mpath-fixed mono">{r.path}</span> : (
                   <Input value={r.path} onChange={(e) => editRow(r.id, e.target.value)} className="mpath-input mono"
                     placeholder={t('net.pathHint', { name: m?.name || name })} />
                 )}
-                <span className="mpath-state">
-                  {p?.active && !off && <span className="mpath-active">{t('net.pathActive')}</span>}
-                  {!!p?.lines && p.lines > 1 && !off && <span className="text-muted">{t('net.pathLines', { count: p.lines })}</span>}
-                  {text ? <span className={clsx('mpath-note', blocking && 'warn')}>{text}</span>
-                    : p?.latency_ms != null && !off ? <span className={clsx('mono', latencyClass(p.latency_ms))}>{p.latency_ms} ms</span> : null}
-                </span>
               </div>
             );
           }}

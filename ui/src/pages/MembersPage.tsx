@@ -12,7 +12,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, memberFields, onlineCount, others,
+  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
@@ -22,6 +22,7 @@ import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 import { MemberPathsModal } from '@/components/network/MemberPathsModal';
+import { MemberPathsLive } from '@/components/network/MemberPathsLive';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
@@ -470,27 +471,75 @@ function NetworkView({ n, a, member, setMember, view }: {
         <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
           data={list} view={view} renderCard={card} onRowClick={(m) => setMember(m.device)} />
       </Card>
-      <MemberModal n={n} m={shown} a={a} actions={shown ? actionsOf(shown) : []} onClose={() => setMember(null)} />
+      <MemberModal n={n} m={shown} a={a} actions={shown ? actionsOf(shown) : []} onClose={() => setMember(null)}
+        onPaths={(m) => setPathsOf(m.device)} />
       <MemberPathsModal n={n} m={n.members.find((m) => m.device === pathsOf) ?? null} onClose={() => setPathsOf(null)} />
     </>
   );
 }
 
-/** A member's details, with everything that can be done with it. */
-function MemberModal({ n, m, a, actions, onClose }: { n: ClientNetwork; m: ClientMember | null; a: NetworkActions; actions: MemberAction[]; onClose: () => void }) {
+/** A member's details, laid out like a connection's: who it is, how this device reaches it now, its addresses. */
+function MemberModal({ n, m, a, actions, onClose, onPaths }: {
+  n: ClientNetwork; m: ClientMember | null; a: NetworkActions; actions: MemberAction[]; onClose: () => void; onPaths: (m: ClientMember) => void;
+}) {
   const { t } = useTranslation();
+  const self = m?.path === 'local';
+  const title = m ? (m.name && !self ? `@${m.name}` : m.name || m.device.slice(0, 12)) : '';
+  const meta = (label: string, value?: string | null) => !value ? null : (
+    <button type="button" className="fd-meta-row" onClick={() => a.copy(value)}><span>{label}</span><code>{value}</code></button>
+  );
+  const stat = (label: string, value: React.ReactNode, cls?: string) => (
+    <div className="fd-stat"><span>{label}</span><b className={cls}>{value}</b></div>
+  );
+  const allows = (on: boolean) => (on ? t('net.exitAllowed') : '—');
   return (
-    <Modal open={!!m} onClose={onClose} title={m ? (m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12)) : ''}
+    <Modal open={!!m} onClose={onClose} wide title={t('net.details')}
       footer={<div className="mbr-detail-foot" data-testid="member-actions">
         {/* the details copy themselves on a click: only the other actions here */}
-        {actions.filter((x) => !x.copy).map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
+        {actions.filter((x) => !x.copy && x.key !== 'paths').map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'} onClick={x.run}>{x.label}</Button>)}
         <span className="spacer" />
         <Button onClick={onClose}>{t('app.close')}</Button>
       </div>}>
-      {m && <>
-        <DetailGrid minColumn={200} items={memberFields(m, t, a.copy)} />
-        {m.path === 'local' && <div className="mbr-detail-switches"><SelfSwitches n={n} a={a} /></div>}
-      </>}
+      {m && (
+        <div className="fd mbr-detail" data-testid="member-detail">
+          <div className="fd-head">
+            <span className={clsx(memberDot(m), 'mbr-detail-dot')} />
+            <div className="fd-title">
+              <button type="button" className="fd-host" onClick={() => a.copy(self || !m.name ? m.device : `@${m.name}`)}>{title}</button>
+              <span className="fd-sub"><MemberTags n={n} m={m} /></span>
+            </div>
+            {!self && <Badge variant={m.online ? 'green' : 'muted'}>{t(m.online ? 'net.online' : 'net.offline')}</Badge>}
+          </div>
+
+          {!self && (
+            <section className="fd-sec">
+              <div className="fd-label">
+                {t('net.paths')}
+                {m.path_mode && <Badge variant={m.path_mode === 'aggregate' ? 'blue' : 'green'}>
+                  {t(m.path_mode === 'aggregate' ? 'exit.modeSpeed' : 'exit.modeStability')}</Badge>}
+                <button type="button" className="mbr-detail-edit" onClick={() => onPaths(m)} data-testid="member-edit-paths">{t('net.editPaths')}</button>
+              </div>
+              <MemberPathsLive n={n} device={m.device} />
+            </section>
+          )}
+
+          <div className="fd-stats">
+            {stat(t('net.latency'), !self && m.online && m.latency_ms != null ? <span className={latencyClass(m.latency_ms)}>{m.latency_ms} ms</span> : '—')}
+            {stat(t('net.role'), m.role ? t(`net.role.${m.role}`) : '—')}
+            {stat(t('net.exit'), allows(self ? n.allow_exit : m.allow_exit))}
+            {stat(t('net.relay'), allows(self ? !!n.allow_relay : m.allow_relay))}
+          </div>
+
+          <div className="fd-meta">
+            {meta('IPv4', m.ipv4)}
+            {meta('IPv6', m.ipv6)}
+            {meta(t('net.device'), m.device)}
+            {!self && meta(t('net.lastSeen'), m.last_seen ? new Date(m.last_seen).toLocaleString() : null)}
+          </div>
+
+          {self && <div className="mbr-detail-switches"><SelfSwitches n={n} a={a} /></div>}
+        </div>
+      )}
     </Modal>
   );
 }

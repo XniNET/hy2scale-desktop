@@ -230,5 +230,15 @@
   "net.unlimited": "无限制",
   "net.relayNow": "当前转发",
   "net.memberRelayed": "经成员中继",
-  "net.pathReason.degraded": "路径变差"
+  "net.pathReason.degraded": "路径变差",
+  "net.live.loading": "加载中…",
+  "net.live.none": "没有路径",
+  "net.live.state": "状态",
+  "net.live.use": "使用",
+  "net.live.good": "正常",
+  "net.live.active": "使用中",
+  "net.live.standby": "热备 {{count}}",
+  "net.editPaths": "编辑路径",
+  "net.online": "在线",
+  "net.mode": "模式"
 }

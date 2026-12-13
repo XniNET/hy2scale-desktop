@@ -230,5 +230,15 @@
   "net.unlimited": "무제한",
   "net.relayNow": "현재 중계",
   "net.memberRelayed": "멤버 경유",
-  "net.pathReason.degraded": "품질 저하"
+  "net.pathReason.degraded": "품질 저하",
+  "net.live.loading": "불러오는 중…",
+  "net.live.none": "경로 없음",
+  "net.live.state": "상태",
+  "net.live.use": "사용",
+  "net.live.good": "정상",
+  "net.live.active": "사용 중",
+  "net.live.standby": "대기 {{count}}",
+  "net.editPaths": "경로 편집",
+  "net.online": "온라인",
+  "net.mode": "모드"
 }
