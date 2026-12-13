@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, EditableTitle, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
 import { ApiError } from '@/api';
@@ -8,14 +8,17 @@ import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit';
 import FlowEditor from './FlowEditor';
 import { emptyPolicy, newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
-import { RefsLine, refsList } from './RefsLine';
+import { refsList } from './RefsLine';
 
 // Config mode loads on demand: CodeMirror and the YAML parser stay out of
-// the main bundle.
-const ConfigEditor = lazy(() => import('./ConfigEditor'));
+// the main bundle; the visual view (React Flow) likewise. Both load when the
+// editor opens, so a tab switch shows them at once, without a shorter
+// placeholder that makes the dialog dip.
+const loadConfigEditor = () => import('./ConfigEditor');
+const ConfigEditor = lazy(loadConfigEditor);
 const loadConfig = () => import('./setConfig');
-// The visual view (React Flow) likewise.
-const VisualEditor = lazy(() => import('./visual/VisualEditor'));
+const loadVisual = () => import('./visual/VisualEditor');
+const VisualEditor = lazy(loadVisual);
 
 type Tab = 'flow' | 'visual' | 'config';
 interface Diag { from: number; to: number; message: string }
@@ -60,6 +63,7 @@ interface EditorProps {
  * the dialog (tabs layout) and the rules page itself (console layout).
  */
 function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: EditorProps) {
+  useEffect(() => { if (open) { loadVisual(); loadConfigEditor(); } }, [open]);
   const { t } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
@@ -205,7 +209,6 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
 
   const body = (
     <div className="pset" data-testid="set-modal">
-      {refs.length > 0 && <RefsLine refs={refs} />}
 
       <div className="pset-tabs" data-testid="set-tabs">
         <Tabs variant="underline" activeKey={tab} onChange={switchTab}

@@ -10,7 +10,7 @@ import { useConfig } from '@/hooks/useConfig';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
-import { refsText } from '@/components/policy/RefsLine';
+import { RefsBadge, RefsCell } from '@/components/policy/RefsLine';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
 import { AreaList, useLayout } from '@/shell/area';
@@ -65,7 +65,7 @@ export default function RulesPage() {
       render: (r) => <Badge variant={r.kind === 'policy' ? 'green' : 'muted'}>{t(r.kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition')}</Badge>,
     },
     { key: 'rules', title: t('policy.rules'), sortValue: (r) => r.set.rules.length, render: (r) => r.set.rules.length },
-    { key: 'refs', title: t('policy.usedBy'), render: (r) => <span className="muted">{refsText(r.refs, t)}</span> },
+    { key: 'refs', title: t('policy.usedBy'), render: (r) => <RefsCell refs={r.refs} /> },
   ];
 
   const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null }, e);
@@ -94,7 +94,7 @@ export default function RulesPage() {
     key: set.id,
     label: set.name,
     lead: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
-    meta: String(set.rules.length),
+    meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(policy, set.id)} />{set.rules.length}</span>,
     active: isPicked(kind, set.id),
     onClick: () => setPick({ kind, id: set.id }),
   });

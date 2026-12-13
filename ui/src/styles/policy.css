@@ -96,4 +96,4 @@
 .pio-opts{display:flex;flex-direction:column;gap:4px}
 
 /* visual view: placeholder while its chunk loads (the rest in policy-visual.css) */
-.pvis-loading{height:clamp(360px,calc(85vh - 390px),600px);border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}
+.pvis-loading{height:calc(85vh - 260px);border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}

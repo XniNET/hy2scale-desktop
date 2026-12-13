@@ -80,3 +80,10 @@
 .pvis-inspector-body .cond-field{width:130px}
 .pvis-inspector-foot{padding:10px 14px;border-top:1px solid var(--border-light);display:flex;justify-content:flex-end}
 .pvis-refname{font-family:var(--mono);font-size:13px}
+/* refs in a list entry: the first ones, "+n" lists them all on hover */
+.pset-refcell{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.pset-refcell-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pset-refcell-more{flex:none;padding:0 6px;border-radius:999px;background:var(--surface-hover);border:1px solid var(--border-light);font-size:11.5px;color:var(--text-secondary);cursor:default}
+.pset-refcell-all{display:flex;flex-direction:column;gap:2px}
+.pset-dirmeta{display:inline-flex;align-items:center;gap:8px}
+.pset-refbadge{display:inline-flex;align-items:center;gap:3px;color:var(--text-muted);font-size:11px;cursor:default}

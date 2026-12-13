@@ -126,19 +126,77 @@ function Canvas({ rules, onRules, def, onDef, ctx, name, names, fill }: VisualEd
 
   const onNodeClick: NodeMouseHandler<GNode> = useCallback((_e, n) => setSel(n.id === 'entry' ? null : n.id), []);
 
-  // the page: as tall as the window leaves; the dialog: fixed (CSS)
+  // the page: as tall as the window leaves; the dialog: as tall as the
+  // dialog's body can grow (its cap, less what sits above the canvas)
   const wrap = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!fill) return;
     const fit = () => {
       const el = wrap.current;
-      if (el) setHeight(Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 40)));
+      if (!el) return;
+      if (fill) {
+        setHeight(Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 40)));
+        return;
+      }
+      const content = el.closest('.hy-modal-body')?.firstElementChild as HTMLElement | null;
+      if (!content) return;
+      // the body's cap is the dialog's (85% of the window) less its head and foot
+      const cap = window.innerHeight * 0.85 - 120;
+      const above = el.getBoundingClientRect().top - content.getBoundingClientRect().top;
+      const below = parseFloat(getComputedStyle(content).paddingBottom) || 0;
+      setHeight(Math.max(220, Math.floor(cap - above - below - 2)));
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, [fill]);
+
+  // trackpad and touch as on the network canvas: two-finger scroll pans,
+  // pinch (ctrl + wheel, or Safari's gesture events) zooms at the pointer,
+  // a mouse wheel's notches zoom; touch drag and pinch are React Flow's own
+  useEffect(() => {
+    const el = wrap.current?.querySelector('.pvis-canvas') as HTMLElement | null;
+    if (!el) return;
+    let lastPad = 0;
+    const zoomAt = (factor: number, cx: number, cy: number, duration = 0) => {
+      const v = rf.getViewport();
+      const r = el.getBoundingClientRect();
+      const k = Math.min(2, Math.max(0.2, v.zoom * factor));
+      const px = cx - r.left, py = cy - r.top;
+      rf.setViewport({ x: px - (px - v.x) * (k / v.zoom), y: py - (py - v.y) * (k / v.zoom), zoom: k }, { duration });
+    };
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.pvis-topbar, .pvis-inspector')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * scale, dy = e.deltaY * scale;
+      if (e.ctrlKey) { zoomAt(Math.exp(-dy * 0.01), e.clientX, e.clientY); lastPad = now; return; }
+      // a mouse notch: line deltas, or a large vertical step outside a trackpad scroll
+      const notch = e.deltaMode === 1 || (dx === 0 && Math.abs(dy) >= 50 && now - lastPad > 400);
+      if (notch) { zoomAt(dy < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY, 120); return; }
+      lastPad = now;
+      const v = rf.getViewport();
+      rf.setViewport({ x: v.x - dx, y: v.y - dy, zoom: v.zoom });
+    };
+    let gestureK = 1;
+    const gStart = (e: Event) => { e.preventDefault(); gestureK = 1; };
+    const gChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      zoomAt(g.scale / gestureK, g.clientX, g.clientY);
+      gestureK = g.scale;
+    };
+    el.addEventListener('wheel', wheel, { passive: false, capture: true });
+    el.addEventListener('gesturestart', gStart);
+    el.addEventListener('gesturechange', gChange);
+    return () => {
+      el.removeEventListener('wheel', wheel, { capture: true });
+      el.removeEventListener('gesturestart', gStart);
+      el.removeEventListener('gesturechange', gChange);
+    };
+  }, [rf]);
   // the first fit ran at the dialog's height: fit again at the page's
   useEffect(() => {
     if (height) requestAnimationFrame(() => rf.fitView(FIT));
@@ -157,6 +215,7 @@ function Canvas({ rules, onRules, def, onDef, ctx, name, names, fill }: VisualEd
             onNodeClick={onNodeClick} onPaneClick={() => setSel(null)}
             nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null}
             fitView fitViewOptions={FIT} minZoom={0.2} maxZoom={2}
+            zoomOnScroll={false} panOnScroll={false} zoomOnPinch panOnDrag preventScrolling
             colorMode={theme} proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1} />
