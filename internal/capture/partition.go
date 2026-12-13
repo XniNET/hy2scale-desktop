@@ -115,9 +115,9 @@ func (c *collector) leaf(field string, values []string) {
 		c.port[field] = append(c.port[field], rs)
 	case policy.FieldDstGeo:
 		for _, v := range values {
-			// the compiled leaf holds strings.ToUpper(TrimSpace(v)); the
-			// runtime compares strings.ToUpper(country)
-			if s := strings.ToUpper(strings.TrimSpace(v)); s != "" {
+			// the match key the compiled leaf holds: CC, CC/region or
+			// CC/region/city (names lower-cased)
+			if s, err := policy.ParseGeoValue(v); err == nil {
 				c.countries[s] = true
 			}
 		}

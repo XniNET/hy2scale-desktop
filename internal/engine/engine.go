@@ -684,6 +684,15 @@ func (e *Engine) GeoIP() func(netip.Addr) (string, uint) {
 	return nil
 }
 
+// GeoPlace is GeoIP with the place (first-level region and city, English
+// names) for region and city conditions; nil without a database.
+func (e *Engine) GeoPlace() func(netip.Addr) (country, region, city string, asn uint) {
+	if s := e.geo.Load(); s != nil && s.Available() {
+		return s.PolicyPlace
+	}
+	return nil
+}
+
 // GeoLookup describes ip with the loaded GeoIP databases (lang: en, zh,
 // ko, …); ok is false without a database.
 func (e *Engine) GeoLookup(ip netip.Addr, lang string) (geoip.Result, bool) {

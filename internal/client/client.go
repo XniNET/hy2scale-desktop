@@ -239,19 +239,20 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	if p == nil {
 		p = policy.NewConfig()
 	}
-	geo := c.eng.GeoIP()
+	geo, place := c.eng.GeoIP(), c.eng.GeoPlace()
 	if geo == nil && len(cfg.GeoIP) > 0 {
 		// a reload adding databases is analysed before the engine opens
 		// them: with a lookup present the analysis treats geo conditions
 		// as unknown (captures more), never as false
 		geo = func(netip.Addr) (string, uint) { return "", 0 }
+		place = func(netip.Addr) (string, string, string, uint) { return "", "", "", 0 }
 	}
 	mandatory := always()
 	for _, route := range cfg.PacketRoutes {
 		mandatory = append(mandatory, route.Prefix)
 	}
 	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: mandatory,
-		GeoIP: geo})
+		GeoIP: geo, GeoPlace: place})
 	if err != nil {
 		return nil, nil, err
 	}

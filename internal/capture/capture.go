@@ -149,6 +149,9 @@ type Options struct {
 	// the user keeps out). A Never prefix wins over the policy, in Set
 	// and in Domain.
 	Never []netip.Prefix
+	// GeoPlace is the same place lookup the runtime gives policy.Conn
+	// (region and city conditions); nil = none.
+	GeoPlace func(netip.Addr) (country, region, city string, asn uint)
 	// GeoIP is the same lookup the runtime gives policy.Conn (nil = no
 	// geo database: dst_geo / dst_asn conditions are false, as they are at
 	// runtime). With a database, Set treats geo conditions as unknown.
@@ -238,7 +241,7 @@ func New(cfg *policy.Config, start policy.Start, opts Options) (*Analyzer, error
 	// geo: free only with a database.
 	a.classes[fGeo] = []val{{s: ""}}
 	a.classes[fASN] = []val{{n: 0}}
-	if opts.GeoIP != nil {
+	if opts.GeoIP != nil || opts.GeoPlace != nil {
 		a.classes[fGeo] = geoClasses(col.countries)
 		a.classes[fASN] = asnClasses(col.asns)
 	}
@@ -267,19 +270,45 @@ func New(cfg *policy.Config, start policy.Start, opts Options) (*Analyzer, error
 	return a, nil
 }
 
-// geoClasses: every literal country and one that is none of them (first,
-// as the default). If all 676 codes are literals, "" (no country) is the
-// remaining class; it is not recorded, so a literal is the default.
+// geoClasses: the places a lookup can give that the literals tell apart.
+// A literal is a match key (CC, CC/region, CC/region/city); each is a
+// class itself, with, below it, the same country in a region none names
+// and the same region in a city none names; and first (the default), a
+// country that is none of them. If all 676 codes are named, "" (no
+// country) is that one; it is not recorded, so a literal is the default.
+// A class is "CC/region/city" with missing parts empty.
 func geoClasses(lits map[string]bool) []val {
+	const elsewhere = "\x00elsewhere" // a name no database has
+	countries := map[string]bool{}
+	seen := map[string]bool{}
 	var ls []string
-	for s := range lits {
-		ls = append(ls, s)
+	add := func(cc, region, city string) {
+		k := cc + "/" + region + "/" + city
+		if !seen[k] {
+			seen[k] = true
+			ls = append(ls, k)
+		}
+	}
+	for lit := range lits {
+		p := strings.SplitN(lit, "/", 3)
+		countries[p[0]] = true
+		switch len(p) {
+		case 1:
+			add(p[0], "", "")
+		case 2:
+			add(p[0], p[1], "")
+			add(p[0], elsewhere, "")
+		default:
+			add(p[0], p[1], p[2])
+			add(p[0], p[1], elsewhere)
+			add(p[0], elsewhere, "")
+		}
 	}
 	sort.Strings(ls)
 	var other string
 	for x := 'A'; x <= 'Z' && other == ""; x++ {
 		for y := 'A'; y <= 'Z'; y++ {
-			if s := string([]rune{x, y}); !lits[s] {
+			if s := string([]rune{x, y}); !countries[s] {
 				other = s
 				break
 			}
@@ -287,15 +316,24 @@ func geoClasses(lits map[string]bool) []val {
 	}
 	out := []val{}
 	if other != "" {
-		out = append(out, val{s: other})
+		out = append(out, val{s: other + "//"})
 	}
 	for _, s := range ls {
 		out = append(out, val{s: s})
 	}
 	if other == "" {
-		out = append(out, val{s: ""})
+		out = append(out, val{s: "//"})
 	}
 	return out
+}
+
+// splitPlace: a geo class's country, region and city.
+func splitPlace(s string) (country, region, city string) {
+	p := strings.SplitN(s, "/", 3)
+	for len(p) < 3 {
+		p = append(p, "")
+	}
+	return p[0], p[1], p[2]
 }
 
 func asnClasses(lits map[uint]bool) []val {
@@ -401,11 +439,14 @@ func (x *explorer) run(v [nField]int) outcome {
 		c.DstIP = x.addr
 		c.DomainOf = func(netip.Addr) string { return name }
 		c.GeoIP = a.opts.GeoIP
+		c.GeoPlace = a.opts.GeoPlace
 	} else {
 		c.DstIP = cl[fDst][v[fDst]].a
-		if a.opts.GeoIP != nil {
-			country, asn := cl[fGeo][v[fGeo]].s, cl[fASN][v[fASN]].n
+		if a.opts.GeoIP != nil || a.opts.GeoPlace != nil {
+			country, region, city := splitPlace(cl[fGeo][v[fGeo]].s)
+			asn := cl[fASN][v[fASN]].n
 			c.GeoIP = func(netip.Addr) (string, uint) { return country, asn }
+			c.GeoPlace = func(netip.Addr) (string, string, string, uint) { return country, region, city, asn }
 		}
 	}
 	d := a.prog.Evaluate(context.Background(), c, a.start)
