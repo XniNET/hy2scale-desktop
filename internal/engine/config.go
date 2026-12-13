@@ -17,8 +17,11 @@ type Gateway struct {
 	Name string `yaml:"name" json:"name"`
 	// Addrs: hy2 addresses ("host:port"). The first is dialled first; the
 	// others are tried in order when it fails.
-	Addrs []string     `yaml:"addrs" json:"addrs"`
-	Punch *PunchConfig `yaml:"punch,omitempty" json:"punch,omitempty"`
+	Addrs []string `yaml:"addrs" json:"addrs"`
+	// HopInterval: seconds between port hops for an address with several
+	// ports ("host:5565,44000-45000"); 0 = 30, at least 5.
+	HopInterval int          `yaml:"hop_interval,omitempty" json:"hop_interval,omitempty"`
+	Punch       *PunchConfig `yaml:"punch,omitempty" json:"punch,omitempty"`
 	// Password: the user's password on that node.
 	Password string `yaml:"password" json:"password"`
 	// TLS: SNI (default "hy2scale"), Insecure (accept any certificate),
@@ -125,6 +128,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: duplicate name", g.Name)
 		case len(g.Addrs) == 0 && g.Punch == nil:
 			return fmt.Errorf("config: gateway %q: no address", g.Name)
+		case g.HopInterval != 0 && g.HopInterval < 5:
+			return fmt.Errorf("config: gateway %q: hop interval must be at least 5 seconds", g.Name)
 		}
 		seen[g.Name] = true
 	}

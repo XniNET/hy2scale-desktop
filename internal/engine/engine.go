@@ -18,6 +18,8 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -28,6 +30,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
+	"github.com/FrankoonG/hy2scale/core/udphop"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
@@ -395,12 +398,12 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	}
 	var lastErr, refusal error
 	for _, addr := range g.Addrs {
-		ra, err := e.resolveUDP(ctx, addr)
+		ra, factory, err := e.resolveGateway(ctx, addr, time.Duration(g.HopInterval)*time.Second)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		client, err := dialGateway(connFactory{e.opts.Bypass}, ra, g.Password, tlsCfg)
+		client, err := dialGateway(factory, ra, g.Password, tlsCfg)
 		if err != nil {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
@@ -544,6 +547,57 @@ func (e *Engine) dialBypass(ctx context.Context, network, addr string) (net.Conn
 		lastErr = fmt.Errorf("%s: no address", host)
 	}
 	return nil, lastErr
+}
+
+// hopPorts: whether a gateway address's port part lists several ports
+// ("5565,44000-45000"), for Hysteria 2 port hopping.
+func hopPorts(port string) bool { return strings.ContainsAny(port, ",-") }
+
+// firstPort is the first port of a port list ("5565,44000-45000" -> "5565").
+func firstPort(port string) string {
+	if !hopPorts(port) {
+		return port
+	}
+	if ports := udphop.ParsePortUnion(port).Ports(); len(ports) > 0 {
+		return strconv.Itoa(int(ports[0]))
+	}
+	return port
+}
+
+// resolveGateway resolves a gateway address: one port, or several, where
+// the connection hops between them; every socket keeps the uplink binding.
+func (e *Engine) resolveGateway(ctx context.Context, addr string, hop time.Duration) (net.Addr, hyclient.ConnFactory, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !hopPorts(port) {
+		ra, err := e.resolveUDP(ctx, addr)
+		return ra, connFactory{e.opts.Bypass}, err
+	}
+	union := udphop.ParsePortUnion(port)
+	if union == nil || len(union.Ports()) == 0 {
+		return nil, nil, udphop.InvalidPortError{PortStr: port}
+	}
+	ra, err := e.resolveUDP(ctx, net.JoinHostPort(host, firstPort(port)))
+	if err != nil {
+		return nil, nil, err
+	}
+	return &udphop.UDPHopAddr{IP: ra.IP, Ports: union.Ports(), PortStr: port}, hopFactory{e.opts.Bypass, hop}, nil
+}
+
+// hopFactory opens a port-hopping connection whose every new socket has
+// the uplink binding.
+type hopFactory struct {
+	ctl      Control
+	interval time.Duration // 0 = the default
+}
+
+func (f hopFactory) New(addr net.Addr) (net.PacketConn, error) {
+	ha := addr.(*udphop.UDPHopAddr)
+	return udphop.NewUDPHopPacketConn(ha, udphop.HopIntervalConfig{Min: f.interval, Max: f.interval}, func() (net.PacketConn, error) {
+		return connFactory{f.ctl}.New(&net.UDPAddr{IP: ha.IP})
+	})
 }
 
 // resolveUDP resolves a gateway address with the engine's resolver.

@@ -52,11 +52,16 @@ function isIPv6Literal(s: string): boolean {
 }
 
 function parseAddr(a: string): AddrItem {
-  const m = a.match(/^(.+):(\d*)$/);
+  const m = a.match(/^(.+):([\d,-]*)$/);
   return m ? { id: addrNextId++, host: m[1], port: m[2] } : { id: addrNextId++, host: a, port: '' };
 }
 
-const validPort = (p: string) => /^\d+$/.test(p) && +p >= 1 && +p <= 65535;
+const onePort = (p: string) => /^\d+$/.test(p) && +p >= 1 && +p <= 65535;
+/** One port, or a list for port hopping: "5565,44000-45000". */
+const validPort = (p: string) => p.split(',').every((part) => {
+  const [a, b, ...rest] = part.split('-');
+  return !rest.length && onePort(a) && (b === undefined || (onePort(b) && +a <= +b));
+});
 
 /**
  * Add / edit a gateway (hy2scale's NodeModal, with what the client has):

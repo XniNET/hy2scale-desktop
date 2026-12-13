@@ -143,8 +143,9 @@ func (e *Engine) punchReflectors(ctx context.Context, target string) []punch.Ref
 			if err != nil {
 				continue
 			}
+			port = firstPort(port) // a hopping gateway reflects on its first port
 			if _, err := netip.ParseAddr(host); err == nil {
-				addrs = append(addrs, address)
+				addrs = append(addrs, net.JoinHostPort(host, port))
 				continue
 			}
 			ips, err := e.res.lookup(ctx, host)
