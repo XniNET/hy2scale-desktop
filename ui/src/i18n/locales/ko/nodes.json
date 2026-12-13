@@ -246,5 +246,7 @@
   "net.birthday": "다중 포트 홀 펀칭",
   "net.birthdayHint": "무작위 포트 NAT 뒤의 멤버에게도 직접 연결을 시도합니다.",
   "net.rotate": "직접 연결 주기적 교체",
-  "net.rotateHint": "약 10분마다 새 직접 연결로 바꿉니다."
+  "net.rotateHint": "약 10분마다 새 직접 연결로 바꿉니다.",
+  "net.publicIPv4": "공인 IPv4",
+  "net.publicIPv6": "공인 IPv6"
 }

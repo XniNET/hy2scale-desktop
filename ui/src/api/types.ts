@@ -370,6 +370,9 @@ export interface ClientMember {
   path_mode?: MemberPathMode;
   /** online, but only reachable through another member */
   relay_only?: boolean;
+  /** the member's own public addresses ("" = unknown) */
+  public_ipv4?: string;
+  public_ipv6?: string;
 }
 
 export type MemberPathMode = 'quality' | 'aggregate';

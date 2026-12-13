@@ -246,5 +246,7 @@
   "net.birthday": "Many-port punching",
   "net.birthdayHint": "Also reach members behind a random-port NAT directly.",
   "net.rotate": "Rotate direct paths",
-  "net.rotateHint": "Move to a fresh direct path about every 10 minutes."
+  "net.rotateHint": "Move to a fresh direct path about every 10 minutes.",
+  "net.publicIPv4": "Public IPv4",
+  "net.publicIPv6": "Public IPv6"
 }

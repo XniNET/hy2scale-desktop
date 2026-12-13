@@ -246,5 +246,7 @@
   "net.birthday": "多端口打洞",
   "net.birthdayHint": "对方 NAT 随机分配端口时也尝试直连。",
   "net.rotate": "定时轮换直连",
-  "net.rotateHint": "约每 10 分钟换用一条新的直连。"
+  "net.rotateHint": "约每 10 分钟换用一条新的直连。",
+  "net.publicIPv4": "公网 IPv4",
+  "net.publicIPv6": "公网 IPv6"
 }

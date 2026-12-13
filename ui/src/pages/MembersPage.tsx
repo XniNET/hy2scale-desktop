@@ -23,6 +23,7 @@ import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 import { MemberPathsModal } from '@/components/network/MemberPathsModal';
 import { MemberPathsLive } from '@/components/network/MemberPathsLive';
+import { IPFlag } from '@/components/geo/CountryFlag';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
@@ -441,6 +442,7 @@ function NetworkView({ n, a, member, setMember, view }: {
         <div className="mbr-card-top">
           <span className={memberDot(m)} />
           <b className="mbr-card-name">{nameOf(m)}</b>
+          {(m.public_ipv4 || m.public_ipv6) && <IPFlag addr={(m.public_ipv4 || m.public_ipv6)!} />}
           <Latency m={m} />
         </div>
         <div className="mbr-card-tags"><MemberTags n={n} m={m} /></div>
@@ -488,6 +490,10 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
   const meta = (label: string, value?: string | null) => !value ? null : (
     <button type="button" className="fd-meta-row" onClick={() => a.copy(value)}><span>{label}</span><code>{value}</code></button>
   );
+  // a public address: its flag (hover: where it is), copied on a click
+  const pub = (label: string, value?: string) => !value ? null : (
+    <button type="button" className="fd-meta-row" onClick={() => a.copy(value)}><span>{label}</span><code><IPFlag addr={value} />{value}</code></button>
+  );
   const stat = (label: string, value: React.ReactNode, cls?: string) => (
     <div className="fd-stat"><span>{label}</span><b className={cls}>{value}</b></div>
   );
@@ -526,6 +532,8 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
           <div className="fd-meta">
             {meta('IPv4', m.ipv4)}
             {meta('IPv6', m.ipv6)}
+            {pub(t('net.publicIPv4'), m.public_ipv4)}
+            {pub(t('net.publicIPv6'), m.public_ipv6)}
             {meta(t('net.device'), m.device)}
             {!self && meta(t('net.lastSeen'), m.last_seen ? new Date(m.last_seen).toLocaleString() : null)}
           </div>
