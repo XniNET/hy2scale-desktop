@@ -31,5 +31,6 @@
   "gateways.saved": "网关 {{name}} 已保存",
   "gateways.since": "在线时长",
   "gateways.state": "状态",
-  "gateways.title": "网关"
+  "gateways.title": "网关",
+  "gateways.editTitle": "编辑网关"
 }

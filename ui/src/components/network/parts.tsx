@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import {
+import { EditableTitle,
   Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Tabs, Textarea, Toggle, useConfirm, useToast,
 } from '@hy2scale/ui';
 import {
@@ -207,16 +207,14 @@ export function EditModal({ n, onClose, a }: { n: ClientNetwork | null; onClose:
     if (ok) onClose();
   };
   return (
-    <Modal open={!!n} onClose={() => { if (!busy) onClose(); }} title={n ? `${t('net.edit')} · ${n.name}` : ''}
+    <Modal open={!!n} onClose={() => { if (!busy) onClose(); }}
+      title={n ? <EditableTitle value={name} onChange={setName} kicker={t('net.editRoom')} editLabel={t('app.rename')}
+        disabled={!shared} maxLength={63} sanitize={(v) => v.toLowerCase().replace(/[^a-z0-9-]/g, '')} testId="net-name-title" /> : ''}
       footer={<>
         <Button disabled={busy} onClick={onClose}>{t('app.cancel')}</Button>
         <Button variant="primary" loading={busy} onClick={save}>{t('app.save')}</Button>
       </>}>
       <FormStack gap={16}>
-        <FormGroup label={t('net.name')} hint={shared ? t('net.nameHint') : t('net.sharedReadOnly')}>
-          <Input value={name} disabled={!shared} maxLength={63}
-            onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
-        </FormGroup>
         <FormGroup label={`${t('net.prefix')} IPv4`} hint={shared ? t('net.rangeEditHint') : t('net.sharedReadOnly')}>
           <Input value={range} disabled={!shared} className="mono" onChange={(e) => setRange(e.target.value.trim())} />
         </FormGroup>

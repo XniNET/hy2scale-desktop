@@ -31,5 +31,6 @@
   "gateways.saved": "게이트웨이 {{name}} 저장됨",
   "gateways.since": "가동 시간",
   "gateways.state": "상태",
-  "gateways.title": "게이트웨이"
+  "gateways.title": "게이트웨이",
+  "gateways.editTitle": "게이트웨이 편집"
 }

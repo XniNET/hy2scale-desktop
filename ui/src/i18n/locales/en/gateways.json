@@ -31,5 +31,6 @@
   "gateways.saved": "Gateway {{name}} saved",
   "gateways.since": "Uptime",
   "gateways.state": "State",
-  "gateways.title": "Gateways"
+  "gateways.title": "Gateways",
+  "gateways.editTitle": "Edit gateway"
 }

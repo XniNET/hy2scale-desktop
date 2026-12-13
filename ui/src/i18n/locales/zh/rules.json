@@ -200,5 +200,7 @@
   "exit.member.too_long": "跳数过多",
   "exit.member.invalid": "成员名无效",
   "exit.member.unavailable": "客户端网不可用",
-  "exit.member.other": "不可用"
+  "exit.member.other": "不可用",
+  "policy.editPolicyShort": "编辑策略集",
+  "policy.editConditionShort": "编辑条件集"
 }

@@ -142,5 +142,6 @@
   "app.viewTable": "Table view",
   "app.viewCards": "Card view",
   "search.inPage": "Search {{page}}",
-  "search.clear": "Clear search"
+  "search.clear": "Clear search",
+  "app.rename": "Rename"
 }

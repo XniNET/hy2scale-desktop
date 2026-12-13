@@ -200,5 +200,7 @@
   "exit.member.too_long": "홉이 너무 많음",
   "exit.member.invalid": "잘못된 멤버 이름",
   "exit.member.unavailable": "클라이언트 네트워크 사용 불가",
-  "exit.member.other": "사용 불가"
+  "exit.member.other": "사용 불가",
+  "policy.editPolicyShort": "정책 집합 편집",
+  "policy.editConditionShort": "조건 집합 편집"
 }

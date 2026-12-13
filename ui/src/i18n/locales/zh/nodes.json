@@ -240,5 +240,6 @@
   "net.live.standby": "热备 {{count}}",
   "net.editPaths": "编辑路径",
   "net.online": "在线",
-  "net.mode": "模式"
+  "net.mode": "模式",
+  "net.editRoom": "编辑房间"
 }

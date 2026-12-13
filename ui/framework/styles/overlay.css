@@ -67,3 +67,19 @@
 /* HoverTip / HoverCard */
 .hy-hovertip{z-index:99999;padding:5px 9px;border-radius:6px;background:var(--text);color:var(--surface);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-tip)}
 .hy-hovercard{z-index:9999;max-height:calc(100vh - 16px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:5px}
+/* ====== Editable title (a dialog or card title that is the item's name) ====== */
+.hy-etitle{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1}
+.hy-etitle-input{align-self:stretch}
+.hy-etitle-kicker{font-size:11.5px;font-weight:500;color:var(--text-muted);letter-spacing:.2px}
+.hy-etitle-text{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-width:0;padding:2px 6px;margin:-2px -6px;border:1px solid transparent;border-radius:var(--radius-sm);background:none;font:inherit;color:inherit;text-align:left;cursor:text}
+.hy-etitle-text>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hy-etitle-text .placeholder{color:var(--text-muted);font-weight:500}
+.hy-etitle-pen{flex:none;color:var(--text-muted);opacity:0;transition:opacity .15s}
+.hy-etitle-text:hover{border-color:var(--border);background:var(--surface-hover)}
+.hy-etitle-text:hover .hy-etitle-pen,.hy-etitle-text:focus-visible .hy-etitle-pen{opacity:1}
+.hy-etitle-text:disabled{cursor:default}
+.hy-etitle-text:disabled:hover{border-color:transparent;background:none}
+.hy-etitle-input{font:inherit;color:inherit;width:100%;min-width:0;padding:2px 6px;margin:-2px -6px;border:1px solid var(--primary);border-radius:var(--radius-sm);background:var(--surface);outline:none;box-shadow:0 0 0 3px var(--primary-light)}
+.hy-etitle-input::placeholder{color:var(--text-muted);font-weight:500}
+.hy-etitle.error .hy-etitle-input{border-color:var(--red);box-shadow:0 0 0 3px var(--red-bg)}
+.hy-etitle-error{font-size:12px;font-weight:400;color:var(--red)}

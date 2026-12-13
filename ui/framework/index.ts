@@ -41,6 +41,8 @@ export type { CollapsibleProps } from './components/Collapsible';
 
 // Overlay
 export { Modal } from './components/Modal';
+export { EditableTitle } from './components/EditableTitle';
+export type { EditableTitleProps } from './components/EditableTitle';
 export type { ModalProps } from './components/Modal';
 export { ConfirmProvider, useConfirm } from './components/ConfirmDialog';
 export { ToastProvider, useToast, setImperativeToast, toast } from './components/Toast';

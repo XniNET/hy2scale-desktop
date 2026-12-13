@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, FormGroup, Input, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
+import { Button, Card, EditableTitle, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
 import { ApiError } from '@/api';
 import type { End, PolicyConfig, Rule } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
@@ -197,15 +197,14 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
     }
   };
 
-  const title = editing
-    ? t(isPolicy ? 'policy.editPolicy' : 'policy.editCondition', { name: editing.name })
-    : t(isPolicy ? 'policy.newPolicy' : 'policy.newCondition');
+  const title = (
+    <EditableTitle value={name} onChange={setName} editLabel={t('app.rename')} autoEdit={!editing}
+      kicker={t(editing ? (isPolicy ? 'policy.editPolicyShort' : 'policy.editConditionShort') : (isPolicy ? 'policy.newPolicy' : 'policy.newCondition'))}
+      placeholder={t('policy.name')} testId="set-name-title" />
+  );
 
   const body = (
     <div className="pset" data-testid="set-modal">
-      <FormGroup label={t('policy.name')} required>
-        <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="set-name" />
-      </FormGroup>
       {refs.length > 0 && <RefsLine refs={refs} />}
 
       <div className="pset-tabs" data-testid="set-tabs">

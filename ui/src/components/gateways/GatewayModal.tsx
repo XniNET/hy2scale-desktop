@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
+import { EditableTitle,
   Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, Tabs, Collapsible,
   FormGroup, FormGrid, Hint, SortableList, useToast,
 } from '@hy2scale/ui';
@@ -222,7 +222,9 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     <Modal
       open={open}
       onClose={onClose}
-      title={editing ? t('nodes.editPrefix', { name: editing.name }) : t('gateways.addTitle')}
+      title={<EditableTitle value={name} onChange={(v) => { setName(v); setNameError(''); }} kicker={t(editing ? 'gateways.editTitle' : 'gateways.addTitle')}
+        placeholder={t('gateways.nameHint')} editLabel={t('app.rename')} autoEdit={!editing} error={nameError || undefined}
+        testId="gateway-name-title" />}
       animateFrom={animateFrom}
       footer={
         <>
@@ -234,19 +236,6 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <FormGroup label={t('gateways.name')} required>
-          <>
-            {nameError && <div className="field-error above">{nameError}</div>}
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('gateways.nameHint')}
-              error={!!nameError}
-              data-testid="gateway-name-input"
-              style={{ width: '100%' }}
-            />
-          </>
-        </FormGroup>
 
         {/* Addresses: manual rows and/or a punched connection */}
         <FormGroup label={t('nodes.addresses')}>

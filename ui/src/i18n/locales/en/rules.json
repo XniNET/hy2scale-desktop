@@ -200,5 +200,7 @@
   "exit.member.too_long": "Too many hops",
   "exit.member.invalid": "Invalid member name",
   "exit.member.unavailable": "Client networks unavailable",
-  "exit.member.other": "Not usable"
+  "exit.member.other": "Not usable",
+  "policy.editPolicyShort": "Edit policy set",
+  "policy.editConditionShort": "Edit condition set"
 }

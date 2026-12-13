@@ -240,5 +240,6 @@
   "net.live.standby": "{{count}} standby",
   "net.editPaths": "Edit paths",
   "net.online": "Online",
-  "net.mode": "Mode"
+  "net.mode": "Mode",
+  "net.editRoom": "Edit room"
 }

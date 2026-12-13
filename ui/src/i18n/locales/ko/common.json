@@ -142,5 +142,6 @@
   "app.viewTable": "표 보기",
   "app.viewCards": "카드 보기",
   "search.inPage": "{{page}} 검색",
-  "search.clear": "검색 지우기"
+  "search.clear": "검색 지우기",
+  "app.rename": "이름 바꾸기"
 }
