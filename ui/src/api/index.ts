@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  DirectSettings, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
+  DirectSettings, GeoDatabase, GeoMode, GeoStatus, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
   Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
@@ -42,6 +42,11 @@ export const checkMemberPathOf = (id: string, device: string, path: string) =>
   daemon.get<MemberPathCheck>(`${memberPathsPath(id, device)}/check?path=${encodeURIComponent(path)}`);
 export const getRelayUsage = () => daemon.get<RelayUsage>('/relay');
 export const getDirectSettings = () => daemon.get<DirectSettings>('/direct');
+export const getGeoStatus = () => daemon.get<GeoStatus>('/geoip/status');
+export const setGeoMode = (mode: GeoMode) => daemon.put<void>('/geoip/mode', { mode });
+export const updateGeoNow = () => daemon.post<void>('/geoip/update');
+export const uploadGeoDatabase = (file: File, onProgress?: (p: number) => void) => daemon.upload<GeoDatabase>('/geoip/upload', file, onProgress);
+export const removeGeoDatabase = (kind: string) => daemon.del<void>(`/geoip/${encodeURIComponent(kind)}`);
 export const setDirectSettings = (d: DirectSettings) => daemon.put<void>('/direct', d);
 export const setRelayBudget = (b: RelayBudget) => daemon.put<void>('/relay/budget', b);
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);

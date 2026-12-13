@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Card, FormGroup, FormStack, Input, SectionDivider, SegmentedControl, SortableList } from '@hy2scale/ui';
+import { Card, FormGroup, FormStack, Input, SegmentedControl, SortableList } from '@hy2scale/ui';
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
@@ -12,7 +12,7 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
   const { t } = useTranslation();
   const { data: sys } = useQuery({ queryKey: ['system'], queryFn: getSystem });
   const sysDNS = sys?.uplink_dns?.length ? sys.uplink_dns.join(', ') : t('settings.dnsSystem');
-  const { dns, geo } = form;
+  const { dns } = form;
 
   return (
     <>
@@ -53,23 +53,6 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
               onChange={(e) => form.setAdapter(e.target.value)} data-testid="settings-adapter" />
           </FormGroup>
         )}
-        <SectionDivider>{t('settings.geoip')}</SectionDivider>
-        <FormGroup hint={t('settings.geoipHint')}>
-          <SortableList
-            items={geo.rows}
-            onReorder={geo.set}
-            minItems={0}
-            removeLabel={t('settings.remove')}
-            onRemove={geo.remove}
-            onAdd={geo.add}
-            addLabel={`+ ${t('settings.geoipAdd')}`}
-            testId="settings-geoip"
-            renderItem={(r) => (
-              <Input className="mono" value={r.value} placeholder={t('settings.geoipPlaceholder')} spellCheck={false}
-                onChange={(e) => geo.edit(r, e.target.value)} />
-            )}
-          />
-        </FormGroup>
         {inline && <PartSave form={form.dock} testId="settings-network-save" />}
       </FormStack>
     </Card>

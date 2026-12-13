@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { GeoIPCard } from './GeoIPCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Toggle, useToast } from '@hy2scale/ui';
 import { getRendezvous, patchRendezvous, refreshPublicList, setKindEnabled, type Rendezvous } from '@/api/rendezvous';
@@ -16,7 +17,7 @@ export default function PublicTab() {
   const { data, error } = useQuery<Rendezvous>({ queryKey: ['rendezvous'], queryFn: getRendezvous, refetchInterval: 10000, retry: false });
   const [busy, setBusy] = useState(false);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['rendezvous'] });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['rendezvous'] }); qc.invalidateQueries({ queryKey: ['geo-status'] }); };
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
   const run = (p: Promise<unknown>) => p.then(refresh).catch(fail);
   const when = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
@@ -34,6 +35,7 @@ export default function PublicTab() {
   const kinds = (data.kinds ?? []).filter((k) => k.kind !== 'stun' && k.count > 0);
 
   return (
+    <>
     <Card title={t('pub.title')} actions={
       <label className="net-switch">{t('pub.use')}
         <Toggle size="sm" checked={!data.never_public} aria-label={t('pub.use')}
@@ -63,5 +65,7 @@ export default function PublicTab() {
         <Button size="sm" loading={busy} data-testid="pub-list-check" onClick={check}>{t('pub.checkNow')}</Button>
       </div>
     </Card>
+    <GeoIPCard />
+    </>
   );
 }

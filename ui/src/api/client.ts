@@ -36,6 +36,21 @@ export const daemon = {
   put: <T>(path: string, body?: unknown) => request<T>(`/api/v1${path}`, 'PUT', body),
   del: <T>(path: string) => request<T>(`/api/v1${path}`, 'DELETE'),
   patch: <T>(path: string, body?: unknown) => request<T>(`/api/v1${path}`, 'PATCH', body),
+  /** POSTs a file as the raw body, reporting progress (0..1). */
+  upload: <T>(path: string, file: Blob, onProgress?: (p: number) => void) => new Promise<T>((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/v1${path}`);
+    x.withCredentials = true;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    x.onerror = () => reject(new ApiError(0, 'upload failed'));
+    x.onload = () => {
+      let body: unknown = x.responseText;
+      try { body = JSON.parse(x.responseText); } catch { /* text */ }
+      if (x.status >= 200 && x.status < 300) resolve(body as T);
+      else reject(new ApiError(x.status, (body as { error?: string })?.error || x.responseText || `HTTP ${x.status}`));
+    };
+    x.send(file);
+  }),
 };
 
 /** The app's native actions. */

@@ -414,6 +414,30 @@ export interface MemberPathsView {
 
 export interface MemberPathCheck { path: string; usable: boolean; reason: string; detail: string }
 
+export type GeoMode = 'manual' | 'auto';
+export interface GeoDatabase {
+  kind: 'city' | 'country' | 'asn';
+  type: string;
+  source: 'upload' | 'dbip' | 'iplocate';
+  build?: string;
+  size: number;
+}
+/** The GeoIP databases and their automatic updates. */
+export interface GeoStatus {
+  available: boolean;
+  mode: GeoMode;
+  databases: GeoDatabase[];
+  auto: {
+    state: 'idle' | 'checking' | 'error' | 'blocked';
+    source: '' | 'dbip' | 'iplocate';
+    last_check: string;
+    last_update: string;
+    next_check: string;
+    error: string;
+    reason: '' | 'never_public' | 'no_list';
+  };
+}
+
 /** How members' direct paths are made: no_birthday unset = the many-port method on. */
 export interface DirectSettings { no_birthday: boolean; rotate: boolean }
 

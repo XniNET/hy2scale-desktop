@@ -57,23 +57,20 @@ export function useGeneralForm(q: ConfigQuery) {
 export function useNetworkForm(q: ConfigQuery) {
   const save = useSaveConfig();
   const dns = useRows();
-  const geo = useRows();
   const [mtu, setMtu] = useState('');
   const [adapter, setAdapter] = useState('');
   const [onLoss, setOnLoss] = useState<'block' | 'open'>('block');
-  type Values = { dns: string[]; geo: string[]; mtu: string; adapter: string; onLoss: 'block' | 'open' };
+  type Values = { dns: string[]; mtu: string; adapter: string; onLoss: 'block' | 'open' };
   const saved = useRef<Values | null>(null);
   const seed = (v: Values) => {
     saved.current = v;
     dns.seed(v.dns);
-    geo.seed(v.geo);
     setMtu(v.mtu);
     setAdapter(v.adapter);
     setOnLoss(v.onLoss);
   };
   const resync = useServerFormInit(q, (d) => seed({
     dns: split(d.config.dns_upstreams),
-    geo: d.config.geoip || [],
     mtu: String(d.config.tun?.mtu || MTU_DEFAULT),
     adapter: d.config.tun?.name || '',
     onLoss: d.config.tun?.on_loss === 'open' ? 'open' : 'block',
@@ -82,7 +79,6 @@ export function useNetworkForm(q: ConfigQuery) {
   const mtuBad = !validMTU(mtu);
   const now: Values = {
     dns: dns.rows.map((r) => r.value.trim()).filter(Boolean),
-    geo: geo.rows.map((r) => r.value.trim()).filter(Boolean),
     mtu: mtu.trim() === '' ? String(MTU_DEFAULT) : mtu.trim(),
     adapter: adapter.trim(),
     onLoss,
@@ -93,7 +89,6 @@ export function useNetworkForm(q: ConfigQuery) {
     save: async () => {
       await save((c) => {
         c.dns_upstreams = now.dns.join(',');
-        c.geoip = now.geo;
         c.tun = { ...c.tun, mtu: Number(now.mtu), name: now.adapter, on_loss: now.onLoss };
       });
       saved.current = now;
@@ -101,7 +96,7 @@ export function useNetworkForm(q: ConfigQuery) {
     },
     revert: () => { if (saved.current) seed(saved.current); },
   };
-  return { dns, geo, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, dnsBad, mtuBad, dock };
+  return { dns, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, dnsBad, mtuBad, dock };
 }
 
 /** What this device relays for other members at most (empty = no limit), in Mbps. */

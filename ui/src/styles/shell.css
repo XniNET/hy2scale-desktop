@@ -427,3 +427,13 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 @media(prefers-reduced-motion:reduce){.act-fade>*{animation:none}}
 .set-part .hy-card-header.set-same{display:none}
 body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-body{padding-bottom:88px}
+/* GeoIP databases */
+.geo-auto{display:flex;flex-direction:column;gap:12px}
+.geo-dbs{display:flex;flex-direction:column}
+.geo-db{display:flex;align-items:center;gap:10px;min-height:38px;padding:4px 0;border-bottom:1px solid var(--border-light);font-size:13px}
+.geo-db:last-child{border-bottom:none}
+.geo-db-type{font-weight:500}
+.geo-db-meta{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geo-db-del{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
+.geo-db-del:hover{color:var(--red);background:var(--red-bg)}
+.geo-error{color:var(--red)}

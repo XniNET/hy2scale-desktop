@@ -244,5 +244,7 @@
   "net.editRoom": "Edit room",
   "net.directPaths": "Member direct paths",
   "net.birthday": "Many-port punching",
-  "net.birthdayHint": "Also reach members behind a random-port NAT directly."
+  "net.birthdayHint": "Also reach members behind a random-port NAT directly.",
+  "net.rotate": "Rotate direct paths",
+  "net.rotateHint": "Move to a fresh direct path about every 10 minutes."
 }
