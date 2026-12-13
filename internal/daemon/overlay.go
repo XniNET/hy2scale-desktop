@@ -299,6 +299,55 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			k.changeNetworkMembership(w, r.PathValue("id"), "transfer", req.Device, "")
 		}
 	})
+	mux.HandleFunc("GET /v1/networks/{id}/members/{device}/paths", func(w http.ResponseWriter, r *http.Request) {
+		k.overlay.mu.Lock()
+		defer k.overlay.mu.Unlock()
+		view, err := k.overlay.controller.MemberPaths(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")))
+		if err != nil {
+			writeNetworkErr(w, err)
+			return
+		}
+		view.Paths = nonNil(view.Paths)
+		writeJSON(w, view)
+	})
+	mux.HandleFunc("PUT /v1/networks/{id}/members/{device}/paths", func(w http.ResponseWriter, r *http.Request) {
+		var req mesh.MemberPathConfig
+		if readOverlayJSON(w, r, &req) {
+			k.withOverlayController(w, func(controller *mesh.Controller) error {
+				return controller.SetMemberPaths(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")), req)
+			})
+		}
+	})
+	mux.HandleFunc("GET /v1/networks/{id}/members/{device}/paths/check", func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Query().Get("path")
+		if path == "" {
+			writeErr(w, http.StatusBadRequest, errors.New("path is required"))
+			return
+		}
+		k.overlay.mu.Lock()
+		defer k.overlay.mu.Unlock()
+		reason, detail, err := k.overlay.controller.CheckMemberPath(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")), path)
+		if err != nil {
+			writeNetworkErr(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"path": path, "usable": reason == "", "reason": reason, "detail": detail})
+	})
+	mux.HandleFunc("GET /v1/relay", func(w http.ResponseWriter, r *http.Request) {
+		k.overlay.mu.Lock()
+		defer k.overlay.mu.Unlock()
+		usage := k.overlay.controller.RelayUsage()
+		usage.Pairs = nonNil(usage.Pairs)
+		writeJSON(w, usage)
+	})
+	mux.HandleFunc("PUT /v1/relay/budget", func(w http.ResponseWriter, r *http.Request) {
+		var req mesh.RelayBudget
+		if readOverlayJSON(w, r, &req) {
+			k.withOverlayController(w, func(controller *mesh.Controller) error {
+				return controller.SetRelayBudget(req)
+			})
+		}
+	})
 	mux.HandleFunc("POST /v1/networks/{id}/members/{device}/forget", func(w http.ResponseWriter, r *http.Request) {
 		k.withOverlayController(w, func(controller *mesh.Controller) error {
 			return controller.Forget(r.PathValue("id"), r.PathValue("device"))
