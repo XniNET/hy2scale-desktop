@@ -149,5 +149,8 @@
   "guide.nodes.title": "还没有网关",
   "guide.nodes.text": "添加一个 hy2scale 网关，就能使用它的节点。",
   "guide.rules.title": "还没有规则",
-  "guide.rules.text": "规则决定每条连接从哪里走。"
+  "guide.rules.text": "规则决定每条连接从哪里走。",
+  "welcome.title": "欢迎使用 hy2scale",
+  "welcome.text": "先做几项基本设置，之后都可以在设置里修改。",
+  "welcome.done": "完成"
 }

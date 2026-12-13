@@ -485,3 +485,37 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 @keyframes gaPulse{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .ga-spark,.ga-pkt{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:reduce){.ga-link,.ga-spark,.ga-pkt{animation:none}}
+
+/* First-run page: the device's name and the app's look, then Done */
+.wel{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);box-sizing:border-box}
+.win-bare .wel{min-height:100%}
+.wel-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:22px}
+.wel-logo{display:grid;place-items:center;width:56px;height:56px;border-radius:15px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;box-shadow:0 10px 30px -14px color-mix(in srgb,var(--primary) 60%,transparent)}
+.wel-title{margin:0 0 4px;font-size:20px;font-weight:700;color:var(--text)}
+.wel-text{margin:0;font-size:13px;color:var(--text-muted)}
+.wel-form{display:flex;flex-direction:column;gap:14px;width:100%;max-width:440px}
+.wel-row{display:flex;flex-direction:column;gap:8px}
+.wel-row.inline{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.wel-label{font-size:12px;font-weight:600;color:var(--text-secondary)}
+.wel-row .hy-seg{align-self:flex-start}
+.wel-row.inline .hy-seg{align-self:center}
+.wel-layouts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wel-layout{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 10px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease,box-shadow .18s ease}
+.wel-layout:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border))}
+.wel-layout.on{border-color:var(--primary);color:var(--text);background:color-mix(in srgb,var(--primary) 7%,var(--surface));box-shadow:0 0 0 1px var(--primary)}
+.wel-layout:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wel-sketch{width:100%;max-width:112px;display:block}
+.ws-frame{fill:var(--bg);stroke:var(--border);stroke-width:1.2}
+.ws-line{stroke:var(--border);stroke-width:1}
+.ws-block{fill:var(--surface-hover)}
+.ws-dot{fill:var(--text-muted);opacity:.55}
+.ws-accent{fill:var(--primary)}
+.ws-accent.soft{opacity:.35}
+.wel-layout:not(.on) .ws-accent{fill:var(--text-muted);opacity:.5}
+.wel-foot{margin-top:22px;width:100%;max-width:440px;display:flex;justify-content:flex-end}
+.wel-foot .hy-btn{min-width:120px;justify-content:center}
+/* comes in piece by piece */
+.wel-head,.wel-row,.wel-foot{animation:blockIn .45s cubic-bezier(.22,1,.36,1) both}
+.wel-row:nth-child(1){animation-delay:90ms}.wel-row:nth-child(2){animation-delay:135ms}.wel-row:nth-child(3){animation-delay:180ms}
+.wel-row:nth-child(4){animation-delay:225ms}.wel-row:nth-child(5){animation-delay:270ms}.wel-foot{animation-delay:330ms}
+@media(prefers-reduced-motion:reduce){.wel-head,.wel-row,.wel-foot{animation:none}}

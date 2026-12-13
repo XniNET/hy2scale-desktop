@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 // The gateways are the roots of the network page (old links keep their state).
 function ToNetwork() {
@@ -16,6 +16,7 @@ import MainLayout from '@/components/MainLayout';
 import ServiceGate from '@/components/ServiceGate';
 import WindowBar from '@/shell/WindowBar';
 import { inAppWindow } from '@/shell/native';
+import WelcomePage, { welcomeDone } from '@/pages/WelcomePage';
 
 // Pages load on demand; a page whose file is gone (the app was rebuilt
 // under an open window) reloads the window once instead of failing.
@@ -39,7 +40,9 @@ export default function App() {
   const daemonDown = useLive((s) => s.daemonDown);
   const name = useLive((s) => s.status?.name);
   const ready = useLive((s) => s.status !== null);
-  const tray = useLocation().pathname === '/tray';
+  const path = useLocation().pathname;
+  const tray = path === '/tray';
+  const navigate = useNavigate();
 
   useEffect(() => {
     document.title = name ? `${name} - hy2scale` : 'hy2scale';
@@ -60,6 +63,10 @@ export default function App() {
     : <>{body}</>);
   if (daemonDown) return bare(<ServiceGate />);
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
+  // the first time the app opens (and whenever /welcome is opened on purpose)
+  if (path === '/welcome' || !welcomeDone()) {
+    return bare(<WelcomePage onDone={() => navigate('/overview', { replace: true })} />);
+  }
   return (
     <MainLayout>
       <Suspense fallback={null}>

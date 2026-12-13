@@ -149,5 +149,8 @@
   "guide.nodes.title": "게이트웨이가 없습니다",
   "guide.nodes.text": "hy2scale 게이트웨이를 추가하면 그 노드를 쓸 수 있습니다.",
   "guide.rules.title": "규칙이 없습니다",
-  "guide.rules.text": "규칙은 각 연결이 어디로 갈지 정합니다."
+  "guide.rules.text": "규칙은 각 연결이 어디로 갈지 정합니다.",
+  "welcome.title": "hy2scale에 오신 것을 환영합니다",
+  "welcome.text": "기본 설정 몇 가지만 정하세요. 나중에 설정에서 바꿀 수 있습니다.",
+  "welcome.done": "완료"
 }
