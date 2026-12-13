@@ -524,19 +524,14 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-label{font-size:12px;font-weight:600;color:var(--text-secondary)}
 .wel-row .hy-seg{align-self:flex-start}
 .wel-row.inline .hy-seg{align-self:center}
-.wel-layouts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.wel-layout{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 10px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease,box-shadow .18s ease}
-.wel-layout:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border))}
-.wel-layout.on{border-color:var(--primary);color:var(--text);background:color-mix(in srgb,var(--primary) 7%,var(--surface));box-shadow:0 0 0 1px var(--primary)}
-.wel-layout:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-.wel-sketch{width:100%;max-width:112px;display:block}
-.ws-frame{fill:var(--bg);stroke:var(--border);stroke-width:1.2}
-.ws-line{stroke:var(--border);stroke-width:1}
-.ws-block{fill:var(--surface-hover)}
-.ws-dot{fill:var(--text-muted);opacity:.55}
-.ws-accent{fill:var(--primary)}
-.ws-accent.soft{opacity:.35}
-.wel-layout:not(.on) .ws-accent{fill:var(--text-muted);opacity:.5}
+.wel-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wel-choice{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease,box-shadow .18s ease}
+.wel-choice:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border))}
+.wel-choice.on{border-color:var(--primary);color:var(--text);background:color-mix(in srgb,var(--primary) 7%,var(--surface));box-shadow:0 0 0 1px var(--primary)}
+.wel-choice:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wel-sketch{width:100%;max-width:104px;display:block}
+.ws-edge{stroke:var(--border);stroke-width:1.2}
+.wel-lang{width:160px}
 .wel-foot{margin-top:22px;width:100%;max-width:440px;display:flex;justify-content:flex-end}
 .wel-foot .hy-btn{min-width:120px;justify-content:center}
 /* the animated logo: colours from the app's theme */

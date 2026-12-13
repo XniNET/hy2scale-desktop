@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Button, IconRotateCw, Input, SegmentedControl, Toggle, toast } from '@hy2scale/ui';
+import { Button, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import AnimatedLogo from '@/components/brand/AnimatedLogo';
-import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
-import { useLayoutStore } from '@/store/layout';
-import type { Layout } from '@/shell/area';
+import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } from '@/theme';
 
 const KEY = 'hy-welcome-done';
 // the opening: the logo alone, then the two lines, a pause, then the page
@@ -46,7 +44,6 @@ function Welcome({ onDone }: { onDone: () => void }) {
   const { data } = useConfig();
   const save = useSaveConfig();
   const { pref } = useTheme();
-  const { layout, setLayout } = useLayoutStore();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
   const [name, setName] = useState('');
   const seeded = useRef(false);
@@ -101,11 +98,11 @@ function Welcome({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const layoutCard = (key: Layout, label: string) => (
-    <button type="button" className={clsx('wel-layout', layout === key && 'on')} onClick={() => setLayout(key)}
-      aria-pressed={layout === key} data-testid={`welcome-layout-${key}`}>
-      <LayoutSketch kind={key} />
-      <span>{label}</span>
+  const themeCard = (key: ThemePref) => (
+    <button type="button" key={key} className={clsx('wel-choice', pref === key && 'on')} onClick={() => setThemePref(key)}
+      aria-pressed={pref === key} data-testid={`welcome-theme-${key}`}>
+      <ThemeSketch kind={key} />
+      <span>{t(themeLabelKey[key])}</span>
     </button>
   );
 
@@ -128,20 +125,12 @@ function Welcome({ onDone }: { onDone: () => void }) {
             </label>
             <div className="wel-row inline">
               <span className="wel-label">{t('app.language')}</span>
-              <SegmentedControl value={currentLanguage().code} onChange={(k) => i18n.changeLanguage(k)}
-                items={languages.map((l) => ({ key: l.code, label: l.name, testId: `welcome-lang-${l.code}` }))} />
-            </div>
-            <div className="wel-row inline">
-              <span className="wel-label">{t('app.theme')}</span>
-              <SegmentedControl value={pref} onChange={(k) => setThemePref(k)}
-                items={themePrefs.map((p) => ({ key: p, label: t(themeLabelKey[p]), testId: `welcome-theme-${p}` }))} />
+              <Select className="wel-lang" value={currentLanguage().code} onChange={(e) => i18n.changeLanguage(e.target.value)}
+                options={languages.map((l) => ({ value: l.code, label: l.name }))} data-testid="welcome-lang" />
             </div>
             <div className="wel-row">
-              <span className="wel-label">{t('settings.layout')}</span>
-              <div className="wel-layouts">
-                {layoutCard('tabs', t('settings.layoutTabs'))}
-                {layoutCard('console', t('settings.layoutConsole'))}
-              </div>
+              <span className="wel-label">{t('app.theme')}</span>
+              <div className="wel-choices">{themePrefs.map(themeCard)}</div>
             </div>
             <div className="wel-row inline">
               <span className="wel-label">{t('settings.autostart')}</span>
@@ -159,30 +148,28 @@ function Welcome({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** A small drawing of each window layout. */
-function LayoutSketch({ kind }: { kind: Layout }) {
+/** A small window drawn in each theme; following the system is half of each. */
+function ThemeSketch({ kind }: { kind: ThemePref }) {
+  const win = (c: { bg: string; bar: string; block: string; line: string; accent: string }) => (<>
+    <rect x="1" y="1" width="118" height="74" rx="5" fill={c.bg} />
+    <rect x="1" y="1" width="118" height="14" rx="5" fill={c.bar} />
+    <rect x="1" y="9" width="118" height="6" fill={c.bar} />
+    <rect x="44" y="5" width="32" height="6" rx="3" fill={c.accent} />
+    <rect x="12" y="24" width="44" height="20" rx="3" fill={c.block} />
+    <rect x="64" y="24" width="44" height="20" rx="3" fill={c.block} />
+    <rect x="12" y="51" width="96" height="16" rx="3" fill={c.block} />
+    <line x1="1" y1="15" x2="119" y2="15" stroke={c.line} />
+  </>);
+  const light = { bg: '#f3f4f7', bar: '#ffffff', block: '#ffffff', line: '#e2e5eb', accent: '#5b7cfa' };
+  const dark = { bg: '#14161b', bar: '#1b1e25', block: '#22262e', line: '#2a2e37', accent: '#6f8cff' };
   return (
     <svg viewBox="0 0 120 76" className="wel-sketch" aria-hidden="true">
-      <rect x="1" y="1" width="118" height="74" rx="5" className="ws-frame" />
-      {kind === 'tabs' ? (<>
-        <line x1="1" y1="15" x2="119" y2="15" className="ws-line" />
-        <rect x="44" y="5" width="32" height="6" rx="3" className="ws-accent" />
-        <circle cx="36" cy="8" r="2.2" className="ws-dot" /><circle cx="84" cy="8" r="2.2" className="ws-dot" /><circle cx="92" cy="8" r="2.2" className="ws-dot" />
-        <rect x="12" y="24" width="44" height="20" rx="3" className="ws-block" />
-        <rect x="64" y="24" width="44" height="20" rx="3" className="ws-block" />
-        <rect x="12" y="51" width="96" height="16" rx="3" className="ws-block" />
-      </>) : (<>
-        <line x1="17" y1="1" x2="17" y2="75" className="ws-line" />
-        <line x1="47" y1="1" x2="47" y2="75" className="ws-line" />
-        <rect x="5" y="7" width="7" height="7" rx="2" className="ws-accent" />
-        <circle cx="8.5" cy="24" r="2.2" className="ws-dot" /><circle cx="8.5" cy="33" r="2.2" className="ws-dot" /><circle cx="8.5" cy="42" r="2.2" className="ws-dot" />
-        <rect x="22" y="8" width="20" height="5" rx="2" className="ws-block" />
-        <rect x="22" y="18" width="20" height="5" rx="2" className="ws-accent soft" />
-        <rect x="22" y="28" width="20" height="5" rx="2" className="ws-block" />
-        <line x1="47" y1="15" x2="119" y2="15" className="ws-line" />
-        <rect x="54" y="24" width="58" height="18" rx="3" className="ws-block" />
-        <rect x="54" y="49" width="58" height="18" rx="3" className="ws-block" />
+      <defs><clipPath id={`wel-half-${kind}`}><path d="M0 0 H76 L44 76 H0 Z" /></clipPath></defs>
+      {kind === 'light' ? win(light) : kind === 'dark' ? win(dark) : (<>
+        {win(dark)}
+        <g clipPath={`url(#wel-half-${kind})`}>{win(light)}</g>
       </>)}
+      <rect x="1" y="1" width="118" height="74" rx="5" fill="none" className="ws-edge" />
     </svg>
   );
 }
