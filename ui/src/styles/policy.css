@@ -97,3 +97,8 @@
 
 /* visual view: placeholder while its chunk loads (the rest in policy-visual.css) */
 .pvis-loading{height:calc(85vh - 260px);border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}
+/* in the set editor the config grows with its text: the dialog (or the
+   page) is the one that scrolls, not a second box inside it */
+.pset .config-editor{height:auto;min-height:240px;overflow:visible}
+.pset .config-editor .cm-editor{height:auto;min-height:240px;border-radius:var(--radius)}
+.pset .config-editor .cm-scroller{overflow-y:hidden;overflow-x:auto}

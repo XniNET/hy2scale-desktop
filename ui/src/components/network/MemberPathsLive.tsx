@@ -5,8 +5,9 @@ import { getMemberPathsOf, type ClientNetwork, type MemberPathView } from '@/api
 /** The live dot of a path: hy2scale's live view tones. */
 function health(p: MemberPathView): 'good' | 'slow' | 'bad' | 'unknown' | 'none' {
   if (p.disabled) return 'none';
-  if (p.usable) return 'good';
+  // degraded: left for a better path, or still used when every path is
   if (p.reason === 'degraded') return 'slow';
+  if (p.usable) return 'good';
   if (p.reason === 'probing') return 'unknown';
   return 'bad';
 }
