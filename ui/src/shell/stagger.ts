@@ -32,6 +32,12 @@ export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: bool
     const seen = new WeakSet<Element>();
     const lists = new WeakMap<Element, { at: number; count: number }>();
     const mark = () => {
+      // the topology is one canvas: it fades in whole, unless it is still
+      // empty and shows its guide instead (the page may come a moment later)
+      if (!only && el.closest('.win-content.full')) {
+        if (!el.querySelector('.guide')) { el.classList.add('page-fade'); return; }
+        el.classList.remove('page-fade');
+      }
       for (const b of el.querySelectorAll<HTMLElement>(only ?? BLOCKS)) {
         if (seen.has(b)) continue;
         seen.add(b);
@@ -54,8 +60,6 @@ export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: bool
         n++;
       }
     };
-    // the topology is one canvas: it fades in whole
-    if (!only && el.closest('.win-content.full')) { el.classList.add('page-fade'); return; }
     mark();
     const mo = new MutationObserver(mark);
     mo.observe(el, { childList: true, subtree: true });
