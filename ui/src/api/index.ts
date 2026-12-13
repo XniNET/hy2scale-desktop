@@ -1,5 +1,6 @@
 import { daemon, shell } from './client';
 import type {
+  MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
   Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
@@ -34,6 +35,13 @@ export const getMemberPaths = () => daemon.get<MemberPathStatus[]>('/member-path
 export const checkMemberPath = (path: string) => daemon.get<MemberPathStatus>(`/member-paths/check?path=${encodeURIComponent(path)}`);
 export const createNetwork = (name: string, ipv4_range?: string) => daemon.post<{ id: string }>('/networks/create', { name, ipv4_range });
 export const joinNetwork = (invite: string) => daemon.post<{ id: string }>('/networks/join', { invite });
+const memberPathsPath = (id: string, device: string) => `/networks/${encodeURIComponent(id)}/members/${encodeURIComponent(device)}/paths`;
+export const getMemberPathsOf = (id: string, device: string) => daemon.get<MemberPathsView>(memberPathsPath(id, device));
+export const setMemberPathsOf = (id: string, device: string, cfg: MemberPathConfig) => daemon.put<void>(memberPathsPath(id, device), cfg);
+export const checkMemberPathOf = (id: string, device: string, path: string) =>
+  daemon.get<MemberPathCheck>(`${memberPathsPath(id, device)}/check?path=${encodeURIComponent(path)}`);
+export const getRelayUsage = () => daemon.get<RelayUsage>('/relay');
+export const setRelayBudget = (b: RelayBudget) => daemon.put<void>('/relay/budget', b);
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);
 export const createNetworkInvite = (id: string, expires: InviteExpiry, requires_approval?: boolean) =>
   daemon.post<{ invite: string }>(`/networks/${encodeURIComponent(id)}/invites`, { expires, requires_approval });

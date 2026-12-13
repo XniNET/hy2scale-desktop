@@ -4,6 +4,7 @@ import { Button, Card, FormGroup, FormStack, Input, SectionDivider, SegmentedCon
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm } from './forms';
+import { RelayLimit } from './RelayLimit';
 
 export default function NetworkTab({ form }: { form: NetworkForm }) {
   const { t } = useTranslation();
@@ -12,6 +13,7 @@ export default function NetworkTab({ form }: { form: NetworkForm }) {
   const { dns, geo } = form;
 
   return (
+    <>
     <Card title={t('settings.network')}>
       <FormStack maxWidth={480} gap={18}>
         <FormGroup label={t('settings.dns')} hint={t('settings.dnsHint')} error={form.dnsBad ? t('settings.dnsInvalid') : undefined}>
@@ -72,5 +74,7 @@ export default function NetworkTab({ form }: { form: NetworkForm }) {
         </Button>
       </FormStack>
     </Card>
+    <RelayLimit />
+    </>
   );
 }

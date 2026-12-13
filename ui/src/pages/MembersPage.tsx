@@ -21,6 +21,7 @@ import { useNavCycle } from '@/store/navCycle';
 import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
+import { MemberPathsModal } from '@/components/network/MemberPathsModal';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
 
@@ -92,8 +93,8 @@ export default function MembersPage() {
         key: `${x.id}:${m.device}`,
         label: m.name ? `@${m.name}` : m.device,
         depth: 1,
-        lead: <Dot tone={m.online ? 'green' : 'gray'} />,
-        meta: m.online ? (m.path === 'direct' ? (m.latency_ms != null ? `${m.latency_ms} ms` : t('net.direct')) : t('net.relayed')) : t('net.offline'),
+        lead: <Dot tone={!m.online ? 'gray' : m.relay_only ? 'orange' : m.path_mode === 'aggregate' ? 'blue' : 'green'} />,
+        meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : m.path === 'direct' ? t('net.direct') : m.path === 'member_relay' ? t('net.memberRelayed') : t('net.relayed')) : t('net.offline'),
         muted: !m.online,
         active: n?.id === x.id && member === m.device,
         onClick: () => choose(x.id, m.device),
@@ -342,6 +343,14 @@ function Latency({ m }: { m: ClientMember }) {
   return <span className={clsx('mono mbr-lat', latencyClass(m.latency_ms))}>{m.latency_ms} ms</span>;
 }
 
+/** The member's dot: grey offline, orange when only another member relays it, blue for aggregate, else green. */
+export function memberDot(m: ClientMember): string {
+  if (!m.online && m.path !== 'local') return 'net-dot';
+  if (m.relay_only) return 'net-dot on relay';
+  if (m.path_mode === 'aggregate') return 'net-dot on agg';
+  return 'net-dot on';
+}
+
 /** The marks of a member: role, this device, the network's exit, what it allows. */
 function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
   const { t } = useTranslation();
@@ -360,7 +369,7 @@ function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
 interface MemberAction { key: string; label: string; run: () => void; danger?: boolean; copy?: boolean }
 
 /** What can be done with a member, by this device's rights (the card menu and the details share it). */
-function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void) {
+function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void, paths: (m: ClientMember) => void) {
   const { t } = useTranslation();
   const cap = useCaptureMode();
   return (m: ClientMember): MemberAction[] => {
@@ -370,6 +379,7 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void)
       !!m.ipv4 && { key: 'v4', label: t('net.copyAddr'), copy: true, run: () => a.copy(m.ipv4) },
       !!m.ipv6 && { key: 'v6', label: `${t('net.copy')} IPv6`, copy: true, run: () => a.copy(m.ipv6) },
       !self && !!m.name && { key: 'path', label: t('net.copyPath'), copy: true, run: () => a.copy(`@${m.name}`) },
+      !self && { key: 'paths', label: t('net.paths'), run: () => paths(m) },
       !self && !!m.name && m.allow_exit && m.online && cap.modes
         && { key: 'exit', label: t('net.useAsExit'), run: () => cap.choose({ mode: 'global', exit: [`@${m.name}`] }) },
       !self && can(n, 'role') && m.role !== 'creator'
@@ -401,7 +411,8 @@ function NetworkView({ n, a, member, setMember, view }: {
   const shown = n.members.find((m) => m.device === member) ?? null;
   const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
   const nameOf = (m: ClientMember) => (m.name && m.path !== 'local' ? `@${m.name}` : deviceLabel(m.device));
-  const actionsOf = useMemberActions(n, a, () => setMember(null));
+  const [pathsOf, setPathsOf] = useState<string | null>(null);
+  const actionsOf = useMemberActions(n, a, () => setMember(null), (m) => { setMember(null); setPathsOf(m.device); });
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
   if (n.state === 'removed' || n.state === 'left') {
@@ -412,7 +423,7 @@ function NetworkView({ n, a, member, setMember, view }: {
 
   const columns: Column<ClientMember>[] = [
     { key: 'name', title: t('net.member'), render: (m) => (
-      <span className="net-member"><span className={m.online ? 'net-dot on' : 'net-dot'} /><b>{nameOf(m)}</b><MemberTags n={n} m={m} /></span>
+      <span className="net-member"><span className={memberDot(m)} /><b>{nameOf(m)}</b><MemberTags n={n} m={m} /></span>
     ), sortValue: (m) => m.name },
     { key: 'ipv4', title: 'IPv4', render: (m) => addr(m.ipv4), sortValue: (m) => m.ipv4 },
     { key: 'ipv6', title: 'IPv6', render: (m) => addr(m.ipv6), defaultHidden: true },
@@ -427,7 +438,7 @@ function NetworkView({ n, a, member, setMember, view }: {
     return (
       <div className="mbr-card">
         <div className="mbr-card-top">
-          <span className={m.online ? 'net-dot on' : 'net-dot'} />
+          <span className={memberDot(m)} />
           <b className="mbr-card-name">{nameOf(m)}</b>
           <Latency m={m} />
         </div>
@@ -460,6 +471,7 @@ function NetworkView({ n, a, member, setMember, view }: {
           data={list} view={view} renderCard={card} onRowClick={(m) => setMember(m.device)} />
       </Card>
       <MemberModal n={n} m={shown} a={a} actions={shown ? actionsOf(shown) : []} onClose={() => setMember(null)} />
+      <MemberPathsModal n={n} m={n.members.find((m) => m.device === pathsOf) ?? null} onClose={() => setPathsOf(null)} />
     </>
   );
 }

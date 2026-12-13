@@ -98,4 +98,4 @@ export function AreaList({ title, count, tools, groups, empty, page }: {
 }
 
 /** A status dot for panel items. */
-export const Dot = ({ tone }: { tone: 'green' | 'red' | 'orange' | 'gray' }) => <span className={clsx('area-dot', tone)} />;
+export const Dot = ({ tone }: { tone: 'green' | 'red' | 'orange' | 'blue' | 'gray' }) => <span className={clsx('area-dot', tone)} />;

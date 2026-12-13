@@ -18,6 +18,7 @@ export function MemberPath({ m }: { m: ClientMember }) {
   if (!m.online || m.path === 'offline') return <span className="text-muted">{t('net.offline')}</span>;
   if (m.path === 'local') return <span>{t('net.thisDevice')}</span>;
   if (m.path === 'direct') return <Badge variant="green">{t('net.direct')}</Badge>;
+  if (m.path === 'member_relay') return <Badge variant="orange">{t('net.memberRelayed')}</Badge>;
   if (m.path === 'relayed' || !m.path) return <Badge variant="blue">{t('net.relayed')}</Badge>;
   return <PathHops path={m.path} />;
 }

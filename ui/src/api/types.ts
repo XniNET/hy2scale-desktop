@@ -366,6 +366,60 @@ export interface ClientMember {
   path: string;
   latency_ms: number | null;
   last_seen: string | null;
+  /** this device's path mode toward the member */
+  path_mode?: MemberPathMode;
+  /** online, but only reachable through another member */
+  relay_only?: boolean;
+}
+
+export type MemberPathMode = 'quality' | 'aggregate';
+
+/** This device's settings for its paths to one member (only this device's own). */
+export interface MemberPathConfig {
+  mode: MemberPathMode | '';
+  order: string[] | null;
+  /** null = the default ["direct"] */
+  preferred: string[] | null;
+  disabled: string[] | null;
+  custom: string[] | null;
+}
+
+export interface MemberPathView {
+  id: string;
+  path: string;
+  kind: 'direct' | 'room' | 'member' | 'custom';
+  builtin: boolean;
+  disabled: boolean;
+  preferred: boolean;
+  usable: boolean;
+  reason?: string;
+  detail?: string;
+  active: boolean;
+  latency_ms: number | null;
+  lines?: number;
+  via?: string;
+}
+
+export interface MemberPathsView {
+  network: string;
+  device: string;
+  name: string;
+  online: boolean;
+  mode: MemberPathMode;
+  relay_only: boolean;
+  config: MemberPathConfig;
+  /** in the order they are chosen */
+  paths: MemberPathView[];
+}
+
+export interface MemberPathCheck { path: string; usable: boolean; reason: string; detail: string }
+
+/** What this device relays for other members (0 = no limit). */
+export interface RelayBudget { total_kbps: number; pair_kbps: number }
+export interface RelayUsage {
+  budget: RelayBudget;
+  kbps: number;
+  pairs: { a: string; b: string; kbps: number; limited: boolean }[];
 }
 
 /** A client network this device has joined. */
