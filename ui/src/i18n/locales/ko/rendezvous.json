@@ -31,7 +31,6 @@
   "geo.state.idle": "최신",
   "geo.state.checking": "확인 중…",
   "geo.state.error": "실패",
-  "geo.reason.never_public": "일시 중지: 공용 서비스를 사용하지 않음",
   "geo.reason.no_list": "공용 서비스 목록을 기다리는 중",
   "geo.none": "데이터베이스 없음",
   "geo.kind.city": "도시",

@@ -428,13 +428,13 @@ export interface GeoStatus {
   mode: GeoMode;
   databases: GeoDatabase[];
   auto: {
-    state: 'idle' | 'checking' | 'error' | 'blocked';
+    state: 'idle' | 'checking' | 'error';
     source: '' | 'dbip' | 'iplocate';
     last_check: string;
     last_update: string;
     next_check: string;
     error: string;
-    reason: '' | 'never_public' | 'no_list';
+    reason: '' | 'no_list';
   };
 }
 

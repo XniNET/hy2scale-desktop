@@ -31,7 +31,6 @@
   "geo.state.idle": "已是最新",
   "geo.state.checking": "检查中…",
   "geo.state.error": "失败",
-  "geo.reason.never_public": "已暂停：不使用公共服务",
   "geo.reason.no_list": "等待公共服务名单",
   "geo.none": "没有数据库",
   "geo.kind.city": "城市",

@@ -24,12 +24,6 @@ func (k *Control) openGeoStore() {
 	}
 	k.geo = geostore.New(filepath.Join(filepath.Dir(k.path), GeoDir))
 	k.geo.Load()
-	k.geo.SetAllowed(func() bool {
-		if c := k.rendezvous.catalog; c != nil {
-			return !c.Snapshot().NeverPublic
-		}
-		return true
-	})
 	if k.c != nil {
 		k.c.Engine().UseGeoSet(k.geo.Set())
 	}

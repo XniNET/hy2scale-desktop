@@ -31,7 +31,6 @@
   "geo.state.idle": "Up to date",
   "geo.state.checking": "Checking…",
   "geo.state.error": "Failed",
-  "geo.reason.never_public": "Off: public services are never used",
   "geo.reason.no_list": "Waiting for the public-services list",
   "geo.none": "No database",
   "geo.kind.city": "City",

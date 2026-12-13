@@ -51,22 +51,21 @@ func SourcesFromList(l *publist.List) Sources {
 // Empty: no source at all.
 func (s Sources) Empty() bool { return s == Sources{} }
 
-// Reasons the automatic updates are not running (AutoStatus.Reason).
-const (
-	ReasonNeverPublic = "never_public" // the device never uses public services
-	ReasonNoList      = "no_list"      // no public-services list yet
-)
+// ReasonNoList: the automatic updates wait for a public-services list
+// (AutoStatus.Reason). They do not follow the "never use public services"
+// switch: a database download is a periodic one-off and lookups stay local.
+const ReasonNoList = "no_list"
 
 // AutoStatus is the "auto" block of GET /api/geoip/status. Times are RFC
 // 3339 UTC, "" = never / not scheduled.
 type AutoStatus struct {
-	State      string `json:"state"`  // idle | checking | error | blocked
+	State      string `json:"state"`  // idle | checking | error
 	Source     string `json:"source"` // dbip | iplocate | "" (active source)
 	LastCheck  string `json:"last_check"`
 	LastUpdate string `json:"last_update"`
 	NextCheck  string `json:"next_check"`
 	Error      string `json:"error"`
-	Reason     string `json:"reason"` // never_public | no_list | ""
+	Reason     string `json:"reason"` // no_list | ""
 }
 
 // UserAgent of the downloads.
@@ -91,15 +90,6 @@ type autoState struct {
 	sources Sources
 	client  *http.Client
 	now     func() time.Time
-	allowed func() bool // nil = always; false = public services are off
-}
-
-// SetAllowed decides whether the automatic updates may download (public
-// services on); nil = always.
-func (s *Store) SetAllowed(allowed func() bool) {
-	s.auto.mu.Lock()
-	s.auto.allowed = allowed
-	s.auto.mu.Unlock()
 }
 
 // SetClient replaces the download client.
@@ -147,10 +137,6 @@ func (s *Store) setStoredMode(mode string) {
 	defer s.metaMu.Unlock()
 	s.meta.Mode = mode
 	s.saveMeta()
-}
-
-func (a *autoState) permitted() bool {
-	return a.allowed == nil || a.allowed()
 }
 
 func (a *autoState) init() {
@@ -322,13 +308,11 @@ func nextInterval(failed bool) time.Duration {
 func (s *Store) autoStatus() (string, AutoStatus) {
 	a := &s.auto
 	a.mu.Lock()
-	mode, running, next, permitted, noList := a.mode, a.running, a.next, a.permitted(), a.sources.Empty()
+	mode, running, next, noList := a.mode, a.running, a.next, a.sources.Empty()
 	a.mu.Unlock()
 	m := s.autoMeta()
 	st := AutoStatus{State: "idle", Source: m.Source, LastCheck: m.LastCheck, LastUpdate: m.LastUpdate, Error: m.Error}
 	switch {
-	case !permitted:
-		st.State, st.Reason, st.Error = "blocked", ReasonNeverPublic, ""
 	case running:
 		st.State = "checking"
 	case noList:
@@ -350,12 +334,8 @@ func (s *Store) autoStatus() (string, AutoStatus) {
 func (s *Store) check(ctx context.Context) {
 	a := &s.auto
 	a.mu.Lock()
-	src, now, permitted := a.sources, a.now().UTC(), a.permitted()
+	src, now := a.sources, a.now().UTC()
 	a.mu.Unlock()
-	if !permitted {
-		log.Printf("[geostore] public services are off: no download")
-		return
-	}
 	if src.Empty() {
 		s.updateAutoMeta(func(m *autoMeta) {
 			m.LastCheck = now.Format(time.RFC3339)

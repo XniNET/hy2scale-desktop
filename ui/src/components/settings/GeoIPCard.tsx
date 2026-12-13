@@ -63,8 +63,7 @@ export function GeoIPCard() {
   };
 
   const state = !auto ? '—'
-    : auto.reason === 'never_public' ? <span className="text-muted">{t('geo.reason.never_public')}</span>
-      : auto.state === 'checking' ? t('geo.state.checking')
+    : auto.state === 'checking' ? t('geo.state.checking')
         : auto.reason === 'no_list' ? <span className="text-muted">{t('geo.reason.no_list')}</span>
           : auto.state === 'error' ? <span className="geo-error" title={auto.error}>{auto.error || t('geo.state.error')}</span>
             : t('geo.state.idle');
@@ -88,8 +87,7 @@ export function GeoIPCard() {
               [t('geo.lastUpdate'), when(auto?.last_update)],
               [t('geo.nextCheck'), when(auto?.next_check)],
             ]} />
-            <Button className="align-start" onClick={checkNow} loading={auto?.state === 'checking'}
-              disabled={auto?.state === 'blocked'} data-testid="geo-check">{t('geo.checkNow')}</Button>
+            <Button className="align-start" onClick={checkNow} loading={auto?.state === 'checking'} data-testid="geo-check">{t('geo.checkNow')}</Button>
           </div>
         )}
 

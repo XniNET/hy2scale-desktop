@@ -17,7 +17,7 @@ export default function PublicTab() {
   const { data, error } = useQuery<Rendezvous>({ queryKey: ['rendezvous'], queryFn: getRendezvous, refetchInterval: 10000, retry: false });
   const [busy, setBusy] = useState(false);
 
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['rendezvous'] }); qc.invalidateQueries({ queryKey: ['geo-status'] }); };
+  const refresh = () => qc.invalidateQueries({ queryKey: ['rendezvous'] });
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
   const run = (p: Promise<unknown>) => p.then(refresh).catch(fail);
   const when = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
