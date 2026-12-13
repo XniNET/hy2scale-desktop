@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
-import { IconPlus, IconX, Select } from '@hy2scale/ui';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { MultiSelect } from '@hy2scale/ui';
 import { getGeoPlaces } from '@/api';
+import { CountryFlag } from '@/components/geo/CountryFlag';
+
+const uniq = (xs: string[]) => [...new Set(xs)];
 
 /**
- * Places of a country/region condition, one box each: the country on the
- * first line, then its region, then the region's city; each line opens
- * once the one above is chosen, and stands for all of it until narrowed.
- * A value is "CC", "CC/Region" or "CC/Region/City" (English names, as the
- * GeoIP database has them).
+ * The places of a country/region condition as three choices: countries,
+ * then regions of the countries chosen, then cities of the regions chosen
+ * (each list flat across what is chosen above it, and shown once that
+ * has a choice). What is left unchosen below stands for all of it, so the
+ * values are, for each country, the country ("CN"), its chosen regions
+ * ("CN/Guangdong"), or their chosen cities ("CN/Guangdong/Guangzhou"),
+ * in the GeoIP database's English names.
  */
 export function PlacePicker({ values, onChange, fallback }: {
   values: string[];
@@ -19,88 +23,77 @@ export function PlacePicker({ values, onChange, fallback }: {
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const { data: countries } = useQuery({
+  const parts = values.map((v) => v.split('/').map((p) => p.trim()));
+  const countries = uniq(parts.map((p) => p[0].toUpperCase()).filter(Boolean));
+  const regions = uniq(parts.filter((p) => p.length >= 2 && p[1]).map((p) => `${p[0].toUpperCase()}/${p[1]}`));
+  const cities = uniq(parts.filter((p) => p.length >= 3 && p[2]).map((p) => `${p[0].toUpperCase()}/${p[1]}/${p[2]}`));
+
+  const all = useQuery({
     queryKey: ['geo-places', '', '', lang], queryFn: () => getGeoPlaces('', '', lang),
     staleTime: 10 * 60_000,
     refetchInterval: (q) => (q.state.data?.state === 'building' ? 2000 : false),
   });
+  const regionLists = useQueries({
+    queries: countries.map((cc) => ({
+      queryKey: ['geo-places', cc, '', lang], queryFn: () => getGeoPlaces(cc, '', lang), staleTime: 10 * 60_000,
+    })),
+  });
+  const cityLists = useQueries({
+    queries: regions.map((r) => {
+      const [cc, region] = r.split('/');
+      return { queryKey: ['geo-places', cc, region, lang], queryFn: () => getGeoPlaces(cc, region, lang), staleTime: 10 * 60_000 };
+    }),
+  });
 
-  // rows being edited (a new one has no country yet and is not a value)
-  const next = useRef(1);
-  // (none yet: one empty box to start from)
-  const seed = (vs: string[]) => (vs.length ? vs : ['']).map((v) => ({ id: next.current++, v }));
-  const [rows, setRows] = useState(() => seed(values));
-  const emitted = useRef(values.join('\n'));
-  useEffect(() => { // values changed from outside (config view, undo)
-    const joined = values.join('\n');
-    if (joined !== emitted.current) {
-      emitted.current = joined;
-      setRows(seed(values));
+  if (all.data?.state === 'none') return <>{fallback}</>;
+  if (!all.data || all.data.state === 'building') return <div className="place-wait">{t('policy.place.building')}</div>;
+
+  // values back from the three choices: the deepest choice of each branch
+  const emit = (cs: string[], rs: string[], ys: string[]) => {
+    const out: string[] = [];
+    for (const cc of cs) {
+      const rsOf = rs.filter((r) => r.startsWith(`${cc}/`));
+      if (!rsOf.length) { out.push(cc); continue; }
+      for (const r of rsOf) {
+        const ysOf = ys.filter((y) => y.startsWith(`${r}/`));
+        out.push(...(ysOf.length ? ysOf : [r]));
+      }
     }
-  }, [values]);
-  const commit = (list: { id: number; v: string }[]) => {
-    setRows(list);
-    const out = list.map((r) => r.v).filter(Boolean);
-    emitted.current = out.join('\n');
     onChange(out);
   };
 
-  if (countries?.state === 'none') return <>{fallback}</>;
-  if (!countries || countries.state === 'building') {
-    return <div className="place-wait">{t('policy.place.building')}</div>;
-  }
-  const countryOptions = countries.items.map((c) => ({ value: c.key, label: c.name, detail: c.key }));
-  return (
-    <div className="place-list" data-testid="place-list">
-      {rows.map((r, i) => (
-        <PlaceBox key={r.id} value={r.v} lang={lang} countries={countryOptions}
-          onChange={(v) => commit(rows.map((x, j) => (j === i ? { ...x, v } : x)))}
-          onRemove={() => commit(rows.filter((_, j) => j !== i))} />
-      ))}
-      <button type="button" className="place-add" data-testid="place-add"
-        onClick={() => setRows([...rows, { id: next.current++, v: '' }])}>
-        <IconPlus size={13} /><span>{t('policy.place.add')}</span>
-      </button>
-    </div>
-  );
-}
-
-function PlaceBox({ value, lang, countries, onChange, onRemove }: {
-  value: string; lang: string;
-  countries: { value: string; label: string; detail: string }[];
-  onChange: (v: string) => void; onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  const [cc = '', region = '', city = ''] = value.split('/');
-  const regions = useQuery({
-    queryKey: ['geo-places', cc, '', lang], queryFn: () => getGeoPlaces(cc, '', lang),
-    enabled: !!cc, staleTime: 10 * 60_000,
-  });
-  const cities = useQuery({
-    queryKey: ['geo-places', cc, region, lang], queryFn: () => getGeoPlaces(cc, region, lang),
-    enabled: !!cc && !!region, staleTime: 10 * 60_000,
-  });
-  const all = { value: '', label: t('policy.place.all') };
+  const countryName = new Map(all.data.items.map((c) => [c.key, c.name]));
+  const countryOptions = all.data.items.map((c) => ({ value: c.key, label: c.name, detail: c.key, icon: <CountryFlag code={c.key} /> }));
   // a stored name the database no longer has still shows as it is
-  const withCurrent = (items: { key: string; name: string }[] | undefined, cur: string) => {
-    const opts = (items || []).map((x) => ({ value: x.key, label: x.name, detail: x.name !== x.key ? x.key : undefined }));
-    return cur && !opts.some((o) => o.value === cur) ? [{ value: cur, label: cur }, ...opts] : opts;
-  };
-  const join = (...parts: string[]) => parts.filter(Boolean).join('/');
+  const keepMissing = <T extends { value: string }>(opts: T[], chosen: string[], make: (v: string) => T) =>
+    [...chosen.filter((v) => !opts.some((o) => o.value === v)).map(make), ...opts];
+
+  const regionOptions = keepMissing(countries.flatMap((cc, i) => (regionLists[i]?.data?.items || []).map((r) => ({
+    value: `${cc}/${r.key}`, label: r.name,
+    detail: countries.length > 1 ? countryName.get(cc) ?? cc : undefined,
+    icon: countries.length > 1 ? <CountryFlag code={cc} /> : undefined,
+  }))), regions, (v) => ({ value: v, label: v.split('/')[1], detail: undefined, icon: undefined }));
+  const regionName = new Map(regionOptions.map((o) => [o.value, o.label]));
+  const cityOptions = keepMissing(regions.flatMap((r, i) => (cityLists[i]?.data?.items || []).map((c) => ({
+    value: `${r}/${c.key}`, label: c.name,
+    detail: regions.length > 1 ? regionName.get(r) : undefined,
+  }))), cities, (v) => ({ value: v, label: v.split('/')[2], detail: undefined }));
+
   return (
-    <div className="place-box" data-testid="place-box">
-      <Select searchable searchPlaceholder={t('policy.place.search')} testId="place-country"
-        value={cc} placeholder={t('policy.place.country')} options={countries}
-        onChange={(e) => onChange(e.target.value)} />
-      <Select searchable searchPlaceholder={t('policy.place.search')} testId="place-region"
-        value={region} disabled={!cc} options={[all, ...withCurrent(regions.data?.items, region)]}
-        onChange={(e) => onChange(join(cc, e.target.value))} />
-      <Select searchable searchPlaceholder={t('policy.place.search')} testId="place-city"
-        value={city} disabled={!region} options={[all, ...withCurrent(cities.data?.items, city)]}
-        onChange={(e) => onChange(join(cc, region, e.target.value))} />
-      <button type="button" className="place-x" aria-label={t('app.delete')} title={t('app.delete')} onClick={onRemove}>
-        <IconX size={13} />
-      </button>
+    <div className="place-pick" data-testid="place-pick">
+      <MultiSelect testId="place-country" options={countryOptions} value={countries}
+        placeholder={t('policy.place.country')}
+        onChange={(cs) => emit(cs, regions.filter((r) => cs.includes(r.split('/')[0])), cities)} />
+      {countries.length > 0 && (
+        <MultiSelect className="place-more" testId="place-region" options={regionOptions} value={regions}
+          placeholder={t('policy.place.allRegions')}
+          onChange={(rs) => emit(countries, rs, cities.filter((y) => rs.some((r) => y.startsWith(`${r}/`))))} />
+      )}
+      {regions.length > 0 && (
+        <MultiSelect className="place-more" testId="place-city" options={cityOptions} value={cities}
+          placeholder={t('policy.place.allCities')}
+          onChange={(ys) => emit(countries, regions, ys)} />
+      )}
     </div>
   );
 }

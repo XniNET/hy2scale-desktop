@@ -221,8 +221,7 @@
   "policy.unsetDirect": "직접 연결 입구 해제",
   "policy.deleteManyConfirm": "규칙 집합 {{count}}개를 삭제할까요?",
   "policy.place.building": "지역 목록을 읽는 중…",
-  "policy.place.add": "지역",
-  "policy.place.all": "전체",
-  "policy.place.search": "검색",
-  "policy.place.country": "국가/지역 선택"
+  "policy.place.country": "국가/지역 선택",
+  "policy.place.allRegions": "전체 지역",
+  "policy.place.allCities": "전체 도시"
 }

@@ -221,8 +221,7 @@
   "policy.unsetDirect": "Unset direct entry",
   "policy.deleteManyConfirm": "Delete {{count}} rule sets?",
   "policy.place.building": "Reading the places…",
-  "policy.place.add": "Place",
-  "policy.place.all": "All",
-  "policy.place.search": "Search",
-  "policy.place.country": "Choose a country"
+  "policy.place.country": "Choose a country",
+  "policy.place.allRegions": "All regions",
+  "policy.place.allCities": "All cities"
 }

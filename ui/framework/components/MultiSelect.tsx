@@ -10,6 +10,8 @@ import { IconChevronDown, IconSearch, IconX } from '../icons';
 
 export interface MultiSelectOption {
   value: string;
+  /** shown before the label, in the list and on its tag (a flag, an icon) */
+  icon?: React.ReactNode;
   /** the text in the list */
   label: string;
   /** the text of its tag once chosen (default: label) */
@@ -123,6 +125,7 @@ export function MultiSelect({
           {value.map((v, i) => (
             <span key={v} data-tag className="hy-multi-tag" style={i >= fit ? { visibility: 'hidden', position: 'absolute' } : undefined}
               title={labelOf(v)}>
+              {options.find((x) => x.value === v)?.icon}
               <span className="hy-multi-tag-text">{labelOf(v).trim()}</span>
               {!disabled && (
                 <button type="button" className="hy-multi-tag-x" aria-label={L.clear} tabIndex={-1}
@@ -166,6 +169,7 @@ export function MultiSelect({
                   <label key={o.value} className={clsx('hy-multi-item', selected.has(o.value) && 'on', o.disabled && 'disabled')}>
                     <input type="checkbox" checked={selected.has(o.value)} disabled={o.disabled} onChange={() => toggle(o.value)} />
                     {!q && <OptionTreeLines tree={o.tree} />}
+                    {o.icon}
                     <span className="hy-multi-item-label">{o.label}</span>
                     {o.detail && <span className="hy-multi-item-detail">{o.detail}</span>}
                   </label>

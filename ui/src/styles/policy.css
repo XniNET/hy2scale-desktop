@@ -111,12 +111,11 @@
 .cond-syntax code{font-family:var(--mono);font-size:11.5px;color:inherit;font-weight:600}
 .cond-syntax-foot{grid-column:1/-1;margin-top:4px;opacity:.7}
 
-/* places of a country/region condition: a box each, country / region / city stacked */
-.place-list{display:flex;flex-direction:column;gap:8px;min-width:0}
-.place-box{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px 34px 8px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface)}
-.place-box .hy-select-wrap{width:100%}
-.place-x{position:absolute;top:8px;right:6px;display:grid;place-items:center;width:24px;height:24px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer;opacity:.6}
-.place-x:hover{opacity:1;color:var(--red);background:var(--surface-hover)}
-.place-add{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px dashed var(--border);border-radius:var(--radius-sm);background:none;color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
-.place-add:hover{color:var(--primary);border-color:var(--primary)}
+/* places of a country/region condition: countries, then their regions, then
+   the regions' cities; each choice comes in once the one above has one */
+.place-pick{display:flex;flex-direction:column;gap:6px;min-width:0}
+.place-more{animation:placeIn .35s cubic-bezier(.22,1,.36,1) both}
+@keyframes placeIn{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.place-more{animation:none}}
+.hy-multi-item .cflag,.hy-multi-tag .cflag{flex:none}
 .place-wait{padding:8px 0;font-size:12px;color:var(--text-muted)}
