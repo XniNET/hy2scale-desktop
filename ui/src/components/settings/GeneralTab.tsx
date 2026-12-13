@@ -7,8 +7,9 @@ import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
 import { useLayoutStore } from '@/store/layout';
 import type { GeneralForm } from './forms';
+import { PartSave } from './PartSave';
 
-export default function GeneralTab({ form, onSave }: { form: GeneralForm; onSave?: () => void }) {
+export default function GeneralTab({ form, onSave, inline }: { form: GeneralForm; onSave?: () => void; inline?: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { pref } = useTheme();
@@ -33,6 +34,7 @@ export default function GeneralTab({ form, onSave }: { form: GeneralForm; onSave
             <Input value={form.name} onChange={(e) => form.setName(e.target.value)} maxLength={64}
               onKeyDown={(e) => { if (e.key === 'Enter') onSave?.(); }} data-testid="settings-name" />
           </FormGroup>
+          {inline && <PartSave form={form.dock} testId="settings-general-save" />}
         </FormStack>
       </Card>
       <Card title={t('settings.interface')}>

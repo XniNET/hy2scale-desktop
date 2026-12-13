@@ -49,14 +49,16 @@ export default function SettingsPage() {
       <Button variant="primary" onClick={saveAll} loading={saving} disabled={invalid} data-testid="settings-save">{t('app.save')}</Button>
     </ActionDock>
   );
+  // the dock is the client layout's; the console layout keeps a Save in each part
+  const console_ = useLayout() === 'console';
   const parts = [
-    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} onSave={saveAll} /> },
-    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} relay={relay} /> },
+    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} onSave={console_ ? undefined : saveAll} inline={console_} /> },
+    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} relay={relay} inline={console_} /> },
     { key: 'public', label: t('settings.public'), render: () => <PublicTab /> },
     { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },
     { key: 'about', label: t('settings.about'), render: () => <AboutTab /> },
   ];
-  if (useLayout() === 'console') return <><TabbedPage title={t('nav.settings')} tabs={parts} />{dock}</>;
+  if (console_) return <TabbedPage title={t('nav.settings')} tabs={parts} />;
   return <><FlatSettings parts={parts} />{dock}</>;
 }
 

@@ -5,8 +5,9 @@ import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
 import { RelayLimit } from './RelayLimit';
+import { PartSave } from './PartSave';
 
-export default function NetworkTab({ form, relay }: { form: NetworkForm; relay: RelayForm }) {
+export default function NetworkTab({ form, relay, inline }: { form: NetworkForm; relay: RelayForm; inline?: boolean }) {
   const { t } = useTranslation();
   const { data: sys } = useQuery({ queryKey: ['system'], queryFn: getSystem });
   const sysDNS = sys?.uplink_dns?.length ? sys.uplink_dns.join(', ') : t('settings.dnsSystem');
@@ -68,9 +69,10 @@ export default function NetworkTab({ form, relay }: { form: NetworkForm; relay: 
             )}
           />
         </FormGroup>
+        {inline && <PartSave form={form.dock} testId="settings-network-save" />}
       </FormStack>
     </Card>
-    <RelayLimit form={relay} />
+    <RelayLimit form={relay} inline={inline} />
     </>
   );
 }
