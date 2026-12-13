@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ConnectionsPage from '@/pages/ConnectionsPage';
 import LogsPage from '@/pages/LogsPage';
 import { AreaList, useLayout } from '@/shell/area';
 import { useNavCycle } from '@/store/navCycle';
+import { useStaggerIn } from '@/shell/stagger';
 
 /**
  * Activity: the connections (/activity) or the logs (/activity/logs). In
@@ -17,6 +19,11 @@ export default function ActivityPage() {
   const console_ = useLayout() === 'console';
   useNavCycle('activity', [{ key: 'connections', label: t('nav.connections') }, { key: 'logs', label: t('nav.logs') }],
     logs ? 'logs' : 'connections', (k) => navigate(k === 'logs' ? '/activity/logs' : '/activity'), true);
+  // a switch between the two comes in like a page: the connections block by
+  // block and row by row, the logs as a whole (client layout); the console
+  // layout fades the new one in
+  const sub = useRef<HTMLDivElement>(null);
+  useStaggerIn(sub, logs ? 'logs' : 'connections', !console_, logs ? ':scope > *' : undefined);
   return (
     <>
       {console_ && (
@@ -25,7 +32,9 @@ export default function ActivityPage() {
           { key: 'logs', label: t('nav.logs'), active: logs, onClick: () => navigate('/activity/logs') },
         ] }]} />
       )}
-      {logs ? <LogsPage /> : <ConnectionsPage />}
+      <div ref={sub} key={logs ? 'logs' : 'connections'} className={console_ ? 'act-sub act-fade' : 'act-sub'}>
+        {logs ? <LogsPage /> : <ConnectionsPage />}
+      </div>
     </>
   );
 }

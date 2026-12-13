@@ -4,11 +4,15 @@ import { useLayoutEffect, type RefObject } from 'react';
 // the overview's first block, the settings' parts, the app list.
 const BLOCKS = [
   '.hy-card', '.hy-row-card', '.mbr-room', '.ov-hero', '.pcap', '.flow-apps', '.set-toc', '.set-part-title',
+  '.hy-table tbody tr', '.flow-app',
 ].join(',');
-// cards in a list come one by one even inside their section
-const ITEMS = '.hy-row-card, .mbr-room';
+// cards and rows in a list come one by one even inside their section
+const ITEMS = '.hy-row-card, .mbr-room, .hy-table tbody tr, .flow-app';
 const STEP = 45;
 const MAX_STEPS = 10;
+// the items of one list follow each other faster, from where the list starts
+const ITEM_STEP = 32;
+const MAX_ITEMS = 14;
 const LATE = 1000;
 
 /**
@@ -24,6 +28,7 @@ export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: bool
     if (!on || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let n = 0;
     const seen = new WeakSet<Element>();
+    const lists = new WeakMap<Element, { at: number; count: number }>();
     const mark = () => {
       for (const b of el.querySelectorAll<HTMLElement>(only ?? BLOCKS)) {
         if (seen.has(b)) continue;
@@ -31,7 +36,15 @@ export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: bool
         // a block inside another block comes with it, unless it is a card in a list
         const outer = only ? null : b.parentElement?.closest(BLOCKS);
         if (outer && el.contains(outer) && !b.matches(ITEMS)) continue;
-        b.style.setProperty('--enter-delay', `${Math.min(n, MAX_STEPS) * STEP}ms`);
+        let delay = Math.min(n, MAX_STEPS) * STEP;
+        const list = !only && b.matches(ITEMS) && b.parentElement;
+        if (list) {
+          let l = lists.get(list);
+          if (!l) { l = { at: delay, count: 0 }; lists.set(list, l); n++; }
+          delay = l.at + Math.min(l.count++, MAX_ITEMS) * ITEM_STEP;
+          n--; // a list takes one step of the page, however long
+        }
+        b.style.setProperty('--enter-delay', `${delay}ms`);
         // restart the entry if the element was already in (a part shown again)
         b.removeAttribute('data-enter');
         void b.offsetWidth;

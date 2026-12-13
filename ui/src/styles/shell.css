@@ -413,3 +413,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .live-pop.live-inline{font-size:12.5px}
 .live-inline .live-table{width:100%}
 .live-inline .live-path{font-family:var(--mono)}
+/* Activity's two parts share the page: the wrapper takes no box of its own */
+.act-sub{display:contents}
+.act-fade>*{animation:blockFade .25s ease both}
+@media(prefers-reduced-motion:reduce){.act-fade>*{animation:none}}
