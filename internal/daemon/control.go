@@ -114,6 +114,8 @@ type Control struct {
 	icons      appIcons
 	publicIP   *PublicIP
 	geo        *geostore.Store // GeoIP databases (nil without a configuration directory)
+	canvasOnce sync.Once
+	canvases   *graphCanvases // the Nodes topology's custom canvases
 
 	tmu     sync.Mutex
 	now     api.TrafficNow
@@ -765,6 +767,7 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/events", k.events)
 	k.overlayRoutes(mux)
 	k.geoRoutes(mux)
+	k.graphCanvasRoutes(mux)
 	k.rendezvousRoutes(mux)
 	return mux
 }
