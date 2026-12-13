@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -16,6 +16,7 @@ const KEY = 'hy-welcome-done';
 const HOLD_MS = 2100;
 const SETTLE_MS = 1100;
 const OUT_STEP_MS = 55;
+const IN_STEP_MS = 70;
 const OUT_MS = 420;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -95,6 +96,12 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
   // when going back) while the words fade, then the next step comes in
   const [leaving, setLeaving] = useState<'fwd' | 'back' | null>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  // a step coming in: its items one by one, from the side it comes from
+  useLayoutEffect(() => {
+    if (!dir || !paneRef.current) return;
+    paneRef.current.querySelectorAll<HTMLElement>('.wel-row, .wel-use, .wel-foot')
+      .forEach((el, i) => el.style.setProperty('--in-delay', `${i * IN_STEP_MS}ms`));
+  }, [step, dir]);
   const go = (to: 'setup' | 'start') => {
     if (leaving) return;
     const way = to === 'start' ? 'fwd' : 'back';
@@ -121,7 +128,7 @@ function Welcome({ onDone }: { onDone: (to?: string) => void }) {
   };
 
   const useCase = (key: string, to: string, art: React.ReactNode) => (
-    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy || !!leaving} data-testid={`welcome-use-${key}`}>
+    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
       <span className="wel-use-art" aria-hidden="true">{art}</span>
       <span className="wel-use-body">
         <b>{t(`welcome.use.${key}`)}</b>
