@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { recentPress } from '../utils/lastPress';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 
@@ -26,6 +27,7 @@ export interface ModalProps {
  */
 
 interface Rect { left: number; top: number; width: number; height: number }
+
 
 const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const EASE_MORPH = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
@@ -226,8 +228,12 @@ export function Modal({ open, onClose, title, footer, wide, animateFrom, childre
   const ref = useRef<ModalMotion | null>(null);
   if (!ref.current) ref.current = new ModalMotion();
   const m = ref.current;
-  // Origin stored at open time, so closing goes back to the same point.
-  if (open && animateFrom) m.origin = animateFrom;
+  // Origin stored at open time, so closing goes back to the same point:
+  // the one given, else where the user just pressed, else the middle.
+  const originSet = useRef(false);
+  if (!open) originSet.current = false;
+  else if (!originSet.current) { originSet.current = true; m.origin = animateFrom ?? recentPress(); }
+  else if (animateFrom) m.origin = animateFrom;
 
   // Mounted while open and while the close animation runs.
   const [present, setPresent] = useState(open);
