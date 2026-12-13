@@ -1,7 +1,7 @@
 import { daemon, shell } from './client';
 import type {
   DirectSettings, GeoDatabase, GeoMode, GeoStatus, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
-  Capture, CaptureSummary, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -63,6 +63,13 @@ export const setNetworkMemberRole = (id: string, device: string, role: Exclude<C
 export const removeNetworkMember = (id: string, device: string) => daemon.del<void>(memberPath(id, device));
 export const forgetNetworkMember = (id: string, device: string) => daemon.post<void>(`${memberPath(id, device)}/forget`);
 export const transferNetwork = (id: string, device: string) => daemon.post<void>(`/networks/${encodeURIComponent(id)}/transfer`, { device });
+
+// Custom canvases of the Nodes topology.
+export const getGraphCanvases = () => daemon.get<{ canvases: GraphCanvas[] }>('/graph-canvases');
+/** 409 past the canvas limit. */
+export const putGraphCanvas = (c: GraphCanvas) =>
+  daemon.put<void>(`/graph-canvases/${encodeURIComponent(c.id)}`, { name: c.name, nodes: c.nodes || {}, edges: c.edges || {} });
+export const deleteGraphCanvas = (id: string) => daemon.del<void>(`/graph-canvases/${encodeURIComponent(id)}`);
 
 export const getShellInfo = () => shell.info<ShellInfo>();
 export const shellAction = shell.act;

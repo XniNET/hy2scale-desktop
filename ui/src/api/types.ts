@@ -511,3 +511,15 @@ export interface MemberPathStatus {
   reason?: string;
   code?: 'no_exit' | 'no_relay' | 'offline' | 'unknown' | 'ambiguous' | 'no_derp' | 'apart' | 'node_after_member' | 'disabled' | 'repeated' | 'too_long' | 'invalid' | 'unavailable' | 'other';
 }
+
+// Custom canvases of the Nodes topology (hy2scale's): node positions, edge
+// bends and label positions. The automatic layouts are computed in the UI.
+/** A bend relative to the chord between the two node centres: u along, v across. */
+export interface GraphWaypoint { u: number; v: number }
+export interface GraphCanvasEdge { waypoints?: GraphWaypoint[]; label_t?: number }
+export interface GraphCanvas {
+  id: string;
+  name: string;
+  nodes: Record<string, { x: number; y: number }> | null;
+  edges: Record<string, GraphCanvasEdge> | null;
+}
