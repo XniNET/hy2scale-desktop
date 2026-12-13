@@ -93,6 +93,8 @@ type Store struct {
 	meta   meta
 
 	auto autoState // automatic updates (auto.go)
+
+	places placesState // the city database's places (places.go)
 }
 
 // New is the store of dir (created when needed); Load opens what is there.
@@ -142,7 +144,7 @@ func (s *Store) Load() {
 }
 
 // Close closes every database.
-func (s *Store) Close() { s.set.Close() }
+func (s *Store) Close() { s.stopPlaces(); s.set.Close() }
 
 // Available says whether any database is loaded.
 func (s *Store) Available() bool { return s.set.Available() }
@@ -176,6 +178,11 @@ func (s *Store) loaded(kind string) bool { return s.set.Loaded(kind) }
 // swap installs d as kind (nil = remove), from source, and closes the one
 // it replaces once no lookup uses it.
 func (s *Store) swap(kind string, d *core.DB, source string) {
+	if kind == KindCity {
+		// the places build reads the file: stopped before it is replaced
+		s.stopPlaces()
+		defer s.refreshPlaces()
+	}
 	s.srcMu.Lock()
 	defer s.srcMu.Unlock()
 	if d != nil {

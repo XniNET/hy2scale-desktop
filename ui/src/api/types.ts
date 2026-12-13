@@ -425,6 +425,11 @@ export interface GeoDatabase {
   build?: string;
   size: number;
 }
+/** A list of places (state none: no city database; building: being read). */
+export interface GeoPlaces {
+  state: 'none' | 'building' | 'ready';
+  items: { key: string; name: string }[];
+}
 /** The GeoIP databases and their automatic updates. */
 export interface GeoStatus {
   available: boolean;

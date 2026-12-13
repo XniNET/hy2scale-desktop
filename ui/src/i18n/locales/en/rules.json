@@ -219,5 +219,10 @@
   "policy.syntax.many": "Separate several values with commas",
   "policy.setDirect": "Set as direct entry",
   "policy.unsetDirect": "Unset direct entry",
-  "policy.deleteManyConfirm": "Delete {{count}} rule sets?"
+  "policy.deleteManyConfirm": "Delete {{count}} rule sets?",
+  "policy.place.building": "Reading the places…",
+  "policy.place.add": "Place",
+  "policy.place.all": "All",
+  "policy.place.search": "Search",
+  "policy.place.country": "Choose a country"
 }

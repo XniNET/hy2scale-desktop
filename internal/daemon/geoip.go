@@ -71,6 +71,14 @@ func (k *Control) geoRoutes(mux *http.ServeMux) {
 			writeJSON(w, s.Status())
 		}
 	})
+	// places for a rule: the countries, a country's regions, a region's
+	// cities (?country=CN&region=Guangdong&lang=zh)
+	mux.HandleFunc("GET /v1/geoip/places", func(w http.ResponseWriter, r *http.Request) {
+		if s := store(w); s != nil {
+			q := r.URL.Query()
+			writeJSON(w, s.Places(q.Get("country"), q.Get("region"), q.Get("lang")))
+		}
+	})
 	mux.HandleFunc("PUT /v1/geoip/mode", func(w http.ResponseWriter, r *http.Request) {
 		s := store(w)
 		if s == nil {

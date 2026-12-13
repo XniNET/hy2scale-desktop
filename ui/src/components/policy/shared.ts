@@ -11,7 +11,7 @@ export function newSetId(kind: SetKind): string {
   return (kind === 'policy' ? 'ps_' : 'cs_') + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export type ValueInput = 'text' | 'choice';
+export type ValueInput = 'text' | 'choice' | 'place';
 
 export interface FieldInfo {
   field: CondField;
@@ -53,7 +53,7 @@ export const FIELDS: FieldInfo[] = [
     { ex: '*.example.com', key: 'policy.syntax.domainSub' },
     { ex: '~example', key: 'policy.syntax.domainKeyword' },
   ] },
-  { field: 'dst_geo', input: 'text', placeholder: 'JP, DE', geo: true, syntax: [
+  { field: 'dst_geo', input: 'place', placeholder: 'JP, DE', geo: true, syntax: [
     { ex: 'JP', key: 'policy.syntax.country' },
   ] },
   { field: 'dst_asn', input: 'text', placeholder: '13335', geo: true, syntax: [

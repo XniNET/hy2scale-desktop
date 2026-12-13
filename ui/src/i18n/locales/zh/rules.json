@@ -219,5 +219,10 @@
   "policy.syntax.many": "多个值用逗号分隔",
   "policy.setDirect": "设为直连入口",
   "policy.unsetDirect": "取消直连入口",
-  "policy.deleteManyConfirm": "删除 {{count}} 个规则集？"
+  "policy.deleteManyConfirm": "删除 {{count}} 个规则集？",
+  "policy.place.building": "正在整理地点列表…",
+  "policy.place.add": "地点",
+  "policy.place.all": "全部",
+  "policy.place.search": "搜索",
+  "policy.place.country": "选择国家/地区"
 }

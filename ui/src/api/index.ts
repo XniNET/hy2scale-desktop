@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  DirectSettings, GeoDatabase, GeoMode, GeoStatus, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
+  DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
   Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
@@ -43,6 +43,9 @@ export const checkMemberPathOf = (id: string, device: string, path: string) =>
 export const getRelayUsage = () => daemon.get<RelayUsage>('/relay');
 export const getDirectSettings = () => daemon.get<DirectSettings>('/direct');
 export const getGeoStatus = () => daemon.get<GeoStatus>('/geoip/status');
+/** Places in the city database: countries, a country's regions, a region's cities. */
+export const getGeoPlaces = (country: string, region: string, lang: string) =>
+  daemon.get<GeoPlaces>(`/geoip/places?country=${encodeURIComponent(country)}&region=${encodeURIComponent(region)}&lang=${encodeURIComponent(lang)}`);
 export const setGeoMode = (mode: GeoMode) => daemon.put<void>('/geoip/mode', { mode });
 export const updateGeoNow = () => daemon.post<void>('/geoip/update');
 export const uploadGeoDatabase = (file: File, onProgress?: (p: number) => void) => daemon.upload<GeoDatabase>('/geoip/upload', file, onProgress);

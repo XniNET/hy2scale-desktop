@@ -176,3 +176,8 @@
 .hy-opt-branch.last::before{bottom:50%}
 .hy-opt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hy-opt-detail{margin-left:auto;padding-left:12px;color:var(--text-muted);font-size:12px;white-space:nowrap}
+
+/* a long list's search box, kept at the top while the list scrolls */
+.hy-select-search{position:sticky;top:0;z-index:1;padding:4px;background:inherit}
+.hy-select-search input{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text);font:inherit;font-size:12.5px;outline:none}
+.hy-select-search input:focus{border-color:var(--primary)}
