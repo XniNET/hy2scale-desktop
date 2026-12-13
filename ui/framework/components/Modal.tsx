@@ -324,6 +324,16 @@ export function Modal({ open, onClose, title, footer, wide, animateFrom, childre
  */
 function SmoothBody({ children }: { children: ReactNode }) {
   const innerRef = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
+  // marks the edges with more to scroll to (data-more-above / -below), for
+  // a fade where the body meets a header or footer without a rule
+  const edges = () => {
+    const el = outerRef.current;
+    if (!el) return;
+    const more = el.scrollHeight - el.clientHeight > 1;
+    el.toggleAttribute('data-more-above', more && el.scrollTop > 1);
+    el.toggleAttribute('data-more-below', more && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  };
   const [h, setH] = useState<number>(0);
   const count = useRef(0);
 
@@ -332,6 +342,7 @@ function SmoothBody({ children }: { children: ReactNode }) {
     if (!el) return;
     const ro = new ResizeObserver(() => {
       setH(el.offsetHeight);
+      requestAnimationFrame(edges);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -348,7 +359,10 @@ function SmoothBody({ children }: { children: ReactNode }) {
 
   return (
     <motion.div
+      ref={outerRef}
       className="hy-modal-body"
+      onScroll={edges}
+      onAnimationComplete={edges}
       animate={{ height: cappedH || 'auto' }}
       initial={false}
       transition={shouldAnimate
