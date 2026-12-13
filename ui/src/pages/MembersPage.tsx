@@ -59,7 +59,7 @@ export default function MembersPage() {
       { key: x.id, text: `${x.name} ${x.ipv4} ${x.ipv6} ${x.ipv4_prefix}`, label: x.name, sub: x.ipv4_prefix, run: () => choose(x.id) },
       ...x.members.map((m) => ({
         key: `${x.id}:${m.device}`, text: `${m.name} ${m.ipv4} ${m.ipv6} ${m.device}`,
-        label: m.name && m.path !== 'local' ? `@${m.name}` : m.name || m.device.slice(0, 12), sub: `${x.name} · ${m.ipv4}`,
+        label: m.name ? `@${m.name}` : m.device.slice(0, 12), sub: `${x.name} · ${m.ipv4}`,
         run: () => choose(x.id, m.device),
       })),
     ]).filter((r) => !s || r.text.toLowerCase().includes(s)).slice(0, 30).map(({ text: _text, ...r }) => r),
@@ -411,7 +411,7 @@ function NetworkView({ n, a, member, setMember, view }: {
   const list = useMemo(() => [...n.members].sort((x, y) => Number(y.path === 'local') - Number(x.path === 'local')), [n.members]);
   const shown = n.members.find((m) => m.device === member) ?? null;
   const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
-  const nameOf = (m: ClientMember) => (m.name && m.path !== 'local' ? `@${m.name}` : deviceLabel(m.device));
+  const nameOf = (m: ClientMember) => (m.name ? `@${m.name}` : deviceLabel(m.device));
   const [pathsOf, setPathsOf] = useState<string | null>(null);
   const actionsOf = useMemberActions(n, a, () => setMember(null), (m) => { setMember(null); setPathsOf(m.device); });
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
@@ -484,7 +484,7 @@ function MemberModal({ n, m, a, actions, onClose, onPaths }: {
 }) {
   const { t } = useTranslation();
   const self = m?.path === 'local';
-  const title = m ? (m.name && !self ? `@${m.name}` : m.name || m.device.slice(0, 12)) : '';
+  const title = m ? (m.name ? `@${m.name}` : m.device.slice(0, 12)) : '';
   const meta = (label: string, value?: string | null) => !value ? null : (
     <button type="button" className="fd-meta-row" onClick={() => a.copy(value)}><span>{label}</span><code>{value}</code></button>
   );
