@@ -357,6 +357,8 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 /* (above the overview's own card entry, which it replaces) */
 .layout-tabs .page-enter [data-enter]{animation:blockIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--enter-delay,0ms)}
 .layout-tabs .page-enter.page-fade{animation:blockFade .3s ease both}
+/* (a guide's tiles let go of the entry once in, so their hover lift works) */
+.layout-tabs .page-enter .guide-act[data-enter]{animation-fill-mode:backwards}
 @keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes blockFade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.layout-tabs .page-enter [data-enter],.layout-tabs .page-enter.page-fade{animation:none}}

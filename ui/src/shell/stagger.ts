@@ -5,6 +5,8 @@ import { useLayoutEffect, type RefObject } from 'react';
 const BLOCKS = [
   '.hy-card', '.hy-row-card', '.mbr-room', '.ov-hero', '.pcap', '.flow-apps', '.set-toc', '.set-part-title',
   '.hy-table tbody tr', '.flow-app',
+  // an empty page's guide: drawing, title, line, then each action
+  '.guide-art', '.guide-title', '.guide-text', '.guide-act',
 ].join(',');
 // cards and rows in a list come one by one even inside their section
 const ITEMS = '.hy-row-card, .mbr-room, .hy-table tbody tr, .flow-app';
