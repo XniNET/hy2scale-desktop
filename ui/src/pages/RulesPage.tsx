@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Badge, Card, IconDownload, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table,
@@ -7,6 +8,7 @@ import {
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { useConfig } from '@/hooks/useConfig';
+import { getGeoStatus } from '@/api';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
@@ -30,7 +32,9 @@ export default function RulesPage() {
   const { data } = useConfig();
   const cfg = data?.config;
   const policy = cfg?.policy ?? null;
-  const geo = (cfg?.geoip || []).some((p) => p.trim());
+  // country and network conditions need a GeoIP database (the client's store)
+  const { data: geoStatus } = useQuery({ queryKey: ['geo-status'], queryFn: getGeoStatus, staleTime: 30_000 });
+  const geo = !!geoStatus?.available;
   const edit = useModalState<{ kind: SetKind; set: PolicySet | ConditionSet | null }>();
   const direct = useModalState();
   const io = useRulesImportExport(policy);
