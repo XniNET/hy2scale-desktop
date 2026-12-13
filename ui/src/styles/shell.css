@@ -439,11 +439,20 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .geo-error{color:var(--red)}
 
 /* ====== Empty-page guide ====== */
-.guide{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 24px 48px;max-width:440px;margin:24px auto 0}
+.guide{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 24px 48px;max-width:520px;margin:24px auto 0}
 .guide-art{width:300px;max-width:100%;margin-bottom:18px}
 .guide-title{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--text)}
 .guide-text{margin:0 0 20px;font-size:13px;color:var(--text-muted);line-height:1.6}
-.guide-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.guide-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.guide-act{display:flex;flex-direction:column;align-items:center;gap:9px;width:118px;padding:14px 10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);font:inherit;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease}
+.guide-act:hover{transform:translateY(-2px);border-color:var(--primary);box-shadow:0 6px 18px -8px color-mix(in srgb,var(--primary) 55%,transparent)}
+.guide-act:active{transform:translateY(0)}
+.guide-act:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.guide-act-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:var(--radius-sm);background:var(--primary-light);color:var(--primary);transition:background .18s ease,color .18s ease}
+.guide-act-label{font-size:13px;font-weight:600;line-height:1.3}
+.guide-act.primary{border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 7%,var(--surface))}
+.guide-act.primary .guide-act-icon{background:var(--primary);color:#fff}
+@media (prefers-reduced-motion:reduce){.guide-act,.guide-act:hover{transition:none;transform:none}}
 .ga{width:100%;height:auto;display:block;overflow:visible}
 .ga-halo{fill:var(--primary-light);opacity:.55}
 .ga-ring{fill:none;stroke:var(--primary);stroke-opacity:.18;stroke-width:1.5;stroke-dasharray:3 6}

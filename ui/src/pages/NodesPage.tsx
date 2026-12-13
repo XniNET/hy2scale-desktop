@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import {
   Card, Button, Badge, IconChevronRight, IconLink, IconList, IconNetwork, IconPlus, TreeTable, TreeCell,
-  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn,
+  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn, IconServer,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
@@ -16,7 +16,7 @@ import { useDeselectOnBlankClick } from '@/hooks/useDeselectOnBlankClick';
 import { boldMarkup } from '@/utils/richText';
 import { copyToClipboard } from '@/utils/clipboard';
 import ResponsiveActions from '@/components/ResponsiveActions';
-import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { NodesArt } from '@/components/guide/art';
 import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } from '@/components/nodes/model';
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
@@ -119,7 +119,7 @@ export default function NodesPage() {
   const listScopeRef = useRef<HTMLDivElement | null>(null);
   useDeselectOnBlankClick(selection, listScopeRef);
 
-  // Scroll-to-selection on a topology → list switch only (hy2scale).
+  // Scroll-to-selection on a topology â†’ list switch only (hy2scale).
   const prevView = useRef(view);
   useEffect(() => {
     const wasTopo = prevView.current === 'topo';
@@ -263,14 +263,14 @@ export default function NodesPage() {
       },
       // this device: its own public addresses, as the status reports them
       render: (n) => (n.is_self
-        ? (ownEgress ? <EgressCell t={t} egress={ownEgress} /> : <span className="iface-muted">—</span>)
+        ? (ownEgress ? <EgressCell t={t} egress={ownEgress} /> : <span className="iface-muted">â€”</span>)
         : <EgressCell t={t} egress={n.egress} probed={n.egress_probed} />),
     },
     {
       key: 'traffic', title: t('nodes.traffic'), width: '160px', className: 'col-traffic',
       sortValue: (n) => (n.tx_rate || 0) + (n.rx_rate || 0),
       // below the gateways the rate is not reported: no 0 B/s
-      render: (n) => (rateUnknown(n) || !n.connected ? <span className="text-muted">—</span> : (
+      render: (n) => (rateUnknown(n) || !n.connected ? <span className="text-muted">â€”</span> : (
         <>
           <span className="stat-up">{fmtRate(n.tx_rate || 0)}</span>
           {' '}<span className="text-muted">/</span>{' '}
@@ -386,8 +386,8 @@ export default function NodesPage() {
         {panel}
         <EmptyGuide art={<NodesArt />} title={t('guide.nodes.title')} text={t('guide.nodes.text')} testId="nodes-guide"
           actions={<>
-            <Button variant="primary" onClick={(e) => edit.show({ editing: null, prefill: null }, e)}>{t('gateways.add')}</Button>
-            <Button onClick={(e) => importer.show(undefined, e)}>{t('gateways.importTitle')}</Button>
+            <GuideAction primary icon={IconServer} label={t('gateways.add')} onClick={(e) => edit.show({ editing: null, prefill: null }, e)} testId="guide-add-gateway" />
+            <GuideAction icon={IconLink} label={t('gateways.importTitle')} onClick={(e) => importer.show(undefined, e)} testId="guide-import-gateway" />
           </>} />
         {dialogs}
       </div>

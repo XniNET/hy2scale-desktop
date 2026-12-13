@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Card, ExpandButton, IconDownload, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table,
-  useModalState, type Column,
+  Badge, Card, IconDownload, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table,
+  useModalState, type Column, IconFilter,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { useConfig } from '@/hooks/useConfig';
@@ -11,7 +11,7 @@ import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { RefsBadge, RefsCell } from '@/components/policy/RefsLine';
-import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
@@ -71,13 +71,6 @@ export default function RulesPage() {
   ];
 
   const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null }, e);
-  const newButton = (
-    <ExpandButton variant="primary" label={`+ ${t('policy.newPolicy')}`} moreLabel={t('app.moreActions')}
-      testId="rules-new-policy"
-      onClick={newPolicy}
-      actions={[{ key: 'condition', label: t('policy.newCondition'), testId: 'rules-new-condition',
-        onClick: (e) => edit.show({ kind: 'condition', set: null }, e) }, ...io.actions]} />
-  );
   const directName = policy?.policies?.find((p) => p.id === policy.direct)?.name;
   const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set }, e);
 
@@ -163,7 +156,13 @@ export default function RulesPage() {
       <CaptureStrip policy={policy} onOpen={openFromStrip} />
       {data && !rows.length ? (
         <EmptyGuide art={<RulesArt />} title={t('guide.rules.title')} text={t('guide.rules.text')} testId="rules-empty"
-          actions={newButton} />
+          actions={<>
+            <GuideAction primary icon={IconRoute} label={t('policy.newPolicy')} onClick={newPolicy} testId="guide-new-policy" />
+            <GuideAction icon={IconFilter} label={t('policy.newCondition')} onClick={(e) => edit.show({ kind: 'condition', set: null }, e)} testId="guide-new-condition" />
+            {io.actions.filter((x) => x.key === 'import').map((x) => (
+              <GuideAction key={x.key} icon={IconUpload} label={t('policy.io.import')} onClick={(e) => x.onClick?.(e)} testId="guide-import-rules" />
+            ))}
+          </>} />
       ) : (
         <Card title={t('policy.sets')} count={rows.length} noPadding>
           <Table id="policy.sets" columns={cols} data={rows} rowKey={(r) => r.set.id} view={listMode}

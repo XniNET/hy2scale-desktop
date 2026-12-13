@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
   Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPlus, Modal,
-  Table, Toggle, type Column,
+  Table, Toggle, type Column, IconKey,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,7 +22,7 @@ import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
 import { MemberPathsModal } from '@/components/network/MemberPathsModal';
-import { EmptyGuide } from '@/components/guide/EmptyGuide';
+import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { MembersArt } from '@/components/guide/art';
 import { MemberPathsLive } from '@/components/network/MemberPathsLive';
 import { IPFlag } from '@/components/geo/CountryFlag';
@@ -116,8 +116,8 @@ export default function MembersPage() {
       {!console_ && !isLoading && nets.length === 0 ? (
         <EmptyGuide art={<MembersArt />} title={t('guide.members.title')} text={t('guide.members.text')} testId="members-guide"
           actions={<>
-            <Button variant="primary" onClick={a.create}>{t('net.create')}</Button>
-            <Button onClick={a.join}>{t('net.join')}</Button>
+            <GuideAction primary icon={IconPlus} label={t('net.create')} onClick={a.create} testId="guide-create" />
+            <GuideAction icon={IconKey} label={t('net.join')} onClick={a.join} testId="guide-join" />
           </>} />
       ) : !console_ && !isLoading && (
         <Rooms nets={nets} current={n} onPick={(id) => choose(id)} a={a} onDialog={openDialog} />
