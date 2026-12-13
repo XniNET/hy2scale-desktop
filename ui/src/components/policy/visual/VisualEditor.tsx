@@ -151,6 +151,25 @@ function Canvas({ rules, onRules, def, onDef, ctx, name, names, fill }: VisualEd
     return () => window.removeEventListener('resize', fit);
   }, [fill]);
 
+  // the canvas grows with the dialog as it widens: keep the set in view
+  // until the user moves the view themselves
+  const moved = useRef(false);
+  useEffect(() => {
+    const el = wrap.current?.querySelector('.pvis-canvas') as HTMLElement | null;
+    if (!el) return;
+    let timer = 0;
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - width) < 2) return;
+      width = el.clientWidth;
+      if (moved.current) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => rf.fitView({ ...FIT, duration: 200 }), 60);
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); window.clearTimeout(timer); };
+  }, [rf]);
+
   // trackpad and touch as on the network canvas: two-finger scroll pans,
   // pinch (ctrl + wheel, or Safari's gesture events) zooms at the pointer,
   // a mouse wheel's notches zoom; touch drag and pinch are React Flow's own
@@ -167,6 +186,7 @@ function Canvas({ rules, onRules, def, onDef, ctx, name, names, fill }: VisualEd
     };
     const wheel = (e: WheelEvent) => {
       if ((e.target as Element).closest('.pvis-topbar, .pvis-inspector')) return;
+      moved.current = true;
       e.preventDefault();
       e.stopPropagation();
       const now = performance.now();
@@ -216,6 +236,7 @@ function Canvas({ rules, onRules, def, onDef, ctx, name, names, fill }: VisualEd
             nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null}
             fitView fitViewOptions={FIT} minZoom={0.2} maxZoom={2}
             zoomOnScroll={false} panOnScroll={false} zoomOnPinch panOnDrag preventScrolling
+            onMoveStart={(e) => { if (e) moved.current = true; }}
             colorMode={theme} proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1} />

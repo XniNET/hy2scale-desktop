@@ -8,8 +8,10 @@
 .pvis-sep{width:1px;height:18px;background:var(--border);margin:0 2px}
 .pvis .iface-topo-tool:disabled,.pvis .iface-topo-tool:disabled:hover{opacity:.45;cursor:not-allowed;color:var(--text-muted);border-color:var(--border)}
 
-/* the dialog widens while this view is shown */
+/* the dialog widens while this view is shown, and narrows back, smoothly */
+.hy-modal.wide:has(.pset){transition:max-width .38s cubic-bezier(.22,1,.36,1)}
 .hy-modal.wide:has(.pvis){max-width:min(1180px,94vw)}
+@media(prefers-reduced-motion:reduce){.hy-modal.wide:has(.pset){transition:none}}
 
 /* nodes */
 .pv-node{position:relative;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:var(--shadow);font-size:12px;line-height:1.4;cursor:pointer}
