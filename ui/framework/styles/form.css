@@ -1,21 +1,21 @@
 /* Form controls. */
 /* ====== Toggle ====== */
-.hy-toggle{position:relative;width:36px;height:20px;cursor:pointer;display:inline-block;vertical-align:middle}
+.hy-toggle{position:relative;width:32px;height:18px;cursor:pointer;display:inline-block;vertical-align:middle}
 .hy-toggle input{opacity:0;width:0;height:0;position:absolute}
-/* the track keeps its size; the knob is larger and stands out past it */
+/* a square knob as tall as its track, sliding from end to end */
 .hy-toggle .slider{position:absolute;inset:0;background:var(--border);border-radius:4px;transition:background .2s ease}
-.hy-toggle .slider::before{content:'';position:absolute;width:20px;height:24px;left:-2px;top:-2px;background:var(--knob);border:1px solid var(--border);box-sizing:border-box;border-radius:5px;transition:transform .2s cubic-bezier(.4,0,.2,1),border-color .2s ease;box-shadow:0 1px 4px rgba(0,0,0,.16)}
+.hy-toggle .slider::before{content:'';position:absolute;width:18px;height:18px;left:0;top:0;background:var(--knob);border:1px solid var(--border);box-sizing:border-box;border-radius:4px;transition:transform .2s cubic-bezier(.4,0,.2,1),border-color .2s ease;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .hy-toggle input:checked+.slider{background:var(--primary)}
-.hy-toggle input:checked+.slider::before{transform:translateX(20px);border-color:var(--primary)}
+.hy-toggle input:checked+.slider::before{transform:translateX(14px);border-color:var(--primary)}
 .hy-toggle input:focus-visible+.slider::before{outline:2px solid var(--primary);outline-offset:1px}
 .hy-toggle.sm .slider{border-radius:3px}
-.hy-toggle.sm .slider::before{width:16px;height:20px;border-radius:4px}
-.hy-toggle.sm input:checked+.slider::before{transform:translateX(18px)}
+.hy-toggle.sm .slider::before{width:14px;height:14px;border-radius:3px}
+.hy-toggle.sm input:checked+.slider::before{transform:translateX(12px)}
 .hy-toggle.disabled{opacity:.4;pointer-events:none}
 .hy-toggle:has(input:disabled){cursor:not-allowed}
 .hy-toggle input:disabled+.slider{opacity:.55}
 .hy-toggle input:disabled:checked+.slider{background:var(--text-muted)}
-.hy-toggle.sm{width:30px;height:16px}
+.hy-toggle.sm{width:26px;height:14px}
 .hy-toggle-offset{padding-top:6px}
 .hy-toggle-row{display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none}
 .hy-toggle-row .hy-toggle-label{color:var(--text)}
