@@ -54,9 +54,23 @@ type PublicIP struct {
 	// minutes); Poll how often Enabled and Uplink are read (0: 15 s).
 	STUNBudget, HTTPBudget time.Duration
 	Interval, Poll         time.Duration
+	// OnChange is told the public addresses (zero: none) whenever they
+	// change (nil: nobody).
+	OnChange func(v4, v6 netip.Addr)
 
 	mu     sync.Mutex
 	v4, v6 PublicAddr
+}
+
+// set keeps the addresses found and tells OnChange when they differ.
+func (p *PublicIP) set(v4, v6 PublicAddr) {
+	p.mu.Lock()
+	changed := p.v4.Addr != v4.Addr || p.v6.Addr != v6.Addr
+	p.v4, p.v6 = v4, v6
+	p.mu.Unlock()
+	if changed && p.OnChange != nil {
+		p.OnChange(v4.Addr, v6.Addr)
+	}
 }
 
 // PublicAddr is a detected address and when it was last seen.
@@ -92,11 +106,7 @@ func (p *PublicIP) Shown() (v4, v6 netip.Addr) {
 }
 
 // Clear forgets both addresses.
-func (p *PublicIP) Clear() {
-	p.mu.Lock()
-	p.v4, p.v6 = PublicAddr{}, PublicAddr{}
-	p.mu.Unlock()
-}
+func (p *PublicIP) Clear() { p.set(PublicAddr{}, PublicAddr{}) }
 
 // Detect looks for both families now, keeps what it found (a family not
 // found is cleared) and returns it.
@@ -114,9 +124,7 @@ func (p *PublicIP) Detect(ctx context.Context) (v4, v6 PublicAddr) {
 	go func() { defer wg.Done(); v4 = p.family(ctx, 4, servers) }()
 	go func() { defer wg.Done(); v6 = p.family(ctx, 6, servers) }()
 	wg.Wait()
-	p.mu.Lock()
-	p.v4, p.v6 = v4, v6
-	p.mu.Unlock()
+	p.set(v4, v6)
 	return v4, v6
 }
 
@@ -434,6 +442,13 @@ func parseIPBody(body []byte) (netip.Addr, error) {
 // rendezvous: it runs whatever the public-services switch says.
 func (k *Control) newPublicIP() *PublicIP {
 	p := &PublicIP{UserAgent: "hy2scale-desktop/" + Version}
+	// members see this device's public addresses (core keeps only public
+	// unicast ones)
+	p.OnChange = func(v4, v6 netip.Addr) {
+		if m := k.OverlayManager(); m != nil {
+			m.SetPublicAddrs(v4, v6)
+		}
+	}
 	p.Servers = func() []string {
 		if u := k.rendezvous.list; u != nil {
 			return u.List().IPLookups()
