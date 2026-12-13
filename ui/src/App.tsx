@@ -65,7 +65,7 @@ export default function App() {
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
   // the first time the app opens (and whenever /welcome is opened on purpose)
   if (path === '/welcome' || !welcomeDone()) {
-    return bare(<WelcomePage onDone={() => navigate('/overview', { replace: true })} />);
+    return bare(<WelcomePage replay={path === '/welcome'} onDone={() => navigate('/overview', { replace: true })} />);
   }
   return (
     <MainLayout>

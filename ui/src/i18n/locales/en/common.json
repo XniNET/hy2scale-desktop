@@ -152,5 +152,6 @@
   "guide.rules.text": "Rules decide which way each connection goes.",
   "welcome.title": "Welcome to hy2scale",
   "welcome.text": "A few basics first; all of them are in Settings later.",
-  "welcome.done": "Done"
+  "welcome.done": "Done",
+  "welcome.replay": "Replay"
 }

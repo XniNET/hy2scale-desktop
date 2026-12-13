@@ -152,5 +152,6 @@
   "guide.rules.text": "规则决定每条连接从哪里走。",
   "welcome.title": "欢迎使用 hy2scale",
   "welcome.text": "先做几项基本设置，之后都可以在设置里修改。",
-  "welcome.done": "完成"
+  "welcome.done": "完成",
+  "welcome.replay": "重新播放"
 }

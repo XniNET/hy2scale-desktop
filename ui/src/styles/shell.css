@@ -486,11 +486,29 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .ga-spark,.ga-pkt{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:reduce){.ga-link,.ga-spark,.ga-pkt{animation:none}}
 
-/* First-run page: the device's name and the app's look, then Done */
-.wel{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);box-sizing:border-box}
+/* First-run page: an opening with the logo alone, the two lines under it,
+   then the logo goes to the corner, the lines to the top and the settings
+   come up with them */
+.wel{position:relative;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);box-sizing:border-box;overflow:hidden}
 .win-bare .wel{min-height:100%}
+.wel-stage{display:flex;flex-direction:column;align-items:center;width:100%;max-width:440px}
 .wel-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:22px}
-.wel-logo{display:grid;place-items:center;width:56px;height:56px;border-radius:15px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;box-shadow:0 10px 30px -14px color-mix(in srgb,var(--primary) 60%,transparent)}
+.wel-mark-space{height:0}
+.wel-body{width:100%}
+.wel-mark{position:absolute;left:18px;top:14px;width:168px;height:168px;z-index:2;transform-origin:0 0;transform:scale(.1905);
+  transition:left .75s cubic-bezier(.65,0,.35,1),top .75s cubic-bezier(.65,0,.35,1),transform .75s cubic-bezier(.65,0,.35,1)}
+.wel-mark svg{display:block}
+.wel-intro{cursor:pointer}
+.wel-intro .wel-mark{transform:none;transition:none}
+.wel-intro .wel-mark-space{height:190px}
+.wel-intro .wel-body{position:absolute;visibility:hidden;pointer-events:none}
+.wel-intro .wel-mark svg{animation:welLogoIn .8s cubic-bezier(.22,1,.36,1) both}
+.wel-intro .wel-title{animation:welTextIn .6s ease .8s both}
+.wel-intro .wel-text{animation:welTextIn .6s ease 1.05s both}
+@keyframes welLogoIn{from{opacity:0;transform:scale(.84)}}
+@keyframes welTextIn{from{opacity:0;transform:translateY(8px)}}
+.wel-replay{position:fixed;right:16px;bottom:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
+.wel-replay:hover{color:var(--text);border-color:var(--primary)}
 .wel-title{margin:0 0 4px;font-size:20px;font-weight:700;color:var(--text)}
 .wel-text{margin:0;font-size:13px;color:var(--text-muted)}
 .wel-form{display:flex;flex-direction:column;gap:14px;width:100%;max-width:440px}
@@ -514,8 +532,26 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-layout:not(.on) .ws-accent{fill:var(--text-muted);opacity:.5}
 .wel-foot{margin-top:22px;width:100%;max-width:440px;display:flex;justify-content:flex-end}
 .wel-foot .hy-btn{min-width:120px;justify-content:center}
-/* comes in piece by piece */
-.wel-head,.wel-row,.wel-foot{animation:blockIn .45s cubic-bezier(.22,1,.36,1) both}
-.wel-row:nth-child(1){animation-delay:90ms}.wel-row:nth-child(2){animation-delay:135ms}.wel-row:nth-child(3){animation-delay:180ms}
-.wel-row:nth-child(4){animation-delay:225ms}.wel-row:nth-child(5){animation-delay:270ms}.wel-foot{animation-delay:330ms}
-@media(prefers-reduced-motion:reduce){.wel-head,.wel-row,.wel-foot{animation:none}}
+/* the animated logo: colours from the app's theme */
+.alogo{--al-ring:#4d6ea3;--al-core:#102545;--al-letter:#102545;--al-chain:#9ca3af;--al-signal:#397cdb}
+[data-theme="dark"] .alogo{--al-ring:#6f8fc7;--al-core:#96b0e2;--al-letter:#e3e6ed;--al-chain:#6b7488;--al-signal:#b6e7ff}
+.alogo .al-ring{fill:var(--al-ring);fill-opacity:.5}
+.alogo .al-core{fill:var(--al-core)}
+.alogo .al-letter{fill:var(--al-letter)}
+.alogo .al-chain{stroke:var(--al-chain)}
+.alogo .al-wave{fill:none;stroke:var(--al-ring);stroke-width:4;opacity:0}
+.alogo .al-packet{stroke:var(--al-signal);stroke-dasharray:16 110;stroke-dashoffset:18}
+.alogo .al-arrow{transform-origin:256px 256px}
+@media (prefers-reduced-motion:no-preference){
+  .alogo .al-core{animation:alReceive 4.8s ease-in-out var(--al-delay) infinite}
+  .alogo .al-wave{animation:alRelay 4.8s ease-out var(--al-delay) infinite}
+  .alogo .al-packet{animation:alRoute 4.8s linear infinite}
+  .alogo .al-arrow{animation:alSpring 2.4s ease-in-out infinite}
+  .alogo .al-shine{animation:alSweep 2.4s ease-in-out infinite alternate}
+}
+@keyframes alReceive{0%,20%,100%{transform:scale(1);fill:var(--al-core)}7%{transform:scale(1.22);fill:var(--al-signal)}}
+@keyframes alRelay{0%,5%{transform:scale(.78);opacity:0}9%{opacity:.65}25%,100%{transform:scale(1.55);opacity:0}}
+@keyframes alRoute{0%,100%{stroke-dashoffset:18}40%,60%{stroke-dashoffset:-102}}
+@keyframes alSpring{0%,28%,82%,100%{transform:scale(1)}44%{transform:scale(.94)}61%{transform:scale(1.08)}}
+@keyframes alSweep{0%,17%{transform:translateX(-400px)}83%,100%{transform:translateX(400px)}}
+@media(prefers-reduced-motion:reduce){.wel-intro .wel-mark svg,.wel-intro .wel-title,.wel-intro .wel-text{animation:none}}
