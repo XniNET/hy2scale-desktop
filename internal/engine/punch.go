@@ -13,6 +13,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/proto"
 	"github.com/FrankoonG/hy2scale/core/punch"
 	"github.com/FrankoonG/hy2scale/core/punch/portmap"
+	"github.com/FrankoonG/hy2scale/core/udphop"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
 )
 
@@ -136,28 +137,44 @@ func (e *Engine) punchReflectors(ctx context.Context, target string) []punch.Ref
 		}
 	}
 	e.mu.Unlock()
+	// a hopping gateway is reached on several ports: its second port is a
+	// second target for the NAT (another mapping, so the NAT's kind can be
+	// told), as a second gateway would be
+	var extra []punch.Reflector
 	for index := range reflectors {
-		var addrs []string
+		var addrs, second []string
 		for _, address := range reflectors[index].Addrs {
-			host, port, err := net.SplitHostPort(address)
+			host, spec, err := net.SplitHostPort(address)
 			if err != nil {
 				continue
 			}
-			port = firstPort(port) // a hopping gateway reflects on its first port
-			if _, err := netip.ParseAddr(host); err == nil {
-				addrs = append(addrs, net.JoinHostPort(host, port))
-				continue
+			ports := []string{firstPort(spec)}
+			if hopPorts(spec) {
+				if all := udphop.ParsePortUnion(spec).Ports(); len(all) > 1 {
+					ports = append(ports, strconv.Itoa(int(all[1])))
+				}
 			}
-			ips, err := e.res.lookup(ctx, host)
-			if err == nil {
-				for _, ip := range ips {
-					addrs = append(addrs, net.JoinHostPort(ip.String(), port))
+			var ips []string
+			if _, err := netip.ParseAddr(host); err == nil {
+				ips = []string{host}
+			} else if found, err := e.res.lookup(ctx, host); err == nil {
+				for _, ip := range found {
+					ips = append(ips, ip.String())
+				}
+			}
+			for _, ip := range ips {
+				addrs = append(addrs, net.JoinHostPort(ip, ports[0]))
+				if len(ports) > 1 {
+					second = append(second, net.JoinHostPort(ip, ports[1]))
 				}
 			}
 		}
 		reflectors[index].Addrs = addrs
+		if len(second) > 0 {
+			extra = append(extra, punch.Reflector{Name: reflectors[index].Name, Path: reflectors[index].Path, Addrs: second})
+		}
 	}
-	return reflectors
+	return append(reflectors, extra...)
 }
 
 // watchPunch retries punched gateways at once when the device's interface

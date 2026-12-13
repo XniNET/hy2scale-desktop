@@ -7,16 +7,48 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/proto"
+	"github.com/FrankoonG/hy2scale/core/punch"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
 
-func (e *Engine) RoomProvider() *overlay.CoreRoom {
-	return &overlay.CoreRoom{Targets: e.roomTargets, Dial: func(ctx context.Context, path string) (net.Conn, error) {
+// RoomProvider gives the client-network rooms on the node tree. It is a
+// punch room too: the connected gateways reflect for member punching, as
+// they do for punching a gateway, so a member learns its NAT's mappings
+// (and the NAT's kind) through a node room without asking anyone else.
+func (e *Engine) RoomProvider() *NodeRooms {
+	return &NodeRooms{CoreRoom: &overlay.CoreRoom{Targets: e.roomTargets, Dial: func(ctx context.Context, path string) (net.Conn, error) {
 		if !strings.Contains(path, "/") {
 			return e.node.DialTCP(ctx, path, proto.StreamRoom)
 		}
 		return e.node.DialVia(ctx, strings.Split(path, "/"), proto.StreamRoom)
-	}}
+	}}, e: e}
+}
+
+// NodeRooms is the client-network rooms on the node tree, with this
+// device's gateways as punch reflectors.
+type NodeRooms struct {
+	*overlay.CoreRoom
+	e *Engine
+}
+
+// PunchReflectors lists the connected gateways that can reflect.
+func (r *NodeRooms) PunchReflectors() []punch.Reflector {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return r.e.punchReflectors(ctx, "")
+}
+
+// PunchReflectorCaller asks a gateway (or a node behind it) to reflect.
+func (r *NodeRooms) PunchReflectorCaller() punch.Caller {
+	return punch.DialCaller(func(ctx context.Context, path []string) (net.Conn, error) {
+		if err := r.e.punchPathAllowed(path); err != nil {
+			return nil, err
+		}
+		if len(path) == 1 {
+			return r.e.node.DialTCP(ctx, path[0], proto.StreamPunch)
+		}
+		return r.e.node.DialVia(ctx, path, proto.StreamPunch)
+	})
 }
 
 func (e *Engine) roomTargets() []overlay.RoomTarget {
