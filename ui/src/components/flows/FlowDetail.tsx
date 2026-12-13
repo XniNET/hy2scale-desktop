@@ -46,7 +46,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
   } else if (denied || f.action === 'failed') {
     route.push(arrow, hop(t(`flows.act.${f.action}`), f.action === 'failed' ? 'warn' : 'bad', 'act'));
   } else {
-    route.push(arrow, hop(t('flows.act.default'), 'direct', 'direct'));
+    route.push(arrow, hop(t('flows.act.default'), 'via-direct', 'direct'));
     if (ip) route.push(arrow, hop(<><IPFlag addr={ip} /><span className="mono">{ip}</span></>, 'exit', 'ip'));
   }
   if (!denied) route.push(arrow, hop(<span className="mono">{f.host || f.dst}</span>, 'dest', 'dest'));

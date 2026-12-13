@@ -43,7 +43,7 @@
 .fd-hop .mono{font-family:var(--mono);font-size:12px}
 .fd-hop.node{font-weight:600}
 .fd-hop.exit{background:var(--primary-light);border-color:transparent;color:var(--primary)}
-.fd-hop.direct{background:var(--green-bg,var(--surface-hover));color:var(--green)}
+.fd-hop.via-direct{background:var(--green-bg,var(--surface-hover));color:var(--green)}
 .fd-hop.bad{background:var(--red-bg);border-color:transparent;color:var(--red)}
 .fd-hop.warn{background:var(--orange-bg);border-color:transparent;color:var(--c-orange)}
 .fd-hop.dest{border-style:dashed}
