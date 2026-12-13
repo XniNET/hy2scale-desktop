@@ -60,5 +60,7 @@
   "settings.svcStopped": "Stopped",
   "settings.uninstall": "Uninstall service",
   "settings.uninstallConfirm": "Remove the background service? Traffic capture stops until it is installed again.",
-  "settings.uninstalled": "Service uninstalled"
+  "settings.uninstalled": "Service uninstalled",
+  "settings.unsaved": "Unsaved changes",
+  "settings.revert": "Revert"
 }

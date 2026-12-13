@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, FormGroup, FormStack, Input, SectionDivider, SegmentedControl, SortableList } from '@hy2scale/ui';
+import { Card, FormGroup, FormStack, Input, SectionDivider, SegmentedControl, SortableList } from '@hy2scale/ui';
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
-import type { NetworkForm } from './forms';
+import type { NetworkForm, RelayForm } from './forms';
 import { RelayLimit } from './RelayLimit';
 
-export default function NetworkTab({ form }: { form: NetworkForm }) {
+export default function NetworkTab({ form, relay }: { form: NetworkForm; relay: RelayForm }) {
   const { t } = useTranslation();
   const { data: sys } = useQuery({ queryKey: ['system'], queryFn: getSystem });
   const sysDNS = sys?.uplink_dns?.length ? sys.uplink_dns.join(', ') : t('settings.dnsSystem');
@@ -68,13 +68,9 @@ export default function NetworkTab({ form }: { form: NetworkForm }) {
             )}
           />
         </FormGroup>
-        <Button variant="primary" className="align-start" loading={form.busy} disabled={form.dnsBad || form.mtuBad}
-          onClick={form.submit} data-testid="settings-network-save">
-          {t('app.save')}
-        </Button>
       </FormStack>
     </Card>
-    <RelayLimit />
+    <RelayLimit form={relay} />
     </>
   );
 }

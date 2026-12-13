@@ -42,6 +42,8 @@ export type { CollapsibleProps } from './components/Collapsible';
 // Overlay
 export { Modal } from './components/Modal';
 export { EditableTitle } from './components/EditableTitle';
+export { ActionDock } from './components/ActionDock';
+export type { ActionDockProps } from './components/ActionDock';
 export type { EditableTitleProps } from './components/EditableTitle';
 export type { ModalProps } from './components/Modal';
 export { ConfirmProvider, useConfirm } from './components/ConfirmDialog';

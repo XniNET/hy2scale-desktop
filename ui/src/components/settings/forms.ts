@@ -1,9 +1,9 @@
 // Form state of the settings tabs lives in the page, so switching tabs
 // keeps unsaved edits. Each form is seeded once from the first fetch after
 // mount (useServerFormInit) and re-seeded only after its own save.
-import { useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { toast } from '@hy2scale/ui';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getRelayUsage, setRelayBudget } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useServerFormInit } from '@/hooks/useFormInit';
 import { MTU_DEFAULT, validDNS, validMTU } from './validate';
@@ -27,63 +27,113 @@ function useRows() {
   };
 }
 
+/**
+ * A settings form saved with the others from the page's dock: whether it
+ * has unsaved edits, whether they can be saved, saving them (throws on
+ * failure; the page reports), and putting back what was last saved.
+ */
+export interface DockForm {
+  dirty: boolean;
+  invalid: boolean;
+  save: () => Promise<void>;
+  revert: () => void;
+}
+
 export function useGeneralForm(q: ConfigQuery) {
-  const { t } = useTranslation();
   const save = useSaveConfig();
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const resync = useServerFormInit(q, (d) => setName(d.config.name || ''));
-  const submit = async () => {
-    setBusy(true);
-    try {
-      await save((c) => { c.name = name.trim(); });
-      resync();
-      toast.success(t('settings.saved'));
-    } catch (e) {
-      toast.error(String((e as Error).message || e));
-    } finally {
-      setBusy(false);
-    }
+  const saved = useRef('');
+  const seed = (v: string) => { saved.current = v; setName(v); };
+  const resync = useServerFormInit(q, (d) => seed(d.config.name || ''));
+  const dock: DockForm = {
+    dirty: name.trim() !== saved.current,
+    invalid: false,
+    save: async () => { await save((c) => { c.name = name.trim(); }); saved.current = name.trim(); resync(); },
+    revert: () => setName(saved.current),
   };
-  return { name, setName, busy, submit };
+  return { name, setName, dock };
 }
 
 export function useNetworkForm(q: ConfigQuery) {
-  const { t } = useTranslation();
   const save = useSaveConfig();
   const dns = useRows();
   const geo = useRows();
   const [mtu, setMtu] = useState('');
   const [adapter, setAdapter] = useState('');
   const [onLoss, setOnLoss] = useState<'block' | 'open'>('block');
-  const [busy, setBusy] = useState(false);
-  const resync = useServerFormInit(q, (d) => {
-    dns.seed(split(d.config.dns_upstreams));
-    geo.seed(d.config.geoip || []);
-    setMtu(String(d.config.tun?.mtu || MTU_DEFAULT));
-    setAdapter(d.config.tun?.name || '');
-    setOnLoss(d.config.tun?.on_loss === 'open' ? 'open' : 'block');
-  });
+  type Values = { dns: string[]; geo: string[]; mtu: string; adapter: string; onLoss: 'block' | 'open' };
+  const saved = useRef<Values | null>(null);
+  const seed = (v: Values) => {
+    saved.current = v;
+    dns.seed(v.dns);
+    geo.seed(v.geo);
+    setMtu(v.mtu);
+    setAdapter(v.adapter);
+    setOnLoss(v.onLoss);
+  };
+  const resync = useServerFormInit(q, (d) => seed({
+    dns: split(d.config.dns_upstreams),
+    geo: d.config.geoip || [],
+    mtu: String(d.config.tun?.mtu || MTU_DEFAULT),
+    adapter: d.config.tun?.name || '',
+    onLoss: d.config.tun?.on_loss === 'open' ? 'open' : 'block',
+  }));
   const dnsBad = dns.rows.some((r) => r.value.trim() !== '' && !validDNS(r.value));
   const mtuBad = !validMTU(mtu);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      await save((c) => {
-        c.dns_upstreams = dns.rows.map((r) => r.value.trim()).filter(Boolean).join(',');
-        c.geoip = geo.rows.map((r) => r.value.trim()).filter(Boolean);
-        c.tun = { ...c.tun, mtu: mtu.trim() === '' ? MTU_DEFAULT : Number(mtu), name: adapter.trim(), on_loss: onLoss };
-      });
-      resync();
-      toast.success(t('settings.saved'));
-    } catch (e) {
-      toast.error(String((e as Error).message || e));
-    } finally {
-      setBusy(false);
-    }
+  const now: Values = {
+    dns: dns.rows.map((r) => r.value.trim()).filter(Boolean),
+    geo: geo.rows.map((r) => r.value.trim()).filter(Boolean),
+    mtu: mtu.trim() === '' ? String(MTU_DEFAULT) : mtu.trim(),
+    adapter: adapter.trim(),
+    onLoss,
   };
-  return { dns, geo, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, busy, submit, dnsBad, mtuBad };
+  const dock: DockForm = {
+    dirty: !!saved.current && JSON.stringify(now) !== JSON.stringify(saved.current),
+    invalid: dnsBad || mtuBad,
+    save: async () => {
+      await save((c) => {
+        c.dns_upstreams = now.dns.join(',');
+        c.geoip = now.geo;
+        c.tun = { ...c.tun, mtu: Number(now.mtu), name: now.adapter, on_loss: now.onLoss };
+      });
+      saved.current = now;
+      resync();
+    },
+    revert: () => { if (saved.current) seed(saved.current); },
+  };
+  return { dns, geo, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, dnsBad, mtuBad, dock };
 }
+
+/** What this device relays for other members at most (empty = no limit), in Mbps. */
+export function useRelayForm() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['relay-usage'], queryFn: getRelayUsage, refetchInterval: 5000 });
+  const [total, setTotal] = useState('');
+  const [pair, setPair] = useState('');
+  const saved = useRef<{ total: string; pair: string } | null>(null);
+  useEffect(() => {
+    if (!data || saved.current) return;
+    saved.current = { total: toMbps(data.budget.total_kbps), pair: toMbps(data.budget.pair_kbps) };
+    setTotal(saved.current.total);
+    setPair(saved.current.pair);
+  }, [data]);
+  const bad = (v: string) => v.trim() !== '' && !(parseFloat(v) >= 0);
+  const dock: DockForm = {
+    dirty: !!saved.current && (total.trim() !== saved.current.total || pair.trim() !== saved.current.pair),
+    invalid: bad(total) || bad(pair),
+    save: async () => {
+      await setRelayBudget({ total_kbps: toKbps(total), pair_kbps: toKbps(pair) });
+      saved.current = { total: total.trim(), pair: pair.trim() };
+      qc.invalidateQueries({ queryKey: ['relay-usage'] });
+    },
+    revert: () => { if (saved.current) { setTotal(saved.current.total); setPair(saved.current.pair); } },
+  };
+  return { total, setTotal, pair, setPair, kbps: data?.kbps ?? 0, totalBad: bad(total), pairBad: bad(pair), dock };
+}
+
+const toMbps = (kbps: number) => (kbps > 0 ? String(+(kbps / 1000).toFixed(2)) : '');
+const toKbps = (mbps: string) => Math.round((parseFloat(mbps) || 0) * 1000);
 
 export type GeneralForm = ReturnType<typeof useGeneralForm>;
 export type NetworkForm = ReturnType<typeof useNetworkForm>;
+export type RelayForm = ReturnType<typeof useRelayForm>;

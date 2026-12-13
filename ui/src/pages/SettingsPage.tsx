@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import TabbedPage from '@/components/TabbedPage';
 import { useConfig } from '@/hooks/useConfig';
-import { useGeneralForm, useNetworkForm } from '@/components/settings/forms';
+import { useGeneralForm, useNetworkForm, useRelayForm, type DockForm } from '@/components/settings/forms';
+import { ActionDock, Button, toast } from '@hy2scale/ui';
 import GeneralTab from '@/components/settings/GeneralTab';
 import NetworkTab from '@/components/settings/NetworkTab';
 import ServiceTab from '@/components/settings/ServiceTab';
@@ -23,15 +24,40 @@ export default function SettingsPage() {
   // form state lives here so a switch between parts keeps unsaved edits
   const general = useGeneralForm(q);
   const network = useNetworkForm(q);
+  const relay = useRelayForm();
+  // every part's edits are saved, or put back, together from the dock
+  const forms: DockForm[] = [general.dock, network.dock, relay.dock];
+  const dirty = forms.some((f) => f.dirty);
+  const invalid = forms.some((f) => f.dirty && f.invalid);
+  const [saving, setSaving] = useState(false);
+  const saveAll = async () => {
+    if (!dirty || invalid || saving) return;
+    setSaving(true);
+    try {
+      for (const f of forms) if (f.dirty) await f.save();
+      toast.success(t('settings.saved'));
+    } catch (e) {
+      toast.error(String((e as Error).message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const revertAll = () => forms.forEach((f) => f.dirty && f.revert());
+  const dock = (
+    <ActionDock open={dirty || saving} label={t('settings.unsaved')} testId="settings-dock">
+      <Button onClick={revertAll} disabled={saving} data-testid="settings-revert">{t('settings.revert')}</Button>
+      <Button variant="primary" onClick={saveAll} loading={saving} disabled={invalid} data-testid="settings-save">{t('app.save')}</Button>
+    </ActionDock>
+  );
   const parts = [
-    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} /> },
-    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} /> },
+    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} onSave={saveAll} /> },
+    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} relay={relay} /> },
     { key: 'public', label: t('settings.public'), render: () => <PublicTab /> },
     { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },
     { key: 'about', label: t('settings.about'), render: () => <AboutTab /> },
   ];
-  if (useLayout() === 'console') return <TabbedPage title={t('nav.settings')} tabs={parts} />;
-  return <FlatSettings parts={parts} />;
+  if (useLayout() === 'console') return <><TabbedPage title={t('nav.settings')} tabs={parts} />{dock}</>;
+  return <><FlatSettings parts={parts} />{dock}</>;
 }
 
 interface SubHead { id: string; label: string }

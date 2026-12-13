@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, FormGroup, FormStack, Input, Select, Toggle, toast } from '@hy2scale/ui';
+import { Card, FormGroup, FormStack, Input, Select, Toggle, toast } from '@hy2scale/ui';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { currentLanguage, languages } from '@/components/PrefSwitcher';
@@ -8,7 +8,7 @@ import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
 import { useLayoutStore } from '@/store/layout';
 import type { GeneralForm } from './forms';
 
-export default function GeneralTab({ form }: { form: GeneralForm }) {
+export default function GeneralTab({ form, onSave }: { form: GeneralForm; onSave?: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { pref } = useTheme();
@@ -31,11 +31,8 @@ export default function GeneralTab({ form }: { form: GeneralForm }) {
         <FormStack maxWidth={480} gap={18}>
           <FormGroup label={t('app.deviceName')} hint={t('settings.deviceNameHint')}>
             <Input value={form.name} onChange={(e) => form.setName(e.target.value)} maxLength={64}
-              onKeyDown={(e) => { if (e.key === 'Enter') form.submit(); }} data-testid="settings-name" />
+              onKeyDown={(e) => { if (e.key === 'Enter') onSave?.(); }} data-testid="settings-name" />
           </FormGroup>
-          <Button variant="primary" className="align-start" loading={form.busy} onClick={form.submit} data-testid="settings-general-save">
-            {t('app.save')}
-          </Button>
         </FormStack>
       </Card>
       <Card title={t('settings.interface')}>
