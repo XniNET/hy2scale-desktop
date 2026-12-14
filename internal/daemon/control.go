@@ -138,6 +138,7 @@ func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
 // Sample computes traffic rates and reconciles overlay system state until ctx ends.
 func (k *Control) Sample(ctx context.Context) {
 	go k.runPublicList(ctx)
+	go k.keepConnected(ctx)
 	if k.publicIP != nil {
 		go k.publicIP.Run(ctx)
 	}
