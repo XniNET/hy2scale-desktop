@@ -21,6 +21,7 @@ const SETTLE_MS = 1100;
 const OUT_STEP_MS = 55;
 const IN_STEP_MS = 70;
 const OUT_MS = 420;
+const HEAD_MS = 700;
 // a demo's stand-in for a UAC prompt or a password, and the service starting
 const DEMO_ACTION_MS = 1600;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -128,9 +129,9 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   const ready = demo ? env.service || demoReady : env.service || live;
   // intro: a big logo and big lines alone in the middle; settling: they
   // shrink and rise together while the settings open up under them;
-  // settled: the plain page. Notes and the banner's entry skip the intro.
+  // settled: the plain page. The banner's entry skips the intro.
   const [phase, setPhase] = useState<'intro' | 'settling' | 'settled'>(() =>
-    (reduced() || steps[0] === 'notes' || entry === 'run' ? 'settled' : 'intro'));
+    (reduced() || entry === 'run' ? 'settled' : 'intro'));
   const bodyRef = useRef<HTMLDivElement>(null);
   const settle = () => {
     if (phase !== 'intro') return;
@@ -178,14 +179,33 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     if (!dir || !paneRef.current) return;
     paneRef.current.querySelectorAll<HTMLElement>(ITEMS).forEach((el, i) => el.style.setProperty('--in-delay', `${i * IN_STEP_MS}ms`));
   }, [at, dir]);
+  // the logo and the words glide to where the next step puts them (the
+  // page is centred, so a taller or shorter step moves them)
+  const headRef = useRef<HTMLDivElement>(null);
+  const headFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = headRef.current;
+    const from = headFrom.current;
+    headFrom.current = null;
+    if (!el || from === null || reduced()) return;
+    const dy = from - el.getBoundingClientRect().top;
+    if (Math.abs(dy) > 0.5) {
+      el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: HEAD_MS, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
+  }, [at]);
   const go = (to: number) => {
     if (leaving || to === at) return;
     const way = to > at ? 'fwd' : 'back';
     const items = paneRef.current ? [...paneRef.current.querySelectorAll<HTMLElement>(ITEMS)] : [];
-    if (reduced() || !items.length) { setDir(way); setAt(to); return; }
+    const move = () => {
+      headFrom.current = headRef.current?.getBoundingClientRect().top ?? null;
+      setDir(way);
+      setAt(to);
+    };
+    if (reduced() || !items.length) { move(); return; }
     items.forEach((el, i) => el.style.setProperty('--out-delay', `${i * OUT_STEP_MS}ms`));
     setLeaving(way);
-    window.setTimeout(() => { setLeaving(null); setDir(way); setAt(to); }, (items.length - 1) * OUT_STEP_MS + OUT_MS);
+    window.setTimeout(() => { setLeaving(null); move(); }, (items.length - 1) * OUT_STEP_MS + OUT_MS);
   };
   const next = () => (at + 1 < steps.length ? go(at + 1) : complete());
 
@@ -236,6 +256,25 @@ function Welcome({ info, onDone, entry, notes, demo }: {
       setBusy(false);
     }
   };
+
+  // the notes scroll when long; an edge with more beyond it fades (as in
+  // the dialogs)
+  const notesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = notesRef.current;
+    if (!el) return;
+    const edges = () => {
+      const more = el.scrollHeight - el.clientHeight > 1;
+      el.toggleAttribute('data-more-above', more && el.scrollTop > 1);
+      el.toggleAttribute('data-more-below', more && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    };
+    edges();
+    el.addEventListener('scroll', edges, { passive: true });
+    const ro = new ResizeObserver(edges);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => { el.removeEventListener('scroll', edges); ro.disconnect(); };
+  }, [step]);
 
   const useCase = (key: string, to: string, art: React.ReactNode) => (
     <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
@@ -308,7 +347,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     <div className={clsx('wel', `wel-${phase}`)} data-testid="welcome" data-step={step}
       onClick={phase === 'intro' ? settle : undefined}>
       <div className="wel-stage">
-        <div className="wel-head">
+        <div className="wel-head" ref={headRef}>
           <div className="wel-mark"><AnimatedLogo size={150} /></div>
           <div className={clsx('wel-words', dir && 'swap', leaving && 'out')} key={step}>
             <h1 className="wel-title">{words[step][0]}</h1>
@@ -367,9 +406,11 @@ function Welcome({ info, onDone, entry, notes, demo }: {
           </div>
           </>)}
           {step === 'notes' && (<>
-          <ul className="wel-notes">
-            {(release.notes?.[lang] ?? [t('welcome.notesNone')]).map((n) => <li key={n} className="wel-note">{n}</li>)}
-          </ul>
+          <div className="wel-notes-scroll" ref={notesRef}>
+            <ul className="wel-notes">
+              {(release.notes?.[lang] ?? [t('welcome.notesNone')]).map((n) => <li key={n} className="wel-note">{n}</li>)}
+            </ul>
+          </div>
           <div className="wel-foot">
             <button type="button" className="wel-btn primary" onClick={() => complete()} disabled={busy} data-testid="welcome-done">
               {t('welcome.done')}
