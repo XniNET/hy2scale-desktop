@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
+  DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
   Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
@@ -40,6 +40,10 @@ export const getMemberPathsOf = (id: string, device: string) => daemon.get<Membe
 export const setMemberPathsOf = (id: string, device: string, cfg: MemberPathConfig) => daemon.put<void>(memberPathsPath(id, device), cfg);
 export const checkMemberPathOf = (id: string, device: string, path: string) =>
   daemon.get<MemberPathCheck>(`${memberPathsPath(id, device)}/check?path=${encodeURIComponent(path)}`);
+const memberCongestionPath = (id: string, device: string) => `/networks/${encodeURIComponent(id)}/members/${encodeURIComponent(device)}/congestion`;
+export const getMemberCongestion = (id: string, device: string) => daemon.get<MemberCongestionView>(memberCongestionPath(id, device));
+export const setMemberCongestion = (id: string, device: string, send: MemberCongestionSetting, receive: MemberCongestionSetting) =>
+  daemon.put<void>(memberCongestionPath(id, device), { send, receive });
 export const getRelayUsage = () => daemon.get<RelayUsage>('/relay');
 export const getDirectSettings = () => daemon.get<DirectSettings>('/direct');
 export const getGeoStatus = () => daemon.get<GeoStatus>('/geoip/status');

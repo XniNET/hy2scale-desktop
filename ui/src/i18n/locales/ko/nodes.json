@@ -277,5 +277,16 @@
   "nodes.bbrDeviceDefault": "기기 기본값",
   "nodes.bbrStandard": "표준",
   "nodes.bbrConservative": "완화",
-  "nodes.bbrAggressive": "공격적"
+  "nodes.bbrAggressive": "공격적",
+  "net.cc": "연결",
+  "net.ccOf": "{{name}}와(과)의 연결",
+  "net.cc.upload": "업로드",
+  "net.cc.download": "다운로드",
+  "net.cc.default": "기본값",
+  "net.cc.followMember": "상대 기기 기본값",
+  "net.cc.bbrWith": "BBR ({{profile}})",
+  "net.cc.note": "직접 연결에만 적용되며, 중계 시에는 BBR을 사용합니다.",
+  "net.cc.now": "현재 전송",
+  "net.cc.via": "{{name}} 경유",
+  "net.cc.changed": "마지막 변경: {{by}} · {{time}}"
 }

@@ -277,5 +277,16 @@
   "nodes.bbrDeviceDefault": "跟随本机",
   "nodes.bbrStandard": "标准",
   "nodes.bbrConservative": "温和",
-  "nodes.bbrAggressive": "激进"
+  "nodes.bbrAggressive": "激进",
+  "net.cc": "连接",
+  "net.ccOf": "与 {{name}} 的连接",
+  "net.cc.upload": "上传",
+  "net.cc.download": "下载",
+  "net.cc.default": "默认",
+  "net.cc.followMember": "跟随对方",
+  "net.cc.bbrWith": "BBR（{{profile}}）",
+  "net.cc.note": "仅直连时生效，经中继时用 BBR。",
+  "net.cc.now": "当前发送",
+  "net.cc.via": "经 {{name}}",
+  "net.cc.changed": "上次修改：{{by}} · {{time}}"
 }

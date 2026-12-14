@@ -430,6 +430,32 @@ export interface MemberPathsView {
 
 export interface MemberPathCheck { path: string; usable: boolean; reason: string; detail: string }
 
+/** How one direction of a member pair sends on a direct route ("" = default: BBR at the sender's outbound profile). */
+export type MemberCongestionMode = '' | 'bbr' | 'brutal';
+export interface MemberCongestionSetting {
+  mode: MemberCongestionMode;
+  /** bbr: "" = the sender's outbound profile */
+  profile: BBRProfile;
+  /** brutal: the send rate */
+  mbps: number;
+}
+
+/** The congestion setting of this device and a member (send: this device → member; receive: member → this device). */
+export interface MemberCongestionView {
+  network: string;
+  device: string;
+  send: MemberCongestionSetting;
+  receive: MemberCongestionSetting;
+  /** 0, null and "" when never set */
+  version: number;
+  updated_at: string | null;
+  updated_by: string;
+  /** this device's sending now, per live connection: route "direct", "room:<node>", "member:<device>", "custom:<path>" */
+  active: { route: string; mode: string }[];
+  /** this device's outbound BBR profile ("" = standard) */
+  profile: BBRProfile;
+}
+
 export type GeoMode = 'manual' | 'auto';
 export interface GeoDatabase {
   kind: 'city' | 'country' | 'asn';

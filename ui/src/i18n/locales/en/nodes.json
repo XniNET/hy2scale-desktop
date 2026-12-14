@@ -277,5 +277,16 @@
   "nodes.bbrDeviceDefault": "Device default",
   "nodes.bbrStandard": "Standard",
   "nodes.bbrConservative": "Conservative",
-  "nodes.bbrAggressive": "Aggressive"
+  "nodes.bbrAggressive": "Aggressive",
+  "net.cc": "Connection",
+  "net.ccOf": "Connection with {{name}}",
+  "net.cc.upload": "Upload",
+  "net.cc.download": "Download",
+  "net.cc.default": "Default",
+  "net.cc.followMember": "Member default",
+  "net.cc.bbrWith": "BBR ({{profile}})",
+  "net.cc.note": "Direct routes only; relayed routes use BBR.",
+  "net.cc.now": "Sending now",
+  "net.cc.via": "via {{name}}",
+  "net.cc.changed": "Last changed by {{by}} · {{time}}"
 }
