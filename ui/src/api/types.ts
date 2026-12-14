@@ -330,8 +330,11 @@ export interface ShellInfo {
   arch: string;
   /** the app starts at login */
   autostart: boolean;
-  /** the daemon: installed as a service, reachable, or refusing this account */
-  service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean };
+  /** the installed app (Windows: Program Files), not a portable copy */
+  installed?: boolean;
+  /** the daemon: installed as a service, reachable, or refusing this account;
+   * portable: it runs for this run of the app only (Windows) */
+  service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; portable?: boolean };
   /** dev harness: native actions are simulated */
   dev?: boolean;
 }

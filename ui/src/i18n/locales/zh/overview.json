@@ -46,6 +46,9 @@
   "overview.noNetworks": "暂无客户端网络",
   "overview.retry": "立即重试",
   "overview.retrying": "正在重试 {{name}}",
+  "overview.portable": "正在以便携方式运行。",
+  "overview.portableInstall": "安装",
+  "overview.portableClose": "关闭",
   "overview.act.invite": "邀请成员",
   "overview.act.flushDns": "刷新 DNS",
   "overview.act.flushed": "DNS 缓存已刷新"

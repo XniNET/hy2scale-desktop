@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 
 // The gateways are the roots of the network page (old links keep their state).
 function ToNetwork() {
@@ -17,6 +18,8 @@ import ServiceGate from '@/components/ServiceGate';
 import WindowBar from '@/shell/WindowBar';
 import { inAppWindow } from '@/shell/native';
 import WelcomePage, { welcomeDone } from '@/pages/WelcomePage';
+import { getShellInfo } from '@/api';
+import { notesOf, seenVersion } from '@/releases';
 
 // Pages load on demand; a page whose file is gone (the app was rebuilt
 // under an open window) reloads the window once instead of failing.
@@ -40,7 +43,8 @@ export default function App() {
   const daemonDown = useLive((s) => s.daemonDown);
   const name = useLive((s) => s.status?.name);
   const ready = useLive((s) => s.status !== null);
-  const path = useLocation().pathname;
+  const { pathname: path, search } = useLocation();
+  const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
   const tray = path === '/tray';
   const navigate = useNavigate();
 
@@ -61,11 +65,20 @@ export default function App() {
   const bare = (body: React.ReactNode) => (inAppWindow()
     ? <div className="win-shell"><WindowBar bare /><div className="win-bare">{body}</div></div>
     : <>{body}</>);
+  const done = (to?: string) => navigate(to ?? '/overview', { replace: true });
+  // the first time the app opens (the page sees to the service), and
+  // whenever /welcome is opened (on purpose, or from the portable banner)
+  const first = !welcomeDone();
+  if (path === '/welcome' || (first && !(daemonDown && info?.service.installed))) {
+    if (!info) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
+    const entry = new URLSearchParams(search).get('entry') ?? undefined;
+    return bare(<WelcomePage replay={path === '/welcome' && !entry} entry={entry} onDone={done} />);
+  }
   if (daemonDown) return bare(<ServiceGate />);
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
-  // the first time the app opens (and whenever /welcome is opened on purpose)
-  if (path === '/welcome' || !welcomeDone()) {
-    return bare(<WelcomePage replay={path === '/welcome'} onDone={(to) => navigate(to ?? '/overview', { replace: true })} />);
+  // once after an update to a version with notes: what changed
+  if (info?.version && seenVersion() !== info.version && notesOf(info.version).notes) {
+    return bare(<WelcomePage notes onDone={done} />);
   }
   return (
     <MainLayout>

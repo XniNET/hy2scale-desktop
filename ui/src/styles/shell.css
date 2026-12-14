@@ -526,6 +526,14 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 @keyframes welTextIn{from{opacity:0;transform:translateY(8px)}}
 .wel-replay{position:fixed;right:16px;bottom:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
 .wel-replay:hover{color:var(--text);border-color:var(--primary)}
+/* the dev harness: the scenarios a replay can play */
+.wel-scene-list{display:flex;flex-direction:column;gap:2px;min-width:180px}
+.wel-scene{display:flex;align-items:center;min-height:30px;padding:0 10px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-secondary);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.wel-scene:hover{background:var(--surface-hover);color:var(--text)}
+.wel-scene.on{background:var(--primary-light);color:var(--primary)}
+/* what changed in this version */
+.wel-notes{margin:0;padding:0 0 0 18px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;color:var(--text-secondary);font-size:13.5px;line-height:1.6}
+.wel-foot:has(>:only-child){grid-template-columns:1fr}
 .wel-title{margin:0 0 4px;font-size:20px;font-weight:700;color:var(--text)}
 .wel-text{margin:0;font-size:13px;color:var(--text-muted)}
 .wel-form{display:flex;flex-direction:column;gap:14px;width:100%;max-width:440px}
@@ -569,18 +577,18 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 /* moving between the steps: the words swap, the step slides in from the side
    it comes from, its parts one after another */
 .wel-words.swap{animation:welTextIn .65s ease both}
-.wel-pane.fwd :is(.wel-row,.wel-use,.wel-foot){animation:welPaneFwd .85s cubic-bezier(.16,1,.3,1) var(--in-delay,0ms) backwards}
-.wel-pane.back :is(.wel-row,.wel-use,.wel-foot){animation:welPaneBack .85s cubic-bezier(.16,1,.3,1) var(--in-delay,0ms) backwards}
+.wel-pane.fwd :is(.wel-row,.wel-use,.wel-foot,.wel-note){animation:welPaneFwd .85s cubic-bezier(.16,1,.3,1) var(--in-delay,0ms) backwards}
+.wel-pane.back :is(.wel-row,.wel-use,.wel-foot,.wel-note){animation:welPaneBack .85s cubic-bezier(.16,1,.3,1) var(--in-delay,0ms) backwards}
 .wel-words.out{animation:welWordsOut .4s ease both}
-.wel-pane.out-fwd :is(.wel-row,.wel-use,.wel-foot){animation:welOutLeft .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
-.wel-pane.out-back :is(.wel-row,.wel-use,.wel-foot){animation:welOutRight .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
+.wel-pane.out-fwd :is(.wel-row,.wel-use,.wel-foot,.wel-note){animation:welOutLeft .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
+.wel-pane.out-back :is(.wel-row,.wel-use,.wel-foot,.wel-note){animation:welOutRight .42s cubic-bezier(.55,0,.75,.2) var(--out-delay,0ms) both}
 .wel-pane[class*="out-"]{pointer-events:none}
 @keyframes welWordsOut{to{opacity:0;transform:translateY(-4px)}}
 @keyframes welOutLeft{to{opacity:0;transform:translateX(-40px)}}
 @keyframes welOutRight{to{opacity:0;transform:translateX(40px)}}
 @keyframes welPaneFwd{from{opacity:0;transform:translateX(48px)}}
 @keyframes welPaneBack{from{opacity:0;transform:translateX(-48px)}}
-@media(prefers-reduced-motion:reduce){.wel-words.swap,.wel-pane.fwd :is(.wel-row,.wel-use,.wel-foot),.wel-pane.back :is(.wel-row,.wel-use,.wel-foot){animation:none}}
+@media(prefers-reduced-motion:reduce){.wel-words.swap,.wel-pane.fwd :is(.wel-row,.wel-use,.wel-foot,.wel-note),.wel-pane.back :is(.wel-row,.wel-use,.wel-foot,.wel-note){animation:none}}
 /* the animated logo: colours from the app's theme */
 .alogo{--al-ring:#4d6ea3;--al-core:#102545;--al-letter:#102545;--al-chain:#9ca3af;--al-signal:#397cdb}
 [data-theme="dark"] .alogo{--al-ring:#6f8fc7;--al-core:#96b0e2;--al-letter:#e3e6ed;--al-chain:#6b7488;--al-signal:#b6e7ff}

@@ -196,3 +196,12 @@ button.ov-metric:hover :is(.ov-metric-label,.ov-metric-value){color:var(--primar
 }
 
 @keyframes ovHoverIn{from{opacity:0}}
+
+/* Windows, run without installing: a line under the top bar */
+.ov-portable{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 16px;background:var(--primary-light);color:var(--text);font-size:12.5px;border-bottom:1px solid var(--border)}
+.layout-console .ov-portable{border:1px solid var(--border);border-radius:var(--radius)}
+.ov-portable-text{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ov-portable-text b{color:var(--primary);font-weight:600}
+.ov-portable-text:hover b{text-decoration:underline}
+.ov-portable-close{display:grid;place-items:center;padding:3px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
+.ov-portable-close:hover{background:var(--surface-hover);color:var(--text)}

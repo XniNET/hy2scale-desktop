@@ -5,6 +5,7 @@ import Hero from '@/components/overview/Hero';
 import { Gateways, Networks } from '@/components/overview/QuickTiles';
 import TopDestinations from '@/components/overview/TopDestinations';
 import TrafficCard from '@/components/overview/TrafficCard';
+import PortableBanner from '@/components/overview/PortableBanner';
 
 export default function OverviewPage() {
   const { t } = useTranslation();
@@ -53,6 +54,7 @@ export default function OverviewPage() {
 
   return (
     <div className="hy-page ov-page" ref={page}>
+      <PortableBanner />
       <div className="ov-main">
         <Hero />
         <TrafficCard />

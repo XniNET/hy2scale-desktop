@@ -51,7 +51,11 @@ export default function ServiceGate() {
             <Button variant="primary" icon={<IconRotateCw size={14} />} loading={busy} onClick={() => act('start-service')}>{t('service.start')}</Button>
             <Button disabled={busy} onClick={() => act('update-service')} data-testid="service-repair">{t('service.repair')}</Button>
           </>}
-          {state === 'notInstalled' && <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>}
+          {state === 'notInstalled' && (info?.os === 'windows' ? <>
+            {/* Windows: install, or run without installing (portable) */}
+            <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-app')}>{t('welcome.run.install')}</Button>
+            <Button disabled={busy} onClick={() => act('run-portable')} data-testid="service-portable">{t('welcome.run.portable')}</Button>
+          </> : <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>)}
         </div>
       </div>
     </div>

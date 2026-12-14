@@ -46,6 +46,9 @@
   "overview.noNetworks": "No client networks",
   "overview.retry": "Retry now",
   "overview.retrying": "Retrying {{name}}",
+  "overview.portable": "Running without installing.",
+  "overview.portableInstall": "Install",
+  "overview.portableClose": "Close",
   "overview.act.invite": "Invite",
   "overview.act.flushDns": "Flush DNS",
   "overview.act.flushed": "DNS cache flushed"
