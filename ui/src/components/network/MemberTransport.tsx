@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Hint, Input, Modal, Select, useToast } from '@hy2scale/ui';
+import { Hint, Input, Select } from '@hy2scale/ui';
 import {
   getMemberCongestion, getMemberPathsOf, setMemberCongestion,
   type BBRProfile, type ClientMember, type ClientNetwork, type MemberCongestionMode, type MemberCongestionSetting,
@@ -60,11 +60,11 @@ function useNames(n: ClientNetwork) {
 }
 
 /**
- * The connection to one member in its details: what is set each way and how
- * this device sends now, per live connection. Read only; the Connection
- * dialog changes it.
+ * The transport to one member in its details: what is set each way and how
+ * this device sends now, per live connection. Read only; the member's
+ * settings dialog changes it.
  */
-export function MemberConnectionInfo({ n, device }: { n: ClientNetwork; device: string }) {
+export function MemberTransportInfo({ n, device }: { n: ClientNetwork; device: string }) {
   const { t } = useTranslation();
   const names = useNames(n);
   const { data: view } = useCongestion(n, device);
@@ -98,44 +98,45 @@ export function MemberConnectionInfo({ n, device }: { n: ClientNetwork; device: 
   );
 }
 
+export interface MemberTransportEditor {
+  body: React.ReactNode;
+  dirty: boolean;
+  /** a Brutal rate out of range */
+  invalid: boolean;
+  save: () => Promise<void>;
+  revert: () => void;
+}
+
 /**
  * How this device and a member send to each other on a direct route: upload
  * (this device → member) and download (member → this device), each default,
  * BBR (a profile) or Brutal (a rate). Either side may change it; the other
- * side receives it.
+ * side receives it. The member's settings dialog shows it on its Transport tab.
  */
-export function MemberConnectionModal({ n, m, onClose }: { n: ClientNetwork; m: ClientMember | null; onClose: () => void }) {
+export function useMemberTransportEditor(n: ClientNetwork, m: ClientMember | null): MemberTransportEditor {
   const { t } = useTranslation();
-  const toast = useToast();
   const qc = useQueryClient();
   const names = useNames(n);
   const device = m?.device ?? null;
   const { data: view } = useCongestion(n, device);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => { setDraft(null); }, [device]);
 
   const saved: Draft | null = view ? { send: fromSetting(view.send), receive: fromSetting(view.receive) } : null;
   const shown = draft ?? saved;
   const dirty = !!draft && !!saved && !(same(draft.send, saved.send) && same(draft.receive, saved.receive));
-  const invalid = !!shown && (badRate(shown.send) || badRate(shown.receive));
+  const invalid = dirty && !!shown && (badRate(shown.send) || badRate(shown.receive));
 
   const edit = (dir: keyof Draft, patch: Partial<Dir>) => {
     if (!shown) return;
     setDraft({ ...shown, [dir]: { ...shown[dir], ...patch } });
   };
+  /** Saves the setting; throws on a refusal. */
   const save = async () => {
-    if (!device || !draft || !dirty || invalid || busy) return;
-    setBusy(true);
-    try {
-      await setMemberCongestion(n.id, device, toSetting(draft.send), toSetting(draft.receive));
-      await qc.invalidateQueries({ queryKey: congestionKey(n, device) });
-      setDraft(null);
-    } catch (e) {
-      toast.error(String((e as Error).message || e));
-    } finally {
-      setBusy(false);
-    }
+    if (!device || !draft || !dirty || invalid) return;
+    await setMemberCongestion(n.id, device, toSetting(draft.send), toSetting(draft.receive));
+    await qc.invalidateQueries({ queryKey: congestionKey(n, device) });
+    setDraft(null);
   };
 
   const profiles = (follow: string) => [
@@ -168,32 +169,23 @@ export function MemberConnectionModal({ n, m, onClose }: { n: ClientNetwork; m: 
     );
   };
 
-  const name = m ? (m.name ? `@${m.name}` : m.device.slice(0, 12)) : '';
   const by = view && (view.updated_by === n.device ? t('net.thisDevice') : names.member(view.updated_by));
-  return (
-    <Modal open={!!m} onClose={onClose} title={t('net.ccOf', { name })}
-      footer={<>
-        <span className="spacer" />
-        {dirty && <>
-          <Button onClick={() => setDraft(null)} disabled={busy} data-testid="member-cc-revert">{t('policy.revert')}</Button>
-          <Button variant="primary" onClick={save} loading={busy} disabled={invalid} data-testid="member-cc-save">{t('app.save')}</Button>
-        </>}
-        <Button onClick={onClose}>{t('app.close')}</Button>
-      </>}>
-      <div className="mcc" data-testid="member-cc">
-        {!shown ? <div className="text-muted mcc-empty">{t('net.live.loading')}</div> : (
-          <div className="mcc-rows">
-            {row('send', t('net.cc.upload'), t('nodes.bbrDeviceDefault'))}
-            {row('receive', t('net.cc.download'), t('net.cc.followMember'))}
-          </div>
-        )}
-        <Hint>{t('net.cc.note')}</Hint>
-        {view && view.version > 0 && view.updated_at && (
-          <div className="mcc-changed text-muted" data-testid="member-cc-changed">
-            {t('net.cc.changed', { by, time: new Date(view.updated_at).toLocaleString() })}
-          </div>
-        )}
-      </div>
-    </Modal>
+  const body = (
+    <div className="mcc" data-testid="member-cc">
+      {!shown ? <div className="text-muted mcc-empty">{t('net.live.loading')}</div> : (
+        <div className="mcc-rows">
+          {row('send', t('net.cc.upload'), t('nodes.bbrDeviceDefault'))}
+          {row('receive', t('net.cc.download'), t('net.cc.followMember'))}
+        </div>
+      )}
+      <Hint>{t('net.cc.note')}</Hint>
+      {view && view.version > 0 && view.updated_at && (
+        <div className="mcc-changed text-muted" data-testid="member-cc-changed">
+          {t('net.cc.changed', { by, time: new Date(view.updated_at).toLocaleString() })}
+        </div>
+      )}
+    </div>
   );
+
+  return { body, dirty, invalid, save, revert: () => setDraft(null) };
 }

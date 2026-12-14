@@ -38,7 +38,10 @@
    its name ends about 40px below that: the text starts under it and grows down */
 .nodes-topo-empty{position:absolute;left:50%;top:calc(50% + 64px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 48px);word-break:keep-all;z-index:2;color:var(--text-muted);font-size:13px;text-align:center;pointer-events:none;cursor:default}
 
-/* Member connection: the pair's upload / download settings, and their summary in the details. */
+/* A member's paths and transport: one dialog, a tab each; its sections in the details open it. */
+.msettings-body{margin-top:14px}
+.fd-label .mbr-sec-edit{margin:-5px -4px -5px auto;padding:4px}
+/* Member transport: the pair's upload / download settings, and their summary in the details. */
 .mcc{display:flex;flex-direction:column;gap:12px}
 .mcc-rows{display:flex;flex-direction:column;gap:10px}
 .mcc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

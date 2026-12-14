@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPlus, Modal,
+  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconButton, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPencil, IconPlus, Modal,
   Table, Toggle, type Column, IconKey,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
@@ -21,11 +21,11 @@ import { useNavCycle } from '@/store/navCycle';
 import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
 import { latencyClass } from '@/utils/latency';
-import { MemberPathsModal } from '@/components/network/MemberPathsModal';
+import { MemberSettingsModal, type MemberSettingsTab } from '@/components/network/MemberSettings';
 import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { MembersArt } from '@/components/guide/art';
 import { MemberPathsLive } from '@/components/network/MemberPathsLive';
-import { MemberConnectionInfo, MemberConnectionModal } from '@/components/network/MemberCongestion';
+import { MemberTransportInfo } from '@/components/network/MemberTransport';
 import { IPFlag } from '@/components/geo/CountryFlag';
 
 type Dialog = 'edit' | 'exit' | 'derp' | 'events' | null;
@@ -388,7 +388,7 @@ function MemberTags({ n, m }: { n: ClientNetwork; m: ClientMember }) {
 interface MemberAction { key: string; label: string; run: () => void; danger?: boolean; copy?: boolean }
 
 /** The member dialogs opened from a member's actions. */
-interface MemberDialogs { paths: (m: ClientMember) => void; connection: (m: ClientMember) => void }
+interface MemberDialogs { settings: (m: ClientMember) => void }
 
 /** What can be done with a member, by this device's rights (the card menu and the details share it). */
 function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void, open: MemberDialogs) {
@@ -401,8 +401,7 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void,
       !!m.ipv4 && { key: 'v4', label: t('net.copyAddr'), copy: true, run: () => a.copy(m.ipv4) },
       !!m.ipv6 && { key: 'v6', label: `${t('net.copy')} IPv6`, copy: true, run: () => a.copy(m.ipv6) },
       !self && !!m.name && { key: 'path', label: t('net.copyPath'), copy: true, run: () => a.copy(`@${m.name}`) },
-      !self && { key: 'paths', label: t('net.paths'), run: () => open.paths(m) },
-      !self && { key: 'connection', label: t('net.cc'), run: () => open.connection(m) },
+      !self && { key: 'settings', label: t('net.pathsTransport'), run: () => open.settings(m) },
       !self && !!m.name && m.allow_exit && m.online && cap.modes
         && { key: 'exit', label: t('net.useAsExit'), run: () => cap.choose({ mode: 'global', exit: [`@${m.name}`] }) },
       !self && can(n, 'role') && m.role !== 'creator'
@@ -434,11 +433,10 @@ function NetworkView({ n, a, member, setMember, view }: {
   const shown = n.members.find((m) => m.device === member) ?? null;
   const deviceLabel = (device: string) => n.members.find((m) => m.device === device)?.name || device || '—';
   const nameOf = (m: ClientMember) => (m.name ? `@${m.name}` : deviceLabel(m.device));
-  const [pathsOf, setPathsOf] = useState<string | null>(null);
-  const [connectionOf, setConnectionOf] = useState<string | null>(null);
+  // the member whose paths and transport are being edited, and the tab it opened on
+  const [settingsOf, setSettingsOf] = useState<{ device: string; tab: MemberSettingsTab } | null>(null);
   const actionsOf = useMemberActions(n, a, () => setMember(null), {
-    paths: (m) => { setMember(null); setPathsOf(m.device); },
-    connection: (m) => { setMember(null); setConnectionOf(m.device); },
+    settings: (m) => { setMember(null); setSettingsOf({ device: m.device, tab: 'paths' }); },
   });
   const addr = (v: string) => <code className="net-addr" onClick={(e) => { e.stopPropagation(); a.copy(v); }}>{v}</code>;
 
@@ -499,17 +497,17 @@ function NetworkView({ n, a, member, setMember, view }: {
           data={list} view={view} renderCard={card} onRowClick={(m) => setMember(m.device)} />
       </Card>
       <MemberModal n={n} m={shown} a={a} actions={shown ? actionsOf(shown) : []} onClose={() => setMember(null)}
-        onPaths={(m) => setPathsOf(m.device)} onConnection={(m) => setConnectionOf(m.device)} />
-      <MemberPathsModal n={n} m={n.members.find((m) => m.device === pathsOf) ?? null} onClose={() => setPathsOf(null)} />
-      <MemberConnectionModal n={n} m={n.members.find((m) => m.device === connectionOf) ?? null} onClose={() => setConnectionOf(null)} />
+        onSettings={(m, tab) => setSettingsOf({ device: m.device, tab })} />
+      <MemberSettingsModal n={n} m={n.members.find((m) => m.device === settingsOf?.device) ?? null} tab={settingsOf?.tab}
+        onClose={() => setSettingsOf(null)} />
     </>
   );
 }
 
 /** A member's details, laid out like a connection's: who it is, how this device reaches it now, its addresses. */
-function MemberModal({ n, m, a, actions, onClose, onPaths, onConnection }: {
-  n: ClientNetwork; m: ClientMember | null; a: NetworkActions; actions: MemberAction[]; onClose: () => void; onPaths: (m: ClientMember) => void;
-  onConnection: (m: ClientMember) => void;
+function MemberModal({ n, m, a, actions, onClose, onSettings }: {
+  n: ClientNetwork; m: ClientMember | null; a: NetworkActions; actions: MemberAction[]; onClose: () => void;
+  onSettings: (m: ClientMember, tab: MemberSettingsTab) => void;
 }) {
   const { t } = useTranslation();
   const self = m?.path === 'local';
@@ -529,10 +527,9 @@ function MemberModal({ n, m, a, actions, onClose, onPaths, onConnection }: {
     <Modal open={!!m} onClose={onClose} wide
       title={m ? <span className="mbr-detail-title"><span className={memberDot(m)} />{title}</span> : ''}
       footer={<div className="mbr-detail-foot" data-testid="member-actions">
-        {/* the details copy themselves on a click: only the other actions here */}
-        {/* the connection dialog opens over the details, as the paths editor does */}
-        {actions.filter((x) => !x.copy && x.key !== 'paths').map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'}
-          onClick={x.key === 'connection' && m ? () => onConnection(m) : x.run} data-testid={`member-action-${x.key}`}>{x.label}</Button>)}
+        {/* the details copy themselves on a click, and their sections open the settings: only the other actions here */}
+        {actions.filter((x) => !x.copy && x.key !== 'settings').map((x) => <Button key={x.key} variant={x.danger ? 'danger' : 'default'}
+          onClick={x.run} data-testid={`member-action-${x.key}`}>{x.label}</Button>)}
         <span className="spacer" />
         <Button onClick={onClose}>{t('app.close')}</Button>
       </div>}>
@@ -552,7 +549,8 @@ function MemberModal({ n, m, a, actions, onClose, onPaths, onConnection }: {
                 {t('net.paths')}
                 {m.path_mode && <Badge variant={m.path_mode === 'aggregate' ? 'blue' : 'green'}>
                   {t(m.path_mode === 'aggregate' ? 'exit.modeSpeed' : 'exit.modeStability')}</Badge>}
-                <button type="button" className="mbr-detail-edit" onClick={() => onPaths(m)} data-testid="member-edit-paths">{t('net.editPaths')}</button>
+                <IconButton icon={IconPencil} iconSize={13} label={t('net.editPaths')} className="mbr-sec-edit"
+                  onClick={() => onSettings(m, 'paths')} data-testid="member-edit-paths" />
               </div>
               <MemberPathsLive n={n} device={m.device} />
             </section>
@@ -560,8 +558,12 @@ function MemberModal({ n, m, a, actions, onClose, onPaths, onConnection }: {
 
           {!self && (
             <section className="fd-sec">
-              <div className="fd-label">{t('net.cc')}</div>
-              <MemberConnectionInfo n={n} device={m.device} />
+              <div className="fd-label">
+                {t('net.transport')}
+                <IconButton icon={IconPencil} iconSize={13} label={t('net.editTransport')} className="mbr-sec-edit"
+                  onClick={() => onSettings(m, 'transport')} data-testid="member-edit-transport" />
+              </div>
+              <MemberTransportInfo n={n} device={m.device} />
             </section>
           )}
 
