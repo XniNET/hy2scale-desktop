@@ -349,7 +349,8 @@ export type LiveEvent =
   | { type: 'flows'; data: Flows }
   | { type: 'daemon'; data: { up: boolean; error?: string } }
   | { type: 'shell'; data: Partial<ShellInfo> }
-  | { type: 'navigate'; data: string };
+  | { type: 'navigate'; data: string }
+  | { type: 'install'; data: { step: string } };
 
 /** A member's exit choice for this device in a client network. */
 export interface ClientNetworkExit {

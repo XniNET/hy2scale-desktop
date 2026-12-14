@@ -13,6 +13,7 @@ import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
 import { markSeen, notesOf, type Lang } from '@/releases';
 import ClientScrollbar from '@/shell/ClientScrollbar';
+import InstallButton from '@/components/InstallButton';
 import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } from '@/theme';
 
 const KEY = 'hy-welcome-done';
@@ -30,6 +31,17 @@ const SWAP_MS = 450;
 // a demo's stand-in for a UAC prompt or a password, and the service starting
 const DEMO_ACTION_MS = 1600;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A demo's install: the steps a real one reports, at a readable pace. */
+async function demoInstall(withApp: boolean) {
+  const steps = ['auth', 'prepare', 'copy', 'register', 'start', ...(withApp ? ['app'] : [])];
+  for (const [i, step] of steps.entries()) {
+    useLive.setState((s) => ({ install: { steps: i === 0 ? [step] : [...(s.install?.steps ?? []), step], end: null } }));
+    await new Promise((r) => setTimeout(r, step === 'auth' ? 1400 : step === 'start' ? 1300 : 700));
+  }
+  useLive.setState((s) => ({ install: { steps: s.install?.steps ?? [], end: 'done' } }));
+  await new Promise((r) => setTimeout(r, 500));
+}
 
 /**
  * Whether the first-run page has been finished on this device: set once
@@ -265,7 +277,8 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
     setDoing(action);
     try {
       if (demo) {
-        await new Promise((r) => setTimeout(r, DEMO_ACTION_MS));
+        if (action === 'run-portable') await new Promise((r) => setTimeout(r, DEMO_ACTION_MS));
+        else await demoInstall(action === 'install-app');
         if (action === 'run-portable') sessionStorage.setItem(DEMO_PORTABLE, '1');
         if (action === 'install-app') sessionStorage.removeItem(DEMO_PORTABLE);
         setDoing(null);
@@ -368,31 +381,29 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
       <IconChevronLeft size={16} /><span>{t('welcome.back')}</span>
     </button>
   );
+  // installing shows its progress in the button (InstallButton)
+  const installApp = (
+    <InstallButton className="wel-btn primary" running={doing === 'install-app'} withApp onClick={() => act('install-app')} disabled={busy}
+      testId="welcome-install" tip={t('welcome.run.installText')}>
+      {t('welcome.run.install')}
+    </InstallButton>
+  );
   // the first page's buttons: what the device still needs
   const basicsFoot = entry === 'run' ? (<>
     <button type="button" className="wel-btn" onClick={() => onDone()} disabled={busy} data-testid="welcome-cancel">{t('welcome.later')}</button>
-    <HoverTip label={t('welcome.run.installText')} side="top">
-      <button type="button" className="wel-btn primary" onClick={() => act('install-app')} disabled={busy} data-testid="welcome-install">
-        {spin('install-app', t('welcome.run.install'))}
-      </button>
-    </HoverTip>
+    {installApp}
   </>) : !ready && env.os === 'windows' ? (<>
     <HoverTip label={t('welcome.run.portableText')} side="top">
       <button type="button" className="wel-btn" onClick={() => act('run-portable')} disabled={busy} data-testid="welcome-portable">
         {spin('run-portable', t('welcome.run.portable'))}
       </button>
     </HoverTip>
-    <HoverTip label={t('welcome.run.installText')} side="top">
-      <button type="button" className="wel-btn primary" onClick={() => act('install-app')} disabled={busy} data-testid="welcome-install">
-        {spin('install-app', t('welcome.run.install'))}
-      </button>
-    </HoverTip>
+    {installApp}
   </>) : !ready ? (
-    <HoverTip label={t('welcome.service.installText')} side="top">
-      <button type="button" className="wel-btn primary" onClick={() => act('install-service')} disabled={busy} data-testid="welcome-service">
-        {spin('install-service', t('welcome.service.install'))}
-      </button>
-    </HoverTip>
+    <InstallButton className="wel-btn primary" running={doing === 'install-service'} onClick={() => act('install-service')} disabled={busy}
+      testId="welcome-service" tip={t('welcome.service.installText')}>
+      {t('welcome.service.install')}
+    </InstallButton>
   ) : (<>
     <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">{t('welcome.skip')}</button>
     <button type="button" className="wel-btn primary" onClick={next} disabled={busy} data-testid="welcome-next">
@@ -471,9 +482,10 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
           <div className="wel-foot">
             {upgrade ? (<>
               <button type="button" className="wel-btn" onClick={keep} disabled={busy} data-testid="welcome-keep">{t('welcome.later')}</button>
-              <button type="button" className="wel-btn primary" onClick={upgradeNow} disabled={busy} data-testid="welcome-upgrade">
-                {spin('install-app', t('welcome.upgrade'))}
-              </button>
+              <InstallButton className="wel-btn primary" running={doing === 'install-app'} withApp onClick={upgradeNow} disabled={busy}
+                testId="welcome-upgrade">
+                {t('welcome.upgrade')}
+              </InstallButton>
             </>) : (
               <button type="button" className="wel-btn primary" onClick={() => complete()} disabled={busy} data-testid="welcome-done">
                 {t('welcome.done')}

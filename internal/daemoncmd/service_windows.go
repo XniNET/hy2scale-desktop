@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -251,6 +252,7 @@ func installService(cfg string, operators []string) (err error) {
 	} else if !errors.Is(openErr, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return openErr
 	}
+	progress("prepare")
 	paths, err := windowsServicePaths()
 	if err != nil {
 		return err
@@ -300,6 +302,7 @@ func installService(cfg string, operators []string) (err error) {
 			}
 		}
 	}()
+	progress("copy")
 	if err := copyServiceFile(self, paths.bin); err != nil {
 		return fmt.Errorf("copy daemon: %w", err)
 	}
@@ -309,6 +312,7 @@ func installService(cfg string, operators []string) (err error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("copy Wintun DLL: %w", err)
 	}
+	progress("register")
 	service, err := manager.CreateService(serviceName, paths.bin, mgr.Config{
 		DisplayName: "hy2scale", StartType: mgr.StartAutomatic,
 		ServiceStartName: "LocalSystem", ErrorControl: mgr.ErrorNormal,
@@ -344,6 +348,7 @@ func installService(cfg string, operators []string) (err error) {
 	if err := service.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
 		return err
 	}
+	progress("start")
 	if err := service.Start(); err != nil {
 		return err
 	}
@@ -650,6 +655,7 @@ func setServiceSecurity(service *mgr.Service) error {
 // It is what install does when the service exists: an update, or a
 // repair of a broken installation.
 func upgrade(manager *mgr.Mgr, operators []string) error {
+	progress("prepare")
 	service, err := manager.OpenService(serviceName)
 	if err != nil {
 		return err
@@ -669,6 +675,7 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 	if err := makeServiceDir(paths.binDir); err != nil {
 		return err
 	}
+	progress("stop")
 	if err := stopWait(service); err != nil {
 		return err
 	}
@@ -677,6 +684,7 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 		same = true // repairing from the installed copy itself
 	}
 	if !same {
+		progress("copy")
 		if err := replaceServiceFile(self, paths.bin); err != nil {
 			return fmt.Errorf("replace daemon: %w", err)
 		}
@@ -687,6 +695,7 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 	if err := writeOperators(paths, operators); err != nil {
 		return fmt.Errorf("operators: %w", err)
 	}
+	progress("register")
 	if err := windows.ChangeServiceConfig(service.Handle, windows.SERVICE_NO_CHANGE, windows.SERVICE_AUTO_START,
 		windows.SERVICE_NO_CHANGE, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		return err
@@ -697,6 +706,7 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 	if err := registerServiceLog(); err != nil {
 		return err
 	}
+	progress("start")
 	return startWait(service)
 }
 
@@ -708,3 +718,7 @@ func replaceServiceFile(src, dst string) error {
 	defer in.Close()
 	return publishServiceFile(dst, in, true)
 }
+
+// progress tells the app that asked for an install (through its report
+// pipe) which step it has reached; the app shows it as it goes.
+func progress(step string) { log.Printf("progress %s", step) }

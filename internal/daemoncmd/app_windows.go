@@ -50,6 +50,7 @@ func installedAppPaths() (appPaths, error) {
 // installApp copies this executable (the single-file app) into place and
 // adds the shortcut and the entry in the list of apps.
 func installApp() error {
+	progress("app")
 	app, err := installedAppPaths()
 	if err != nil {
 		return err

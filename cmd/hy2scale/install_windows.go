@@ -30,7 +30,7 @@ func runsInstalled() bool {
 }
 
 // installAll installs the service and the app (one UAC prompt).
-func installAll() error {
+func installAll(onLine func(string)) error {
 	bin, err := daemonPath()
 	if err != nil {
 		return err
@@ -44,7 +44,7 @@ func installAll() error {
 		return err
 	}
 	defer os.Remove(cfg)
-	return runElevated(bin, "install", "-app", "-operator", id, cfg)
+	return runElevatedOn(onLine, bin, "install", "-app", "-operator", id, cfg)
 }
 
 // relaunchInstalled starts the installed app, which waits for this one

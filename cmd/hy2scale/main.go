@@ -94,6 +94,7 @@ func main() {
 		},
 	})
 	sh.win = win
+	ownerWindow = func() uintptr { return uintptr(win.NativeWindow()) }
 	// the size it is left at is the size it opens at next time
 	keep := &sizeKeeper{path: sizePath}
 	win.OnWindowEvent(events.Common.WindowDidResize, func(*application.WindowEvent) {

@@ -175,12 +175,16 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		// the service and the app (Windows); the installed app takes over
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.step("auth")
 		if err := s.stopPortable(ctx); err != nil {
+			s.finish(err)
 			return nil, err
 		}
-		if err := installAll(); err != nil {
+		if err := installAll(s.stepLine); err != nil {
+			s.finish(err)
 			return nil, err
 		}
+		s.finish(nil)
 		if err := choosePortable(false); err != nil {
 			return nil, err
 		}
@@ -198,11 +202,13 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			// over an installed service this updates or repairs it in
 			// place, keeping its configuration and operators; a portable
 			// run gives way to it (the same configuration)
+			s.step("auth")
 			if err = s.stopPortable(ctx); err == nil {
-				if err = installService(); err == nil {
+				if err = installService(s.stepLine); err == nil {
 					err = choosePortable(false)
 				}
 			}
+			s.finish(err)
 		case "start-service":
 			// without a prompt where the system lets users start it
 			if err = startService(); err != nil {
@@ -325,8 +331,8 @@ func firstConfig() (string, error) {
 }
 
 // installService installs the bundled daemon with a first configuration
-// and this account as its operator.
-func installService() error {
+// and this account as its operator; onLine gets the command's lines.
+func installService(onLine func(string)) error {
 	bin, err := daemonPath()
 	if err != nil {
 		return err
@@ -340,7 +346,7 @@ func installService() error {
 		return err
 	}
 	defer os.Remove(cfg)
-	return runElevated(bin, "install", "-operator", id, cfg)
+	return runElevatedOn(onLine, bin, "install", "-operator", id, cfg)
 }
 
 // runInstalledElevated runs the installed daemon with args as
@@ -402,4 +408,42 @@ func systemLang() string {
 		}
 	}
 	return platformLang()
+}
+
+// An install's progress for the page: "auth" while the system asks for
+// permission, then the steps the elevated command reports ("progress
+// copy" ...), then "done" or "failed".
+func (s *shell) step(step string) {
+	if s.srv != nil {
+		s.srv.Publish("install", map[string]string{"step": step})
+	}
+}
+
+// stepLine passes on a step the elevated command reported.
+func (s *shell) stepLine(line string) {
+	if step := stepOf(line); step != "" {
+		s.step(step)
+	}
+}
+
+// stepOf is the step in a reported line ("2026/12/15 01:15:28 progress
+// copy" → "copy"), or "".
+func stepOf(line string) string {
+	i := strings.LastIndex(line, "progress ")
+	if i < 0 {
+		return ""
+	}
+	step := strings.TrimSpace(line[i+len("progress "):])
+	if step == "" || strings.ContainsAny(step, " /:") {
+		return ""
+	}
+	return step
+}
+
+func (s *shell) finish(err error) {
+	if err != nil {
+		s.step("failed")
+	} else {
+		s.step("done")
+	}
 }

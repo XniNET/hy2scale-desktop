@@ -19,6 +19,8 @@ export interface LiveState {
   status: Status | null;
   tree: Tree;
   flows: Flows | null;
+  /** the install under way (or last): the steps reached, and how it ended */
+  install: { steps: string[]; end: 'done' | 'failed' | null } | null;
   logs: LogEntry[];
   /** Changes on startup and reconnect. Live samples are read at the chosen refresh interval. */
   trafficSync: number;
@@ -32,6 +34,7 @@ export const useLive = create<LiveState>(() => ({
   status: null,
   tree: {},
   flows: null,
+  install: null,
   logs: [],
   trafficSync: 0,
   at: 0,
@@ -105,6 +108,18 @@ function onEvent(ev: LiveEvent) {
         useLive.setState({ connected: false, daemonDown: true, daemonError: ev.data.error, status: null, flows: null });
       }
       break;
+    case 'install': {
+      // an install's progress: "auth" starts it, then its steps, then
+      // done or failed
+      const step = String((ev.data as { step?: string })?.step ?? '');
+      if (step === 'auth') useLive.setState({ install: { steps: ['auth'], end: null } });
+      else if (step === 'done' || step === 'failed') {
+        useLive.setState((s) => ({ install: { steps: s.install?.steps ?? [], end: step } }));
+      } else if (step) {
+        useLive.setState((s) => ({ install: { steps: [...(s.install?.steps ?? []), step], end: null } }));
+      }
+      break;
+    }
     case 'navigate':
       // the tray popover asked the main window to open a page
       window.dispatchEvent(new CustomEvent('hy-navigate', { detail: ev.data }));

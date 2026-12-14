@@ -555,6 +555,18 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-notes-scroll[data-more-above][data-more-below]{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 32px),transparent)}
 .wel-notes{margin:0;padding:0 4px 0 22px;display:flex;flex-direction:column;gap:8px;color:var(--text-secondary);font-size:13.5px;line-height:1.6}
 .wel-foot:has(>:only-child){grid-template-columns:1fr}
+/* an install under way: the button fills as its steps go by */
+.wel-btn.wel-progress.wel-progress{position:relative;overflow:hidden;cursor:progress;opacity:1;color:#fff;border-color:transparent;transform:none;
+  background:linear-gradient(90deg,var(--primary) 0 calc(var(--p,0) * 100%),color-mix(in srgb,var(--primary) 42%,var(--surface)) calc(var(--p,0) * 100%));
+  transition:background .6s cubic-bezier(.22,1,.36,1)}
+.wel-progress-label{position:relative;font-weight:600}
+.install-step-list{list-style:none;margin:0;padding:4px 2px;display:flex;flex-direction:column;gap:6px;min-width:190px;font-size:12.5px}
+.install-step-list li{display:flex;align-items:center;gap:8px;color:var(--text-muted)}
+.install-step-list li.done{color:var(--text-secondary)}
+.install-step-list li.done svg{color:var(--success,#22c55e)}
+.install-step-list li.now{color:var(--text);font-weight:600}
+.install-step-list li i{width:13px;height:13px;display:inline-grid;place-items:center}
+.install-step-list li i::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.5}
 /* two ways to run, of equal weight */
 .wel-foot.even{grid-template-columns:1fr 1fr}
 .wel-title{margin:0 0 4px;font-size:20px;font-weight:700;color:var(--text)}

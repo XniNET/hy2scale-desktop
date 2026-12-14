@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, IconPower, IconRotateCw, IconShield } from '@hy2scale/ui';
+import { Button, IconRotateCw, IconShield } from '@hy2scale/ui';
 import { getShellInfo, shellAction } from '@/api';
 import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
 import BrandLogo from '@/components/BrandLogo';
+import InstallButton from '@/components/InstallButton';
 import PrefsMenu from '@/components/PrefsMenu';
 
 /**
@@ -17,12 +18,14 @@ export default function ServiceGate() {
   const err = useLive((s) => s.daemonError);
   const { data: info, refetch } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, refetchInterval: 3000 });
   const [busy, setBusy] = useState(false);
+  const [doing, setDoing] = useState<string | null>(null);
   const installed = info?.service.installed ?? false;
   const denied = installed && (info?.service.denied ?? false);
   const state = denied ? 'denied' : installed ? 'notRunning' : 'notInstalled';
 
   const act = async (action: string) => {
     setBusy(true);
+    setDoing(action);
     try {
       await shellAction(action);
       await refetch();
@@ -30,6 +33,7 @@ export default function ServiceGate() {
       showServiceError(e);
     } finally {
       setBusy(false);
+      setDoing(null);
     }
   };
 
@@ -53,9 +57,15 @@ export default function ServiceGate() {
           </>}
           {state === 'notInstalled' && (info?.os === 'windows' ? <>
             {/* Windows: install, or run without installing (portable) */}
-            <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-app')}>{t('welcome.run.install')}</Button>
+            <InstallButton className="wel-btn primary svc-install" running={doing === 'install-app'} withApp onClick={() => act('install-app')} disabled={busy}>
+              {t('welcome.run.install')}
+            </InstallButton>
             <Button disabled={busy} onClick={() => act('run-portable')} data-testid="service-portable">{t('welcome.run.portable')}</Button>
-          </> : <Button variant="primary" icon={<IconPower size={14} />} loading={busy} onClick={() => act('install-service')}>{t('service.install')}</Button>)}
+          </> : (
+            <InstallButton className="wel-btn primary svc-install" running={doing === 'install-service'} onClick={() => act('install-service')} disabled={busy}>
+              {t('service.install')}
+            </InstallButton>
+          ))}
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -81,8 +82,12 @@ func refused(err error) bool {
 
 // runElevated runs bin with args as administrator (the UAC prompt) and
 // waits for it.
-func runElevated(bin string, args ...string) error {
-	process, report, err := startElevated(bin, args...)
+func runElevated(bin string, args ...string) error { return runElevatedOn(nil, bin, args...) }
+
+// runElevatedOn is runElevated with each line the command reports passed
+// to onLine as it comes (install progress).
+func runElevatedOn(onLine func(string), bin string, args ...string) error {
+	process, report, err := startElevatedOn(onLine, bin, args...)
 	if err != nil {
 		return err
 	}
@@ -113,7 +118,16 @@ func exitError(process windows.Handle, report *report, command string) error {
 // and returns its process and the pipe it reports to; the caller closes
 // both.
 func startElevated(bin string, args ...string) (windows.Handle, *report, error) {
-	report, err := newReport()
+	return startElevatedOn(nil, bin, args...)
+}
+
+// ownerWindow is the main window's handle (0 before it exists): the UAC
+// prompt belongs to it, so it comes up in front of the app rather than
+// behind it.
+var ownerWindow func() uintptr
+
+func startElevatedOn(onLine func(string), bin string, args ...string) (windows.Handle, *report, error) {
+	report, err := newReport(onLine)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -133,6 +147,9 @@ func startElevated(bin string, args ...string) (windows.Handle, *report, error) 
 		directory:  dir,
 		show:       windows.SW_HIDE,
 	}
+	if ownerWindow != nil {
+		info.hwnd = windows.Handle(ownerWindow())
+	}
 	info.size = uint32(unsafe.Sizeof(info))
 	if r, _, e := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
 		report.close()
@@ -151,18 +168,19 @@ func startElevated(bin string, args ...string) (windows.Handle, *report, error) 
 // report is a pipe the elevated command writes its messages to (it has
 // no console the app could read).
 type report struct {
-	name string
-	h    windows.Handle
-	done chan struct{}
-	buf  []byte
+	name   string
+	h      windows.Handle
+	done   chan struct{}
+	buf    []byte
+	onLine func(string) // each complete line as it arrives (optional)
 }
 
-func newReport() (*report, error) {
+func newReport(onLine func(string)) (*report, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, err
 	}
-	r := &report{name: "hy2scale-report-" + hex.EncodeToString(id[:]), done: make(chan struct{})}
+	r := &report{name: "hy2scale-report-" + hex.EncodeToString(id[:]), done: make(chan struct{}), onLine: onLine}
 	path, _ := windows.UTF16PtrFromString(`\\.\pipe\` + r.name)
 	h, err := windows.CreateNamedPipe(path, windows.PIPE_ACCESS_INBOUND|windows.FILE_FLAG_FIRST_PIPE_INSTANCE,
 		windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT|windows.PIPE_REJECT_REMOTE_CLIENTS,
@@ -182,7 +200,20 @@ func newReport() (*report, error) {
 			if err := windows.ReadFile(h, b, &n, nil); err != nil || n == 0 {
 				return
 			}
+			start := len(r.buf)
 			r.buf = append(r.buf, b[:n]...)
+			if r.onLine != nil {
+				// the lines completed by this read
+				from := bytes.LastIndexByte(r.buf[:start], '\n') + 1
+				for {
+					i := bytes.IndexByte(r.buf[from:], '\n')
+					if i < 0 {
+						break
+					}
+					r.onLine(strings.TrimSpace(string(r.buf[from : from+i])))
+					from += i + 1
+				}
+			}
 		}
 	}()
 	return r, nil
