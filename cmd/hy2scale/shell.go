@@ -191,6 +191,10 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		s.purged = a.Purge
 		return nil, nil
+	case "save-file":
+		return s.saveFile(args)
+	case "open-file":
+		return s.openFile(args)
 	case "keep-installed":
 		// the upgrade declined: the installed app again
 		return nil, s.keepInstalled()

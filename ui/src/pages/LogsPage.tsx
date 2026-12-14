@@ -114,7 +114,8 @@ export default function LogsPage() {
     if (await copyToClipboard(toText(pageRows))) toast.success(t('app.copied'));
   };
   const exportLog = () => {
-    downloadBlob(new Blob([toText(shown)], { type: 'text/plain;charset=utf-8' }), `${name}-${stamp()}.log`);
+    void downloadBlob(new Blob([toText(shown)], { type: 'text/plain;charset=utf-8' }), `${name}-${stamp()}.log`, [{ name: 'Log', pattern: '*.log' }])
+      .catch((e) => toast.error(String((e as Error).message || e)));
   };
 
   const levelTabs: SegmentedItem<Level>[] = [

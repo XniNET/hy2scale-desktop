@@ -13,7 +13,7 @@ import { deleteGraphCanvas, getGraphCanvases, putGraphCanvas, type GraphCanvas, 
 import { fmtRate } from '@/hooks/useFormat';
 import { usePanZoom, type View } from '@/hooks/usePanZoom';
 import { copyToClipboard } from '@/utils/clipboard';
-import { downloadBlob } from '@/utils/download';
+import { downloadBlob, pickFile } from '@/utils/download';
 import { latencyTier, pathLatencyClass } from '@/utils/latency';
 import {
   buildGraph, findPaths, fmtLatency, isTransit, nodeRadiusFor, R_HUB_INNER, R_HUB_OUTER, R_SINGLE,
@@ -968,7 +968,8 @@ export default function NodesGraphView({
   const onExport = () => {
     const data = snapshotActive();
     const blob = new Blob([JSON.stringify({ type: 'hy2scale-canvas', version: 1, name: activeLabel, ...data }, null, 2)], { type: 'application/json' });
-    downloadBlob(blob, `topology-${activeLabel.replace(/[^\p{L}\p{N}._-]+/gu, '_') || 'canvas'}.json`);
+    void downloadBlob(blob, `topology-${activeLabel.replace(/[^\p{L}\p{N}._-]+/gu, '_') || 'canvas'}.json`, [{ name: 'JSON', pattern: '*.json' }])
+      .catch((e) => toast.error(String((e as Error).message || e)));
   };
   const onImportFile = async (file: File) => {
     try {
@@ -1066,7 +1067,11 @@ export default function NodesGraphView({
     ],
     onSelect: selectCanvas,
     onCopy,
-    onImport: () => fileRef.current?.click(),
+    onImport: () => {
+      void pickFile([{ name: 'JSON', pattern: '*.json' }], fileRef.current)
+        .then((f) => { if (f) onImportFile(f); })
+        .catch((e) => toast.error(String((e as Error).message || e)));
+    },
     onExport,
     onRename,
     onReset,

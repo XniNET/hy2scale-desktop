@@ -6,7 +6,7 @@ import {
 import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
 import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
-import { downloadBlob } from '@/utils/download';
+import { downloadBlob, pickFile } from '@/utils/download';
 import { copyToClipboard } from '@/utils/clipboard';
 
 const ConfigEditor = lazy(() => import('./ConfigEditor'));
@@ -23,6 +23,14 @@ export function useRulesImportExport(policy: PolicyConfig | null | undefined): {
   const toast = useToast();
   const save = useSaveConfig({ checkCapture: true });
   const fileRef = useRef<HTMLInputElement>(null);
+  const chooseFile = async () => {
+    try {
+      const f = await pickFile([{ name: 'YAML', pattern: '*.yaml;*.yml' }], fileRef.current);
+      if (f) await loadText(f);
+    } catch (e) {
+      toast.error(String((e as Error).message || e));
+    }
+  };
   const imp = useModalState();
   const exp = useModalState();
   const [exportText, setExportText] = useState('');
@@ -41,7 +49,8 @@ export function useRulesImportExport(policy: PolicyConfig | null | undefined): {
     }
   };
   const download = () => {
-    downloadBlob(new Blob([exportText], { type: 'application/yaml' }), 'rules.yaml');
+    void downloadBlob(new Blob([exportText], { type: 'application/yaml' }), 'rules.yaml', [{ name: 'YAML', pattern: '*.yaml;*.yml' }])
+      .catch((e) => toast.error(String((e as Error).message || e)));
     toast.success(t('policy.io.exported'));
   };
   const copy = async () => {
@@ -121,8 +130,8 @@ export function useRulesImportExport(policy: PolicyConfig | null | undefined): {
         )}>
         <div className="pio" data-testid="rules-import">
           <div className="drop-target pio-drop" role="button" tabIndex={0} data-testid="rules-import-drop"
-            onClick={() => fileRef.current?.click()}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
+            onClick={() => void chooseFile()}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void chooseFile(); } }}
             onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void loadText(f); }}
             onDragOver={(e) => e.preventDefault()}>
             <IconUpload size={14} /> {t('policy.io.dropHint')}
