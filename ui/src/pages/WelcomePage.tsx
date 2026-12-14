@@ -11,7 +11,7 @@ import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import AnimatedLogo from '@/components/brand/AnimatedLogo';
 import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
-import { markSeen, notesOf } from '@/releases';
+import { markSeen, notesOf, type Lang } from '@/releases';
 import ClientScrollbar from '@/shell/ClientScrollbar';
 import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } from '@/theme';
 
@@ -23,6 +23,10 @@ const OUT_STEP_MS = 55;
 const IN_STEP_MS = 70;
 const OUT_MS = 420;
 const HEAD_MS = 700;
+// the notes hold longer, for the line with the counts to be read; it
+// gives way SWAP_MS before the content comes
+const NOTES_HOLD_MS = 3200;
+const SWAP_MS = 450;
 // a demo's stand-in for a UAC prompt or a password, and the service starting
 const DEMO_ACTION_MS = 1600;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -146,16 +150,32 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     if (body) body.style.setProperty('--wel-body-h', `${body.scrollHeight}px`);
     setPhase('settling');
   };
+  // the notes open with what the version brings in numbers; just before
+  // the content comes, that line gives way to "what changed"
+  const [summary, setSummary] = useState<'shown' | 'out' | 'gone'>(steps[0] === 'notes' ? 'shown' : 'gone');
+  useEffect(() => {
+    if (phase !== 'intro' && summary !== 'gone') setSummary('gone');
+  }, [phase, summary]);
+  useEffect(() => {
+    if (phase !== 'intro' || summary === 'gone') return;
+    if (summary === 'shown') {
+      const id = window.setTimeout(() => setSummary('out'), NOTES_HOLD_MS - SWAP_MS - 220);
+      return () => window.clearTimeout(id);
+    }
+    const id = window.setTimeout(() => setSummary('gone'), 220);
+    return () => window.clearTimeout(id);
+  }, [phase, summary]);
+  // timed from the phase's start: other renders on the way do not restart it
   useEffect(() => {
     if (phase === 'intro') {
-      const id = window.setTimeout(settle, HOLD_MS);
+      const id = window.setTimeout(settle, steps[0] === 'notes' ? NOTES_HOLD_MS : HOLD_MS);
       return () => window.clearTimeout(id);
     }
     if (phase === 'settling') {
       const id = window.setTimeout(() => setPhase('settled'), SETTLE_MS);
       return () => window.clearTimeout(id);
     }
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!seeded.current && data) { seeded.current = true; setName(data.config.name || ''); }
@@ -304,13 +324,20 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   // a portable copy on Windows does not start with the system
   const portable = env.os === 'windows' && !env.installed;
   const release = notesOf(info?.version ?? '', !!demo);
-  const lang = (currentLanguage().code as 'en' | 'zh' | 'ko');
+  const lang = currentLanguage().code as Lang;
   const words: Record<Step, [string, string]> = {
     basics: [t('welcome.title'), t('welcome.text')],
     device: [t('welcome.deviceTitle'), t('welcome.deviceText')],
     start: [t('welcome.startTitle'), t('welcome.startText')],
     notes: [t('welcome.notesTitle', { version: release.version }), t('welcome.notesText')],
   };
+  const added = release.notes?.filter((n) => n.kind === 'new').length ?? 0;
+  const fixed = release.notes?.filter((n) => n.kind === 'fix').length ?? 0;
+  const counts = [
+    added ? t('welcome.notesAdded', { count: added }) : '',
+    fixed ? t('welcome.notesFixed', { count: fixed }) : '',
+  ].filter(Boolean).join(t('welcome.notesJoin'));
+  const subtitle = step === 'notes' && summary !== 'gone' && counts ? counts : words[step][1];
   const spin = (action: string, label: React.ReactNode) => (waiting === action ? <span className="hy-spinner sm" /> : label);
   const back = (
     <button type="button" className="wel-btn" onClick={() => go(at - 1)} disabled={busy} data-testid="welcome-back">
@@ -357,7 +384,8 @@ function Welcome({ info, onDone, entry, notes, demo }: {
           <div className="wel-mark"><AnimatedLogo size={150} /></div>
           <div className={clsx('wel-words', dir && 'swap', leaving && 'out')} key={step}>
             <h1 className="wel-title">{words[step][0]}</h1>
-            <p className="wel-text">{words[step][1]}</p>
+            <p className={clsx('wel-text', step === 'notes' && summary === 'out' && 'fading', step === 'notes' && summary === 'gone' && 'swapped')}
+              key={summary === 'gone' ? 'changes' : 'counts'}>{subtitle}</p>
           </div>
         </div>
         <div className="wel-body" ref={bodyRef}>
@@ -414,7 +442,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
           {step === 'notes' && (<>
           <div className="wel-notes-scroll" ref={notesRef}>
             <ul className="wel-notes">
-              {(release.notes?.[lang] ?? [t('welcome.notesNone')]).map((n) => <li key={n} className="wel-note">{n}</li>)}
+              {(release.notes?.map((n) => n.text[lang]) ?? [t('welcome.notesNone')]).map((n) => <li key={n} className="wel-note">{n}</li>)}
             </ul>
           </div>
           <div className="wel-foot">
