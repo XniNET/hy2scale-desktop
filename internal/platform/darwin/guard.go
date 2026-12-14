@@ -166,6 +166,7 @@ func cleanupLockedGuard() error {
 		return err
 	}
 	if fields[0] == boot {
+		killGuardStates()
 		if _, err := pf("", "-a", captureAnchor, "-f", "-"); err != nil {
 			return err
 		}
@@ -185,6 +186,28 @@ func cleanupLockedGuard() error {
 		}
 	}
 	return os.Remove(path)
+}
+
+// killGuardStates drops the states the anchor's reply rules kept: their
+// sources are always in the captured set. Left behind, they outlive the
+// anchor and make the next attach refuse (it accepts no states) until
+// they expire, which for TCP takes hours.
+func killGuardStates() {
+	if states, err := pf("", "-s", "states"); err != nil || states == "" {
+		return
+	}
+	out, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "show")
+	if err != nil {
+		return
+	}
+	for _, entry := range strings.Fields(out) {
+		if _, err := netip.ParsePrefix(entry); err != nil {
+			if _, err := netip.ParseAddr(entry); err != nil {
+				continue
+			}
+		}
+		_, _ = pf("", "-k", entry)
+	}
 }
 
 func installGuard(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink) error {
