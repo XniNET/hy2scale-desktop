@@ -59,13 +59,15 @@ func main() {
 	})
 	sh.app = app
 
+	sizePath := winSizePath()
+	size := loadWinSize(sizePath)
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "hy2scale",
-		Width:            900,
-		Height:           600,
-		MinWidth:         720,
-		MinHeight:        520,
+		Width:            size.Width,
+		Height:           size.Height,
+		MinWidth:         minWidth,
+		MinHeight:        minHeight,
 		URL:              srv.URL(),
 		BackgroundColour: application.NewRGB(0xf5, 0xf6, 0xfa),
 		Hidden:           startHidden(),
@@ -85,6 +87,14 @@ func main() {
 		},
 	})
 	sh.win = win
+	// the size it is left at is the size it opens at next time
+	keep := &sizeKeeper{path: sizePath}
+	win.OnWindowEvent(events.Common.WindowDidResize, func(*application.WindowEvent) {
+		if !win.IsMaximised() {
+			w, h := win.Size()
+			keep.changed(winSize{w, h})
+		}
+	})
 	// Closing the window keeps the app (and the tray) running.
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()
