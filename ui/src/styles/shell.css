@@ -500,7 +500,12 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
    then the logo goes to the corner, the lines to the top and the settings
    come up with them */
 .wel{position:relative;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);box-sizing:border-box;overflow:hidden}
-.win-bare .wel{min-height:100%}
+/* in the app's window the page fills the room under the bar (through the
+   wrapper that carries the floating scroll bar) and centres in it */
+.wel-root{display:flex;flex-direction:column}
+.win-bare .wel-root{min-height:100%}
+.wel-root>.wel{flex:1 0 auto}
+.win-bare .wel{min-height:0}
 .wel-stage{display:flex;flex-direction:column;align-items:center;width:100%;max-width:440px}
 .wel-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:20px}
 .wel-mark svg{display:block;width:52px;height:52px;margin-bottom:10px}

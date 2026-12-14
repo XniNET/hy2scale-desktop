@@ -100,7 +100,7 @@ export default function WelcomePage({ onDone, replay, entry, notes, upgrade }: {
     </button>
   );
   return (<>
-    <div ref={root}>
+    <div className="wel-root" ref={root}>
       <Welcome key={run} info={info} onDone={onDone} entry={entry} notes={notes} upgrade={upgrade}
         demo={scenario ?? (entry === 'run' && info?.dev && sessionStorage.getItem(DEMO_PORTABLE) ? 'winPortable' : null)} />
     </div>
