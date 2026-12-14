@@ -112,6 +112,7 @@
   "net.state.join_denied": "加入被拒绝",
   "net.state.membership_persistence_failed": "成员状态待恢复",
   "net.state.no_derp": "无可用 DERP",
+  "net.state.offline": "离线",
   "net.state.online": "在线",
   "net.state.range_conflict": "网络范围冲突",
   "net.state.room_error": "房间错误",

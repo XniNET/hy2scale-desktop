@@ -112,6 +112,7 @@
   "net.state.join_denied": "Join denied",
   "net.state.membership_persistence_failed": "Membership needs recovery",
   "net.state.no_derp": "No DERP available",
+  "net.state.offline": "Offline",
   "net.state.online": "Online",
   "net.state.range_conflict": "Range conflict",
   "net.state.room_error": "Room error",

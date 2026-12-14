@@ -112,6 +112,7 @@
   "net.state.join_denied": "가입 거부됨",
   "net.state.membership_persistence_failed": "멤버십 복구 필요",
   "net.state.no_derp": "사용 가능한 DERP 없음",
+  "net.state.offline": "오프라인",
   "net.state.online": "온라인",
   "net.state.range_conflict": "네트워크 범위 충돌",
   "net.state.room_error": "방 오류",

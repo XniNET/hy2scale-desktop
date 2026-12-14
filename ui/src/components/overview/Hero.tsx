@@ -3,10 +3,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit } from '@hy2scale/ui';
+import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLayout } from '@/shell/area';
-import { LANS, SCOPES, useCaptureMode, type Mode } from '@/shell/captureMode';
+import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from '@/shell/captureMode';
 import { useHeroModes } from '@/store/layout';
 import { useLive } from '@/store/live';
 
@@ -120,14 +120,14 @@ export default function Hero() {
       <div className="ov-modes" ref={modesRef}>
         <div className="ov-mode-seg">
           <button type="button" aria-pressed={c.mode === 'rule'} disabled={c.busy} onClick={() => c.press('rule')}>
-            <IconSplit size={15} />{t('mode.rule')}
+            {c.rules ? <IconSplit size={15} /> : <IconUsers size={15} />}{t(modeKey('rule', c.rules))}
           </button>
           <button type="button" aria-pressed={c.mode === 'global'} disabled={c.busy || !c.modes} onClick={() => c.press('global')}>
             <IconGlobe size={15} />{t('mode.global')}
           </button>
         </div>
         <ModeDetails mode={c.mode}>
-          {c.mode === 'rule' && c.modes && (
+          {c.mode === 'rule' && c.modes && c.rules && (
             <div className="ov-options">
               {SCOPES.map((s) => (
                 <HoverTip key={s} label={t(`mode.scope.${s}Hint`)}>
@@ -161,7 +161,7 @@ export default function Hero() {
                 </>
               )}>
                 <button type="button" className="ov-exit">
-                  {t('mode.exit')}<span>{exits}</span><IconChevronDown size={14} />
+                  {t('mode.via')}<span>{exits}</span><IconChevronDown size={14} />
                 </button>
               </ClickCard>
             </>

@@ -416,8 +416,24 @@ func saveFile(path string, file *File) error {
 	return os.Rename(tmp, path)
 }
 
-// setConnect remembers the switch, so that the daemon starts the same way.
+// setConnect turns the main switch: capture and the member networks. It
+// remembers the switch, so that the daemon starts the same way. Off takes
+// the networks offline before capture stops; on brings them back after
+// capture is on, so that the session is made with the device settings.
 func (k *Control) setConnect(on bool) (client.State, error) {
+	k.overlay.mu.Lock()
+	defer k.overlay.mu.Unlock()
+	if !on {
+		k.setOverlayOnline(false)
+	}
+	state, err := k.setCapture(on)
+	if on && (state.State == client.StateOn || state.State == client.StateConnecting) {
+		k.setOverlayOnline(true)
+	}
+	return state, err
+}
+
+func (k *Control) setCapture(on bool) (client.State, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if on {
@@ -451,7 +467,7 @@ func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
 	s := api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6, Prefixes: len(set.Prefixes)}
 	s.CaptureMode = mode.Mode
 	if mode.Mode == engine.CaptureRule {
-		s.Scope = mode.Scope
+		s.Scope = cfg.EffectiveScope()
 	}
 	if !set.Full4 && !set.Full6 {
 		return s

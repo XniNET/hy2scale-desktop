@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
 	"github.com/xninets/hy2scale-desktop/internal/overlay"
 )
@@ -39,9 +40,44 @@ func (capture CaptureConfig) Defaults() CaptureConfig {
 	return capture
 }
 
-func (capture CaptureConfig) Full() bool {
-	capture = capture.Defaults()
-	return capture.Mode == CaptureGlobal || capture.Scope == ScopeAll
+// FullCapture reports whether every flow is captured: the global mode, or
+// the full scope of the rule mode while there are rules in effect. Without
+// rules the rule mode carries the member networks only, whatever its scope.
+func (c *Config) FullCapture() bool {
+	capture := c.Capture.Defaults()
+	return capture.Mode == CaptureGlobal || capture.Scope == ScopeAll && c.RulesActive()
+}
+
+// EffectiveScope is the rule mode's scope in effect: dynamic without rules.
+func (c *Config) EffectiveScope() string {
+	if !c.RulesActive() {
+		return ScopeDynamic
+	}
+	return c.Capture.Defaults().Scope
+}
+
+// RulesActive reports whether the rules can send a flow anywhere but the
+// default route: the direct entry names a policy set that has an enabled
+// rule or an end of its own.
+func (c *Config) RulesActive() bool {
+	if c.Policy == nil || c.Policy.Direct == "" {
+		return false
+	}
+	for _, set := range c.Policy.Policies {
+		if set.ID != c.Policy.Direct {
+			continue
+		}
+		if set.Default != nil && set.Default.Type != policy.TermDefault {
+			return true
+		}
+		for _, rule := range set.Rules {
+			if rule.Enabled {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 func (capture CaptureConfig) Validate() error {

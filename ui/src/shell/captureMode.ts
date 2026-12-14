@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { toast } from '@hy2scale/ui';
-import { connect, disconnect, getConfig, type CaptureMode, type ConfigDoc } from '@/api';
+import { connect, disconnect, getConfig, type CaptureMode, type ConfigDoc, type PolicyConfig } from '@/api';
 import { queryClient } from '@/queryClient';
 import { useLive } from '@/store/live';
 import { configKey, useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -14,6 +14,23 @@ export const SCOPES = ['dynamic', 'all'] as const;
 export const LANS = ['direct', 'exit'] as const;
 type Scope = (typeof SCOPES)[number];
 type Lan = (typeof LANS)[number];
+
+/**
+ * Whether the rules can send a flow anywhere but the default route (the
+ * engine's RulesActive): the direct entry names a policy set with an
+ * enabled rule or an end of its own. Without rules the rule mode carries
+ * the member networks only, and is shown as such.
+ */
+export function rulesActive(p?: PolicyConfig | null): boolean {
+  const set = p?.direct ? p.policies.find((s) => s.id === p.direct) : undefined;
+  if (!set) return false;
+  return (!!set.default && set.default.type !== 'default') || set.rules.some((r) => r.enabled);
+}
+
+/** The name of a mode: the rule mode without rules is the members mode. */
+export function modeKey(m: Mode, rules: boolean): string {
+  return m === 'rule' && !rules ? 'mode.members' : `mode.${m}`;
+}
 
 /** Where the user wants the capture to be. */
 interface Target { mode: Mode; scope: Scope; lan: Lan; exit: string[] }
@@ -123,6 +140,7 @@ export function useCaptureMode() {
   const cap: CaptureMode | undefined = doc?.config.capture;
   saver = save;
   const modes = cap !== undefined; // the service knows capture modes
+  const rules = rulesActive(doc?.config.policy);
   const running = st?.state.state === 'on' || st?.state.state === 'connecting';
   const actual: Target = {
     mode: !running ? 'off' : cap?.mode === 'global' ? 'global' : 'rule',
@@ -145,8 +163,9 @@ export function useCaptureMode() {
   const press = (m: Mode) => {
     if (m === 'off') return want({ ...shown, mode: 'off' });
     if (m === shown.mode) {
-      // pressing the selected one switches its way of working
-      if (!modes) return;
+      // pressing the selected one switches its way of working (the members
+      // mode has none)
+      if (!modes || (m === 'rule' && !rules)) return;
       return want(m === 'rule' ? { ...shown, scope: shown.scope === 'dynamic' ? 'all' : 'dynamic' } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
     }
     if (m === 'global' && !modes) return;
@@ -163,7 +182,7 @@ export function useCaptureMode() {
     .catch((e) => toast.error(String((e as Error).message || e)));
 
   return {
-    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, running, paths,
+    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, rules, running, paths,
     /** kept for the controls' look; presses are never refused */
     busy: false,
     onLoss: (doc?.config.tun.on_loss || 'block') as 'block' | 'open',

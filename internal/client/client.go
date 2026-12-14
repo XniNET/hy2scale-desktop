@@ -256,7 +256,7 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	if err != nil {
 		return nil, nil, err
 	}
-	if cfg.Capture.Full() {
+	if cfg.FullCapture() {
 		return an, &capture.Set{Full4: true, Full6: true, Prefixes: []netip.Prefix{
 			netip.PrefixFrom(netip.IPv4Unspecified(), 0), netip.PrefixFrom(netip.IPv6Unspecified(), 0),
 		}}, nil

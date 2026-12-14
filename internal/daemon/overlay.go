@@ -24,6 +24,22 @@ type overlayControl struct {
 	controller   *mesh.Controller
 	system       []client.OverlaySystemNetwork
 	systemFailed bool
+	// offline: the main switch is off, so every network is taken offline;
+	// each network's own switch stays as saved.
+	offline bool
+}
+
+// overlayOnline is cfg as the main switch allows it: off takes every
+// network offline without changing the saved switches.
+func overlayOnline(cfg overlay.Config, offline bool) overlay.Config {
+	if !offline {
+		return cfg
+	}
+	cfg = cfg.Clone()
+	for i := range cfg.Networks {
+		cfg.Networks[i].Enabled = false
+	}
+	return cfg
 }
 
 // NewWithOverlayRoom attaches a room implementation to the daemon control.
@@ -36,7 +52,10 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
 	k.startGeoStore()
-	startup := file.Overlay.Clone()
+	// the main switch covers the member networks (without a client there
+	// is no switch)
+	k.overlay.offline = c != nil && !file.Connect
+	startup := overlayOnline(file.Overlay.Clone(), k.overlay.offline)
 	// one outbound BBR profile for this device: gateways and member links
 	startup.BBRProfile = file.Config.BBRProfile
 	if err := manager.Apply(startup); err != nil {
@@ -136,7 +155,7 @@ var (
 )
 
 func (k *Control) applyOverlay(cfg overlay.Config) error {
-	if err := k.overlay.manager.Apply(cfg); err != nil {
+	if err := k.overlay.manager.Apply(overlayOnline(cfg, k.overlay.offline)); err != nil {
 		return err
 	}
 	return k.refreshOverlaySystemLocked(true)
@@ -258,6 +277,9 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		if err != nil {
 			writeNetworkErr(w, err)
 			return
+		}
+		if k.overlay.offline {
+			k.showSavedSwitches(items)
 		}
 		writeJSON(w, nonNil(items))
 	})
@@ -549,5 +571,42 @@ func (k *Control) syncMemberProfile() {
 	}
 	if err := k.overlay.controller.SetBBRProfile(want); err != nil {
 		log.Printf("[overlay] outbound BBR profile: %v", err)
+	}
+}
+
+// showSavedSwitches shows the networks' own switches while the main switch
+// keeps them offline: an enabled network reads "offline", not disabled.
+func (k *Control) showSavedSwitches(items []overlay.NetworkView) {
+	k.mu.Lock()
+	saved := k.file.Overlay.Networks
+	k.mu.Unlock()
+	for i := range items {
+		index := slices.IndexFunc(saved, func(network overlay.NetworkConfig) bool { return network.NetworkID == items[i].ID })
+		if index < 0 || !saved[index].Enabled {
+			continue
+		}
+		items[i].Enabled = true
+		if items[i].State == "off" {
+			items[i].State = "offline"
+		}
+	}
+}
+
+// setOverlayOnline brings the member networks online or offline with the
+// main switch. The caller holds k.overlay.mu, not k.mu.
+func (k *Control) setOverlayOnline(on bool) {
+	if k.c == nil || k.overlay.offline == !on {
+		return
+	}
+	k.overlay.offline = !on
+	if k.overlay.manager == nil {
+		return
+	}
+	k.mu.Lock()
+	cfg := k.file.Overlay.Clone()
+	cfg.BBRProfile = k.file.Config.BBRProfile
+	k.mu.Unlock()
+	if err := k.applyOverlay(cfg); err != nil {
+		log.Printf("[overlay] main switch %v: %v", on, err)
 	}
 }

@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  IconGlobe, IconPower, IconSplit, IconSettings, IconExternalLink, IconLogOut, Select, Toggle, toast,
+  IconGlobe, IconPower, IconSplit, IconUsers, IconSettings, IconExternalLink, IconLogOut, Select, Toggle, toast,
 } from '@hy2scale/ui';
 import { patchNetwork, shellAction } from '@/api';
 import { useLive } from '@/store/live';
 import { useNetworks } from '@/hooks/useNetworks';
 import BrandLogo from '@/components/BrandLogo';
-import { LANS, SCOPES, useCaptureMode, type Mode } from '@/shell/captureMode';
+import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from '@/shell/captureMode';
 
 /**
  * The tray (menu bar) popover: the connection at a glance, the mode, the
@@ -27,7 +27,7 @@ export default function TrayPage() {
   const modeBtn = (m: Mode, icon: React.ReactNode) => (
     <button type="button" key={m} className={clsx('tray-mode', m, cm.mode === m && 'on')}
       disabled={cm.busy || (m === 'global' && !cm.modes)} onClick={() => cm.press(m)} data-testid={`tray-mode-${m}`}>
-      {icon}<span>{t(`mode.${m}`)}</span>
+      {icon}<span>{t(modeKey(m, cm.rules))}</span>
     </button>
   );
   const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled })
@@ -46,10 +46,10 @@ export default function TrayPage() {
       <div className="tray-sec">
         <div className="tray-modes">
           {modeBtn('off', <IconPower size={15} />)}
-          {modeBtn('rule', <IconSplit size={15} />)}
+          {modeBtn('rule', cm.rules ? <IconSplit size={15} /> : <IconUsers size={15} />)}
           {modeBtn('global', <IconGlobe size={15} />)}
         </div>
-        {cm.mode === 'rule' && cm.modes && (
+        {cm.mode === 'rule' && cm.modes && cm.rules && (
           <div className="tray-sub">
             {SCOPES.map((s) => (
               <button type="button" key={s} className={clsx('mode-chip', cm.scope === s && 'on')} title={t(`mode.scope.${s}Hint`)}
@@ -63,7 +63,7 @@ export default function TrayPage() {
               <button type="button" key={l} className={clsx('mode-chip', cm.lan === l && 'on')} title={t(`mode.lan.${l}Hint`)}
                 onClick={() => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}>{t(`mode.lan.${l}`)}</button>
             ))}
-            <Select className="tray-exit" value={cm.exit[0] || ''} aria-label={t('mode.exit')}
+            <Select className="tray-exit" value={cm.exit[0] || ''} aria-label={t('mode.via')}
               onChange={(e) => cm.choose({ mode: 'global', exit: [e.target.value], lan: cm.lan })}
               options={cm.paths.map((p) => ({ value: p, label: p }))} />
           </div>
