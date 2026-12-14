@@ -66,6 +66,9 @@ export default function App() {
     ? <div className="win-shell"><WindowBar bare /><div className="win-bare">{body}</div></div>
     : <>{body}</>);
   const done = (to?: string) => navigate(to ?? '/overview', { replace: true });
+  // a newer copy took over from the running installed app: upgrade it?
+  // (first; the installed app runs the first-run page itself if due)
+  if (info?.replaced === 'installed' && path !== '/welcome') return bare(<WelcomePage upgrade onDone={done} />);
   // the first time the app opens (the page sees to the service), and
   // whenever /welcome is opened (on purpose, or from the portable banner)
   const first = !welcomeDone();
@@ -74,8 +77,6 @@ export default function App() {
     const entry = new URLSearchParams(search).get('entry') ?? undefined;
     return bare(<WelcomePage replay={path === '/welcome' && !entry} entry={entry} onDone={done} />);
   }
-  // a newer copy took over from the running installed app: upgrade it?
-  if (info?.replaced === 'installed') return bare(<WelcomePage upgrade onDone={done} />);
   if (daemonDown) return bare(<ServiceGate />);
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
   // once after an update to a version with notes: what changed
