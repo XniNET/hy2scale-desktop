@@ -194,7 +194,7 @@
   "nodes.invisibleTitle": "以用户身份接入，不在对方的节点列表中",
   "nodes.native": "原生",
   "nodes.nested": "嵌套",
-  "nodes.noGateways": "未连接任何网关。在<b>网关</b>中添加。",
+  "nodes.noGateways": "还没有网关。用 <b>+</b> 添加。",
   "nodes.node": "节点",
   "nodes.nodeNameInvalid": "名称不能包含 '/'、空白或控制字符",
   "nodes.offline": "离线",

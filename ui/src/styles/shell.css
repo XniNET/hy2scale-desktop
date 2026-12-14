@@ -84,6 +84,9 @@
 .wb-search{display:flex;align-items:center;gap:8px;width:min(420px,40vw);height:28px;padding:0 8px 0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text-muted);font-size:12.5px;cursor:pointer;font-family:inherit}
 .wb-search:hover{border-color:var(--primary);color:var(--text-secondary)}
 .wb-search span{flex:1;text-align:left}
+/* the placeholder or the filter words: one line */
+.wb-search>svg+span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb-search>svg,.wb-search>kbd{flex-shrink:0}
 .wb-search kbd,.palette-q kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text-muted)}
 .wb .hy-prefs-btn,.wb .prefs-btn{height:30px}
 .wb-caps{display:flex;align-self:stretch;margin:0 -10px 0 4px}
@@ -103,6 +106,9 @@
 .mode-seg.rule.on{background:var(--green)}
 .mode-seg.global.on{background:var(--primary)}
 .mode-sub{font-weight:500;opacity:.9;padding-left:6px;border-left:1px solid rgba(255,255,255,.45);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+/* the title bar is short of room: the capsule gives way to the tabs */
+.wb-capsule.no-sub .mode-sub,.wb-capsule.icons .mode-sub,.wb-capsule.icons .mode-name{display:none}
+.wb-capsule.icons .mode-seg.on{padding:0 7px}
 .mode-pop{width:340px}
 .mode-card{padding:6px}
 .mode-orb{width:34px;height:34px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;flex-shrink:0;transition:background .2s,transform .15s}

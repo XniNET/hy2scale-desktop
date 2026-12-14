@@ -21,6 +21,13 @@ function poster(): Poster | null {
 /** True inside the desktop app's window (not a browser tab). */
 export const inAppWindow = () => poster() !== null;
 
+/** The search shortcut as the keyboard shows it (⌘K on a Mac). */
+export const searchKeys = (): string => {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const p = nav.userAgentData?.platform || nav.platform || nav.userAgent;
+  return /mac|iphone|ipad/i.test(p) ? '⌘K' : 'Ctrl K';
+};
+
 // Interactive elements inside a drag region keep their clicks.
 const INTERACTIVE = 'button, a, input, select, textarea, [role="button"], [data-nodrag]';
 

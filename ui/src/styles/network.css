@@ -34,4 +34,6 @@
 .hy-sortable-row .hy-input.addr-port{flex:0 0 150px}
 
 /* Nodes topology: nothing connected yet */
-.nodes-topo-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + 56px));z-index:2;color:var(--text-muted);font-size:13px;text-align:center;pointer-events:none;cursor:default}
+/* the lone node sits 12px below the middle (TOP_RESERVE/2 - fit offset) and
+   its name ends about 40px below that: the text starts under it and grows down */
+.nodes-topo-empty{position:absolute;left:50%;top:calc(50% + 64px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 48px);word-break:keep-all;z-index:2;color:var(--text-muted);font-size:13px;text-align:center;pointer-events:none;cursor:default}

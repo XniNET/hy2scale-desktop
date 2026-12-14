@@ -194,7 +194,7 @@
   "nodes.invisibleTitle": "Connected as a user: not listed by that node",
   "nodes.native": "native",
   "nodes.nested": "Nested",
-  "nodes.noGateways": "No gateway connected. Add one under <b>Gateways</b>.",
+  "nodes.noGateways": "No gateway yet. Add one with <b>+</b>.",
   "nodes.node": "Node",
   "nodes.nodeNameInvalid": "Name cannot contain '/', whitespace, or control characters",
   "nodes.offline": "Offline",

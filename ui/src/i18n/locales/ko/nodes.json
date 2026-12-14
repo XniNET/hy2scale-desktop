@@ -194,7 +194,7 @@
   "nodes.invisibleTitle": "사용자로 접속: 상대 노드 목록에 표시되지 않음",
   "nodes.native": "네이티브",
   "nodes.nested": "중첩",
-  "nodes.noGateways": "연결된 게이트웨이가 없습니다. <b>게이트웨이</b>에서 추가하세요.",
+  "nodes.noGateways": "게이트웨이가 없습니다. <b>+</b>로 추가하세요.",
   "nodes.node": "노드",
   "nodes.nodeNameInvalid": "이름에 '/', 공백 또는 제어 문자를 포함할 수 없음",
   "nodes.offline": "오프라인",

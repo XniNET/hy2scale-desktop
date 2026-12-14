@@ -14,7 +14,7 @@ import { nextKey, useNavCycles } from '@/store/navCycle';
 import { useSearchScope } from '@/store/searchScope';
 import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
-import { inAppWindow, windowClose, windowMaximise, windowMinimise } from './native';
+import { inAppWindow, searchKeys, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
 import type { Layout } from './area';
 
@@ -39,7 +39,7 @@ export function SearchField({ onSearch, className }: { onSearch: () => void; cla
       <IconSearch size={14} /><span>{filtering ? filtering.query : t('search.placeholder')}</span>
       {filtering
         ? <span role="button" className="wb-filter-x" aria-label={t('search.clear')} onClick={(e) => { e.stopPropagation(); filtering.setQuery?.(''); }}><IconX size={12} /></span>
-        : <kbd>Ctrl K</kbd>}
+        : <kbd>{searchKeys()}</kbd>}
     </button>
   );
 }
@@ -103,6 +103,33 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
     return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
   }, [layout, prefsMenu, pageActions.length]);
   const navRef = useRef<HTMLElement>(null);
+  // The capsule gives way to the centred tabs: past the room left of them
+  // it drops its way of working, then its name (icons only). Its full
+  // widths are read with the classes taken off for a moment, so the choice
+  // does not depend on itself.
+  const capRef = useRef<HTMLDivElement>(null);
+  const [squeeze, setSqueeze] = useState<'' | 'no-sub' | 'icons'>('');
+  useLayoutEffect(() => {
+    if (layout !== 'tabs' || bare) return;
+    const fit = () => {
+      const bar = barRef.current, nav = navRef.current, cap = capRef.current;
+      const pill = cap?.querySelector<HTMLElement>('.mode-capsule');
+      if (!bar || !nav || !cap || !pill) return;
+      const room = nav.getBoundingClientRect().left - bar.getBoundingClientRect().left - cap.offsetLeft - 12;
+      const was = cap.className;
+      const width = (cls: string) => { cap.className = `wb-capsule ${cls}`; return pill.offsetWidth; };
+      const next = width('') <= room ? '' : width('no-sub') <= room ? 'no-sub' : 'icons';
+      cap.className = was;
+      setSqueeze(next);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    if (navRef.current) ro?.observe(navRef.current);
+    const pill = capRef.current?.querySelector('.mode-capsule');
+    if (pill) ro?.observe(pill);
+    return () => { window.removeEventListener('resize', fit); ro?.disconnect(); };
+  }, [layout, bare, active, heroModes, mac, win]);
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
   const pages = [...mainNav, ...endNav];
@@ -235,7 +262,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
         // on screen the capsule shrinks away, and grows back elsewhere
         <AnimatePresence initial={false}>
           {(active !== 'overview' || !heroModes) && (
-            <motion.div key="capsule" className="wb-capsule" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+            <motion.div key="capsule" ref={capRef} className={clsx('wb-capsule', squeeze)} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}>
               <ModeCapsule />
             </motion.div>
@@ -258,7 +285,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
               </HoverTip>
             </span>
           ) : (
-            <HoverTip label={`${t('search.title')}  Ctrl K`}>
+            <HoverTip label={`${t('search.title')}  ${searchKeys()}`}>
               <button type="button" className="wb-icon" aria-label={t('search.title')} onClick={onSearch} data-testid="search-open"><IconSearch size={16} /></button>
             </HoverTip>
           ),

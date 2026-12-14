@@ -2,6 +2,8 @@
   "gateways.add": "+ 添加网关",
   "gateways.addTitle": "添加网关",
   "gateways.addrInUse": "当前地址",
+  "gateways.connected": "已连接",
+  "gateways.retrying": "重试中",
   "gateways.connecting": "连接中",
   "gateways.conns": "链路",
   "gateways.disabled": "已禁用",

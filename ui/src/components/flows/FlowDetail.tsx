@@ -55,7 +55,8 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
 
   // the rule: set › rule, with its place and why
   const set = f.policy_name || f.policy;
-  const rule = f.rule_name || f.rule;
+  // a rule without a name is shown by its position (#n below), not its id
+  const rule = f.rule_name || (rulePos(f) ? '' : f.rule);
   const reason = f.reason ? t(`flows.reason.${f.reason}`, { defaultValue: f.reason }) : '';
 
   const stat = (label: string, value: React.ReactNode, cls?: string) => (

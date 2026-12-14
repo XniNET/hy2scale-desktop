@@ -20,7 +20,7 @@
   "exit.modeQualityShort": "Q",
   "exit.modeSpeed": "Aggregate",
   "exit.modeStability": "Quality",
-  "exit.pathHint": "e.g. sg-1/jp-2",
+  "exit.pathHint": "e.g. gw/node-a",
   "exit.primary": "primary:",
   "exit.q.auto": "auto",
   "exit.q.badExtra": "Latency margin",

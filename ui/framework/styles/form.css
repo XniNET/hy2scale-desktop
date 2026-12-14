@@ -46,6 +46,9 @@
 .hy-input.error{border-color:var(--red)}
 .hy-input.mono{font-family:var(--mono)}
 .hy-input.mono.small{font-size:11px}
+/* Edge / WebView2 draw their own reveal and clear buttons: the password
+   field has its own eye toggle */
+input::-ms-reveal,input::-ms-clear{display:none}
 
 .hy-textarea{background:var(--input-bg);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:var(--radius-sm);font-size:12px;font-family:var(--mono);outline:none;transition:border .15s;width:100%;min-height:80px;resize:vertical}
 .hy-textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--focus-ring)}
@@ -175,7 +178,9 @@
 .hy-opt-branch::after{content:'';position:absolute;left:7px;top:50%;width:8px;border-top:1.5px solid var(--border)}
 .hy-opt-branch.last::before{bottom:50%}
 .hy-opt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hy-opt-detail{margin-left:auto;padding-left:12px;color:var(--text-muted);font-size:12px;white-space:nowrap}
+.hy-opt-detail{margin-left:auto;padding-left:12px;color:var(--text-muted);font-size:12px;white-space:normal;text-align:right}
+/* a note longer than the list is wide goes under the label, never cut */
+.hy-dropdown-item:has(.hy-opt-detail){flex-wrap:wrap;row-gap:2px}
 
 /* a long list's search box, kept at the top while the list scrolls */
 .hy-select-search{position:sticky;top:0;z-index:1;padding:4px;background:inherit}

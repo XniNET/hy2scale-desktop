@@ -5,7 +5,7 @@ import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
 import { fmtSince } from '@/utils/time';
 import { egressLines } from '@/components/nodes/cells';
-import { addressInUse, addressLines, gatewayStatusCell, lastError, retryIn, type GatewayRow } from './rows';
+import { addressInUse, addressLines, gatewayStateCell, lastError, retryIn, type GatewayRow } from './rows';
 
 interface Props {
   open: boolean;
@@ -24,7 +24,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
     const { cfg, st } = row;
     const up = !cfg.disabled && !!st?.connected;
     const err = lastError(row);
-    items.push([t('gateways.state'), gatewayStatusCell(t, row)]);
+    items.push([t('gateways.state'), gatewayStateCell(t, row)]);
     const wait = retryIn(row);
     if (wait !== undefined && wait > 0) items.push([t('gateways.nextRetry'), <span className="latency-sync">{t('gateways.retryIn', { n: wait })}</span>]);
     items.push([t('gateways.nodeName'), st?.actual || (up ? cfg.name : '—')]);
@@ -64,7 +64,6 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
       footer={
         <>
           <span className="spacer" />
-          <Button onClick={onClose}>{t('app.close')}</Button>
           {canRetry && <Button onClick={() => row && onRetry(row)} data-testid="gateway-retry">{t('gateways.retry')}</Button>}
           <Button
             variant="success"
@@ -75,6 +74,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
               onEdit(row, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
             }}
           >{t('app.edit')}</Button>
+          <Button onClick={onClose}>{t('app.close')}</Button>
         </>
       }
     >

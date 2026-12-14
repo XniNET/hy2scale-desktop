@@ -53,6 +53,19 @@ export function gatewayStatusCell(t: TFunction, r: GatewayRow): ReactNode {
   return <span className={`latency ${latencyClass(ms)}`}>{ms}ms</span>;
 }
 
+/**
+ * The connection state alone (the details dialog; latency has its own
+ * field): Disabled, Connected, Connecting, Retrying, or Offline before the
+ * service reports the gateway.
+ */
+export function gatewayStateCell(t: TFunction, r: GatewayRow): ReactNode {
+  if (r.cfg.disabled || r.st?.phase === 'disabled') return <span className="latency latency-na">{t('gateways.disabled')}</span>;
+  if (r.st?.connected) return <span className="latency latency-good">{t('gateways.connected')}</span>;
+  if (r.st?.phase === 'connecting' || retryIn(r) === 0) return <span className="latency latency-sync">{t('gateways.connecting')}</span>;
+  if (r.st?.phase === 'retrying') return <span className={`latency ${lastError(r) ? 'latency-off' : 'latency-sync'}`}>{t('gateways.retrying')}</span>;
+  return <span className="latency latency-off">{t('nodes.offline')}</span>;
+}
+
 /** Round trip to a configured address (connected gateways), undefined when not measured. */
 export function addrLatency(r: GatewayRow, addr: string): number | undefined {
   if (!isConnected(r)) return undefined;

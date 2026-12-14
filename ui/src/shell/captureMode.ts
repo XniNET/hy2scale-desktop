@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { toast } from '@hy2scale/ui';
-import { connect, disconnect, type CaptureMode } from '@/api';
+import { connect, disconnect, getConfig, type CaptureMode, type ConfigDoc } from '@/api';
+import { queryClient } from '@/queryClient';
 import { useLive } from '@/store/live';
-import { useConfig, useSaveConfig } from '@/hooks/useConfig';
+import { configKey, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit/topology';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberExits } from '@/components/network/members';
@@ -33,7 +34,11 @@ const useIntent = create<{ target: Target | null; seq: number; settled: number }
 
 // what the worker needs from the components: the latest config saver
 let saver: ReturnType<typeof useSaveConfig> | null = null;
-let configCap: () => CaptureMode | undefined = () => undefined;
+// the capture settings as the service has them now (a cached copy can be
+// stale: the tray is a window of its own and the other window may have
+// changed them since)
+const freshCap = async (): Promise<CaptureMode | undefined> =>
+  (await queryClient.fetchQuery<ConfigDoc>({ queryKey: configKey, queryFn: getConfig, staleTime: 0 })).config.capture;
 // the worker's own knowledge of on/off right after it acted (the status
 // that follows arrives a moment later)
 let known: { running: boolean; at: number } | null = null;
@@ -52,7 +57,7 @@ async function apply(t: Target) {
     if (isRunning()) { await disconnect(); known = { running: false, at: Date.now() }; }
     return;
   }
-  const cap = configCap();
+  const cap = saver ? await freshCap() : undefined;
   if (cap !== undefined && saver) {
     const patch: Partial<CaptureMode> = {};
     if ((cap.mode === 'global' ? 'global' : 'rule') !== t.mode) patch.mode = t.mode;
@@ -117,7 +122,6 @@ export function useCaptureMode() {
 
   const cap: CaptureMode | undefined = doc?.config.capture;
   saver = save;
-  configCap = () => doc?.config.capture;
   const modes = cap !== undefined; // the service knows capture modes
   const running = st?.state.state === 'on' || st?.state.state === 'connecting';
   const actual: Target = {

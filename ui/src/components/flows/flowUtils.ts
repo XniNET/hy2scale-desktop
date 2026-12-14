@@ -45,9 +45,14 @@ export function durSec(f: FlowInfo, now: number): number {
 /** Rule position "2.1" from rule_path ([2, 1]). */
 export const rulePos = (f: FlowInfo): string => (f.rule_path?.length ? f.rule_path.join('.') : '');
 
-/** The rule that decided, as text: "set › rule" (names, else ids). */
+/**
+ * The rule that decided, as text: "set › rule" by name; a rule without a
+ * name is its position ("set #2"), its internal id only when that is unknown.
+ */
 export function ruleText(f: FlowInfo): string {
   const set = f.policy_name || f.policy || '';
+  const pos = rulePos(f);
+  if (!f.rule_name && pos) return set ? `${set} #${pos}` : `#${pos}`;
   const rule = f.rule_name || f.rule || '';
   return [set, rule].filter(Boolean).join(' › ');
 }

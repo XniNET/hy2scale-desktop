@@ -20,7 +20,7 @@
   "exit.modeQualityShort": "质",
   "exit.modeSpeed": "聚合",
   "exit.modeStability": "质量优先",
-  "exit.pathHint": "例如 sg-1/jp-2",
+  "exit.pathHint": "例如 gw/node-a",
   "exit.primary": "主路径：",
   "exit.q.auto": "自动",
   "exit.q.badExtra": "时延余量",

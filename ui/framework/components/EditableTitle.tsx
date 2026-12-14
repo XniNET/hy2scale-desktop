@@ -65,6 +65,11 @@ export function EditableTitle({
         <input
           ref={input}
           className="hy-etitle-input"
+          // a name, typed as is: macOS' automatic capitals would turn
+          // "dev1" into "Dev1"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
           value={value}
           placeholder={placeholder}
           maxLength={maxLength}

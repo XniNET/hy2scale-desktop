@@ -2,6 +2,8 @@
   "gateways.add": "+ Add gateway",
   "gateways.addTitle": "Add gateway",
   "gateways.addrInUse": "Address in use",
+  "gateways.connected": "Connected",
+  "gateways.retrying": "Retrying",
   "gateways.connecting": "Connecting",
   "gateways.conns": "Links",
   "gateways.disabled": "Disabled",

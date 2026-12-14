@@ -2,6 +2,8 @@
   "gateways.add": "+ 게이트웨이 추가",
   "gateways.addTitle": "게이트웨이 추가",
   "gateways.addrInUse": "사용 중인 주소",
+  "gateways.connected": "연결됨",
+  "gateways.retrying": "재시도 중",
   "gateways.connecting": "연결 중",
   "gateways.conns": "링크",
   "gateways.disabled": "비활성화됨",

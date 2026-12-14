@@ -20,7 +20,7 @@
   "exit.modeQualityShort": "Q",
   "exit.modeSpeed": "대역 집계",
   "exit.modeStability": "품질 우선",
-  "exit.pathHint": "예: sg-1/jp-2",
+  "exit.pathHint": "예: gw/node-a",
   "exit.primary": "기본:",
   "exit.q.auto": "자동",
   "exit.q.badExtra": "지연 여유",

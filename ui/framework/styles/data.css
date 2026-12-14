@@ -7,7 +7,7 @@
 .hy-detail.plain{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px 20px;padding:0;border:none;border-radius:0;background:none}
 .hy-detail.plain .hy-detail-item{gap:4px}
 .hy-detail.plain .hy-detail-label,.hy-field-label{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
-.hy-detail.plain .hy-detail-value{font-family:var(--font);font-size:13px;word-break:normal}
+.hy-detail.plain .hy-detail-value{font-family:var(--font);font-size:13px;word-break:normal;overflow-wrap:anywhere}
 .hy-field-label{margin-bottom:4px}
 
 /* ====== KeyValueList ====== */
