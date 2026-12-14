@@ -146,6 +146,8 @@ type trayMenu struct {
 	menu   *application.Menu
 	state  *application.MenuItem
 	toggle *application.MenuItem
+	open   *application.MenuItem
+	quit   *application.MenuItem
 	sh     *shell
 
 	mu sync.Mutex
@@ -158,9 +160,9 @@ func newTrayMenu(app *application.App, sh *shell) *trayMenu {
 	t.state = t.menu.Add("hy2scale").SetEnabled(false)
 	t.menu.AddSeparator()
 	t.toggle = t.menu.Add(tr("connect")).OnClick(func(*application.Context) { t.flip() })
-	t.menu.Add(tr("open")).OnClick(func(*application.Context) { sh.showWindow() })
+	t.open = t.menu.Add(tr("open")).OnClick(func(*application.Context) { sh.showWindow() })
 	t.menu.AddSeparator()
-	t.menu.Add(tr("quit")).OnClick(func(*application.Context) { app.Quit() })
+	t.quit = t.menu.Add(tr("quit")).OnClick(func(*application.Context) { app.Quit() })
 	return t
 }
 
@@ -198,6 +200,9 @@ func (t *trayMenu) follow(ctx context.Context, dc *ipc.Client) {
 		t.on = err == nil && (st.State.State == "on" || st.State.State == "connecting")
 		on, up := t.on, t.up
 		t.mu.Unlock()
+		// every label follows the language the window chose
+		t.open.SetLabel(tr("open"))
+		t.quit.SetLabel(tr("quit"))
 		switch {
 		case !up:
 			t.state.SetLabel(tr("serviceDown"))
