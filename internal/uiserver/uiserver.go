@@ -45,6 +45,11 @@ type Shell interface {
 type Server struct {
 	// Addr is a literal loopback IP and port. The default is 127.0.0.1:0.
 	Addr string
+	// Fallback: when Addr is taken, listen on the same IP with any port.
+	// The web view keeps a page's storage (theme, language, the welcome
+	// page seen …) by its origin, so the app asks for the same port each
+	// time and takes another only when that one is busy.
+	Fallback bool
 	// Dev disables the bootstrap key, session cookie and Host check for a local dev proxy.
 	// It must not be used with the production daemon or native shell.
 	Dev bool
@@ -87,6 +92,9 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("ui: Addr must be a literal loopback IP and port: %q", addr)
 	}
 	ln, err := net.Listen("tcp", addr)
+	if err != nil && s.Fallback {
+		ln, err = net.Listen("tcp", net.JoinHostPort(host, "0"))
+	}
 	if err != nil {
 		return err
 	}

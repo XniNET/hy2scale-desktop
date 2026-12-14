@@ -10,8 +10,11 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"hash/fnv"
 	"log"
 	"os"
+	"os/user"
 	"runtime"
 	"sync"
 	"time"
@@ -33,7 +36,7 @@ func main() {
 	defer cancel()
 	dc := ipc.NewClient(ipc.DefaultPath())
 	sh := &shell{daemon: dc}
-	srv := &uiserver.Server{Assets: ui.FS(), Daemon: dc, Shell: sh, Logf: log.Printf}
+	srv := &uiserver.Server{Addr: uiAddr(), Fallback: true, Assets: ui.FS(), Daemon: dc, Shell: sh, Logf: log.Printf}
 	if err := srv.Start(ctx); err != nil {
 		log.Fatalf("ui server: %v", err)
 	}
@@ -212,4 +215,17 @@ func (t *trayMenu) follow(ctx context.Context, dc *ipc.Client) {
 		case <-tick.C:
 		}
 	}
+}
+
+// uiAddr is the window's loopback address: the same port at every launch
+// (the web view keeps the page's storage by origin), different for each
+// account on the machine, outside the usual ephemeral ranges.
+func uiAddr() string {
+	id := ""
+	if u, err := user.Current(); err == nil {
+		id = u.Uid
+	}
+	h := fnv.New32a()
+	h.Write([]byte("hy2scale-ui/" + id))
+	return fmt.Sprintf("127.0.0.1:%d", 21000+h.Sum32()%9000)
 }
