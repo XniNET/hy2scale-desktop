@@ -340,6 +340,9 @@ func registerServiceLog() error {
 
 // install installs or updates the service, and with app the app as well.
 func install(cfg string, operators []string, app bool) error {
+	// an installed app stays one: updating only the service (the app's
+	// update bar) updates the app's parts too (the program is one file)
+	app = app || appInstalled()
 	if err := installService(cfg, operators); err != nil {
 		return err
 	}

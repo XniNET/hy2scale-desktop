@@ -86,6 +86,16 @@ func installApp() error {
 	)
 }
 
+// appInstalled: the app is installed (its entry in the list of apps).
+func appInstalled() bool {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	key.Close()
+	return true
+}
+
 // removeApp takes the installed app away but its files (uninstall does
 // those): its running windows, the shortcuts and the entry.
 func removeApp() error {
