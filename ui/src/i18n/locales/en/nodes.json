@@ -289,5 +289,8 @@
   "net.cc.note": "Direct routes only; relayed routes use BBR.",
   "net.cc.now": "Sending now",
   "net.cc.via": "via {{name}}",
+  "net.cc.relayForward": "forwarded",
+  "net.cc.relayTerminate": "per hop",
+  "net.cc.hop": "this hop {{mode}}",
   "net.cc.changed": "Last changed by {{by}} · {{time}}"
 }

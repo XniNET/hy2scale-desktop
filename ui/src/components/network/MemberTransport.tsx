@@ -84,7 +84,13 @@ export function MemberTransportInfo({ n, device }: { n: ClientNetwork; device: s
     if (p?.path) via = p.path.replace(/\/@[^/]*$/, '') || via;
     return t('net.cc.via', { name: via });
   };
-  const active = [...new Set(view.active.map((a) => [a.route ? route(a.route) : '', names.mode(a.mode)].filter(Boolean).join(' · ')))];
+  const relay = (r?: string) => (r === 'terminate' ? t('net.cc.relayTerminate') : r === 'forward' ? t('net.cc.relayForward') : '');
+  const active = [...new Set(view.active.map((a) => [
+    a.route ? route(a.route) : '',
+    names.mode(a.mode),
+    relay(a.relay),
+    a.hop ? t('net.cc.hop', { mode: names.mode(a.hop) }) : '',
+  ].filter(Boolean).join(' · ')))];
   return (
     <div className="mcc-info" data-testid="member-cc-info">
       <div className="mcc-line"><span>{t('net.cc.upload')}</span><b>{names.setting(view.send, t('nodes.bbrDeviceDefault'))}</b></div>

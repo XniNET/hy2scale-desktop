@@ -289,5 +289,8 @@
   "net.cc.note": "직접 연결에만 적용되며, 중계 시에는 BBR을 사용합니다.",
   "net.cc.now": "현재 전송",
   "net.cc.via": "{{name}} 경유",
+  "net.cc.relayForward": "패킷 전달",
+  "net.cc.relayTerminate": "구간별 전달",
+  "net.cc.hop": "이 구간 {{mode}}",
   "net.cc.changed": "마지막 변경: {{by}} · {{time}}"
 }

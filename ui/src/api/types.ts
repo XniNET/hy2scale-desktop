@@ -459,7 +459,14 @@ export interface MemberCongestionView {
   updated_at: string | null;
   updated_by: string;
   /** this device's sending now, per live connection: route "direct", "room:<node>", "member:<device>", "custom:<path>" */
-  active: { route: string; mode: string }[];
+  active: {
+    route: string;
+    mode: string;
+    /** a member relay or custom route: how this device's first hop carries it */
+    relay?: 'forward' | 'terminate';
+    /** terminate: how this device sends its own hop */
+    hop?: string;
+  }[];
   /** this device's outbound BBR profile ("" = standard) */
   profile: BBRProfile;
 }

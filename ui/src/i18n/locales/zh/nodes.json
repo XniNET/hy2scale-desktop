@@ -289,5 +289,8 @@
   "net.cc.note": "仅直连时生效，经中继时用 BBR。",
   "net.cc.now": "当前发送",
   "net.cc.via": "经 {{name}}",
+  "net.cc.relayForward": "包转发",
+  "net.cc.relayTerminate": "逐段转发",
+  "net.cc.hop": "本段 {{mode}}",
   "net.cc.changed": "上次修改：{{by}} · {{time}}"
 }
