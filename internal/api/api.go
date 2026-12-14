@@ -51,6 +51,9 @@ type Status struct {
 	// PublicIP: this device's public addresses when it connects directly
 	// (the exit address of direct connections).
 	PublicIP PublicIP `json:"public_ip"`
+	// ConfigRevision: the revision of the configuration now (GET
+	// /v1/config), so that every window sees a change made elsewhere.
+	ConfigRevision string `json:"config_revision"`
 }
 
 // PublicIP: public addresses per family; a family not found is left out.

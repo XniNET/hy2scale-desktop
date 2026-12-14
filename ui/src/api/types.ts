@@ -105,6 +105,8 @@ export interface Status {
   gateways: GatewayStatus[];
   traffic: TrafficNow;
   reconcile: ReconcileStats;
+  /** the configuration's revision now (GET /config); older daemons leave it out */
+  config_revision?: string;
 }
 
 export interface System {

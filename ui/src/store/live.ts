@@ -3,8 +3,9 @@
 // changes, log lines as they come and, while a page asks for them, the
 // flows. Pages read it with useLive(selector); nothing polls.
 import { create } from 'zustand';
-import type { Flows, LiveEvent, LogEntry, Status, Tree } from '@/api';
+import type { ConfigDoc, Flows, LiveEvent, LogEntry, Status, Tree } from '@/api';
 import { getLogs, getTraffic } from '@/api';
+import { queryClient } from '@/queryClient';
 import { TrafficHistory } from './traffic';
 
 const LOG_MAX = 2000;
@@ -64,6 +65,16 @@ async function prime() {
   } catch { /* the stream will say why */ }
 }
 
+/** The configuration changed elsewhere (another window, the tray, the
+ * command-line tool): fetch it again, so that every window shows it. */
+function followConfig(revision?: string) {
+  if (!revision) return;
+  const doc = queryClient.getQueryData<ConfigDoc>(['config']);
+  if (doc && doc.revision !== revision && !queryClient.isFetching({ queryKey: ['config'] })) {
+    void queryClient.invalidateQueries({ queryKey: ['config'] });
+  }
+}
+
 function onEvent(ev: LiveEvent) {
   switch (ev.type) {
     case 'status': {
@@ -73,6 +84,7 @@ function onEvent(ev: LiveEvent) {
       trafficHistory.add(Math.floor(at / 1000), up_rate, down_rate);
       useLive.setState({ status: ev.data, connected: true, daemonDown: false, daemonError: undefined, at });
       if (first || !primed) prime();
+      followConfig(ev.data.config_revision);
       break;
     }
     case 'tree':

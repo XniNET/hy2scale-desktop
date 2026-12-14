@@ -108,6 +108,8 @@ type Control struct {
 
 	mu         sync.Mutex // committed file and control-plane mutations
 	file       *File
+	revFile    *File  // the file rev was worked out for
+	rev        string // its revision (configRevision)
 	eventSlots chan struct{}
 	overlay    overlayControl
 	rendezvous rendezvousControl
@@ -171,6 +173,7 @@ func (k *Control) Status() api.Status {
 	s := api.Status{Version: Version, CoreVersion: engine.CoreVersion, Started: k.started,
 		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
 	s.Name = k.c.Engine().Config().Name
+	s.ConfigRevision = k.configRevision()
 	s.PacketRoutes = k.c.PacketRoutes()
 	s.Capture = summarize(k.c.Capture(), k.c.Engine().Config())
 	if s.State.State == client.StateOff {
@@ -310,6 +313,21 @@ func (k *Control) system() api.System {
 func revision(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:6])
+}
+
+// configRevision is the revision of the configuration now; it is worked
+// out again only after the file changed (every change replaces k.file).
+func (k *Control) configRevision() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.revFile != k.file {
+		doc, err := k.doc(k.file)
+		if err != nil {
+			return ""
+		}
+		k.revFile, k.rev = k.file, doc.Revision
+	}
+	return k.rev
 }
 
 func (k *Control) configDoc() (api.ConfigDoc, error) {
