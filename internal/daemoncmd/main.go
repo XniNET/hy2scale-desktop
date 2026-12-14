@@ -75,8 +75,14 @@ func Main() {
 				log.Fatalf("allow: %v", err)
 			}
 			return
-		case "uninstall":
-			if err := uninstall(); err != nil {
+		case "uninstall": // hy2scaled uninstall [-purge] [-userdata DIR]...
+			fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
+			purge := fs.Bool("purge", false, "delete the configuration and data too")
+			var userData operatorFlags
+			fs.Var(&userData, "userdata", "a user's own data folder to delete with -purge (repeatable)")
+			keep := fs.Uint("keep", 0, "a process of the app not to end (the uninstall window)")
+			fs.Parse(os.Args[2:])
+			if err := uninstall(uninstallOptions{purge: *purge, userData: userData, keep: uint32(*keep)}); err != nil {
 				log.Fatalf("uninstall: %v", err)
 			}
 			return

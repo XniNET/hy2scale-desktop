@@ -137,7 +137,7 @@ func unloadService() error {
 }
 
 // uninstall stops the job and removes it (the configuration stays).
-func uninstall() error {
+func uninstall(uninstallOptions) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("uninstall needs root")
 	}

@@ -45,6 +45,9 @@ type shell struct {
 	// replaced: this copy took over from an older one ("installed" or
 	// "portable"; secondInstance)
 	replaced string
+	// uninstalling: this is the uninstall window (runUninstaller); purged:
+	// its uninstall deleted the data too
+	uninstalling, purged bool
 }
 
 // Info is the shell's state for the front end.
@@ -168,6 +171,26 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			return nil, err
 		}
 		return s.Info(), nil
+	case "uninstall":
+		// the uninstall window: everything as administrator, steps shown
+		var a struct {
+			Purge bool `json:"purge"`
+		}
+		_ = json.Unmarshal(args, &a)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		s.step("auth")
+		err = runElevatedOn(s.stepLine, self, uninstallArgs(a.Purge)...)
+		s.finish(err)
+		if err != nil {
+			return nil, err
+		}
+		s.purged = a.Purge
+		return nil, nil
 	case "keep-installed":
 		// the upgrade declined: the installed app again
 		return nil, s.keepInstalled()
@@ -271,6 +294,10 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		return nil, nil
 	case "hide":
+		if s.uninstalling { // the uninstall window closes for good
+			go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
+			return nil, nil
+		}
 		s.win.Hide()
 		return nil, nil
 	case "quit":

@@ -38,6 +38,7 @@ const RulesPage = page(() => import('@/pages/RulesPage'));
 const ActivityPage = page(() => import('@/pages/ActivityPage'));
 const SettingsPage = page(() => import('@/pages/SettingsPage'));
 const TrayPage = page(() => import('@/pages/TrayPage'));
+const UninstallPage = page(() => import('@/pages/UninstallPage'));
 
 export default function App() {
   const daemonDown = useLive((s) => s.daemonDown);
@@ -63,9 +64,11 @@ export default function App() {
   // Before the main window's layout: a bar with the window's controls only
   // (the app's window has no frame of its own on Windows).
   const bare = (body: React.ReactNode) => (inAppWindow()
-    ? <div className="win-shell"><WindowBar bare /><div className="win-bare">{body}</div></div>
+    ? <div className="win-shell"><WindowBar bare fixed={path === '/uninstall'} /><div className="win-bare">{body}</div></div>
     : <>{body}</>);
   const done = (to?: string) => navigate(to ?? '/overview', { replace: true });
+  // uninstall.exe's window
+  if (path === '/uninstall') return bare(<Suspense fallback={null}><UninstallPage /></Suspense>);
   // a newer copy took over from the running installed app: upgrade it?
   // (first; the installed app runs the first-run page itself if due)
   if (info?.replaced === 'installed' && path !== '/welcome') return bare(<WelcomePage upgrade onDone={done} />);
@@ -76,6 +79,11 @@ export default function App() {
     if (!info) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
     const entry = new URLSearchParams(search).get('entry') ?? undefined;
     return bare(<WelcomePage replay={path === '/welcome' && !entry} entry={entry} onDone={done} />);
+  }
+  // no service at all (an uninstall took it, or a first run left early):
+  // the first page again, with the ways to run (or the service on macOS)
+  if (daemonDown && info && !info.service.installed && path !== '/welcome') {
+    return bare(<WelcomePage entry="service" onDone={done} />);
   }
   if (daemonDown) return bare(<ServiceGate />);
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);

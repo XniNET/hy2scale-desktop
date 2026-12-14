@@ -79,3 +79,12 @@ func (o *operatorFlags) Set(v string) error {
 	*o = append(*o, v)
 	return nil
 }
+
+// uninstallOptions: purge deletes the configuration and data too, and
+// the user's own data folders named (the app's window keeps its settings
+// there).
+type uninstallOptions struct {
+	purge    bool
+	userData []string
+	keep     uint32 // a process of the app left running (the uninstall window)
+}

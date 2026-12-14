@@ -51,6 +51,8 @@ const Cap = ({ d }: { d: string }) => (
 interface Props {
   /** Only the window's own controls (service gate, start-up). */
   bare?: boolean;
+  /** a window of fixed size (the uninstall window): no maximise */
+  fixed?: boolean;
   layout?: Layout;
   active?: string;
   onNavigate?: (key: string) => void;
@@ -64,7 +66,7 @@ interface Props {
  * (tabs layout) or the search field in the middle (console layout). Empty
  * parts of the bar move the window.
  */
-export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
+export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
   const { mac, win } = usePlatform();
   const crumbs = useCrumbs();
@@ -309,7 +311,7 @@ export default function WindowBar({ bare, layout = 'tabs', active, onNavigate = 
       {win && (
         <div className="wb-caps">
           <HoverTip label={t('window.minimise')}><button type="button" onClick={windowMinimise} aria-label={t('window.minimise')}><Cap d="M0 5.5h10" /></button></HoverTip>
-          <HoverTip label={t('window.maximise')}><button type="button" onClick={windowMaximise} aria-label={t('window.maximise')}><Cap d="M.5.5h9v9h-9z" /></button></HoverTip>
+          {!fixed && <HoverTip label={t('window.maximise')}><button type="button" onClick={windowMaximise} aria-label={t('window.maximise')}><Cap d="M.5.5h9v9h-9z" /></button></HoverTip>}
           <HoverTip label={t('window.close')}><button type="button" className="close" onClick={windowClose} aria-label={t('window.close')}><Cap d="M0 0l10 10M10 0L0 10" /></button></HoverTip>
         </div>
       )}

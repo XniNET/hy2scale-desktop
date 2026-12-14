@@ -13,11 +13,13 @@ const STEPS = ['auth', 'prepare', 'stop', 'copy', 'register', 'start', 'app'];
  * it fills as the steps go by, says the current one, and lists them all
  * on hover.
  */
-export default function InstallButton({ running, withApp, onClick, disabled, className, testId, tip, children }: {
+export default function InstallButton({ running, withApp, steps: own, onClick, disabled, className, testId, tip, children }: {
   /** this button's install is under way */
   running: boolean;
   /** the app is installed too (its last step) */
   withApp?: boolean;
+  /** the steps, when not an install's (an uninstall) */
+  steps?: string[];
   onClick: () => void;
   disabled?: boolean;
   className?: string;
@@ -29,7 +31,7 @@ export default function InstallButton({ running, withApp, onClick, disabled, cla
   const { t } = useTranslation();
   const install = useLive((s) => s.install);
   const seen = running ? install?.steps ?? ['auth'] : [];
-  const steps = STEPS.filter((s) => (s === 'stop' ? seen.includes('stop') : s === 'app' ? withApp || seen.includes('app') : true));
+  const steps = own ?? STEPS.filter((s) => (s === 'stop' ? seen.includes('stop') : s === 'app' ? withApp || seen.includes('app') : true));
   const current = seen[seen.length - 1] ?? 'auth';
   const at = Math.max(0, steps.indexOf(current));
   const done = running && install?.end === 'done';

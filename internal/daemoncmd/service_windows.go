@@ -524,7 +524,7 @@ func removeServiceBinary(path string) error {
 	}
 }
 
-func uninstall() error {
+func uninstall(opts uninstallOptions) error {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("open SCM (requires administrator): %w", err)
@@ -534,6 +534,10 @@ func uninstall() error {
 	if err != nil {
 		return err
 	}
+	progress("halt")
+	// every copy of the app first (the installed one, portable ones, whose
+	// daemons then put the system back), then the service
+	stopAllApps(opts.keep)
 	service, err := manager.OpenService(serviceName)
 	if err == nil {
 		if err := disableAndStopWindowsService(service); err != nil {
@@ -548,26 +552,82 @@ func uninstall() error {
 	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return err
 	}
-	appErr := removeApp()
-	errs := []error{appErr, removeServiceLog()}
-	if _, err := os.Stat(paths.binDir); err != nil {
-		return errors.Join(errs...)
-	}
-	// Windows does not delete a running program: this one (run as the
-	// installed app, or by uninstall.exe, which waits for it) and anything
-	// else in use go once this process has exited.
-	var later []string
-	running := runningPrograms()
-	for _, f := range []string{paths.bin, paths.wintun, paths.uninstaller, paths.oldBin, filepath.Join(paths.oldAppDir, "hy2scale.exe")} {
-		if running[strings.ToLower(filepath.Clean(f))] || removeServiceBinary(f) != nil {
-			later = append(later, f)
+	progress("remove")
+	errs := []error{removeApp(), removeServiceLog()}
+	if _, err := os.Stat(paths.binDir); err == nil {
+		// Windows does not delete a running program: run from the install
+		// folder (not by uninstall.exe, which runs a copy elsewhere), this
+		// one and what is in use go once this process has exited.
+		var later []string
+		running := runningPrograms()
+		for _, f := range []string{paths.bin, paths.wintun, paths.uninstaller, paths.oldBin, filepath.Join(paths.oldAppDir, "hy2scale.exe")} {
+			if running[strings.ToLower(filepath.Clean(f))] || removeServiceBinary(f) != nil {
+				later = append(later, f)
+			}
+		}
+		if len(later) > 0 {
+			errs = append(errs, deleteAfterExit(later, []string{paths.oldAppDir, paths.binDir}))
+		} else {
+			os.Remove(paths.oldAppDir)
+			errs = append(errs, os.Remove(paths.binDir))
 		}
 	}
-	if len(later) > 0 {
-		return errors.Join(append(errs, deleteAfterExit(later, []string{paths.oldAppDir, paths.binDir}))...)
+	if opts.purge {
+		progress("purge")
+		errs = append(errs, os.RemoveAll(paths.dataDir))
+		for _, dir := range opts.userData {
+			// only a folder of ours (the window's own data may still be in
+			// use: the app deletes it again once it has closed)
+			if filepath.IsAbs(dir) && strings.EqualFold(filepath.Base(dir), "hy2scale") {
+				os.RemoveAll(dir)
+			}
+		}
 	}
-	os.Remove(paths.oldAppDir)
-	return errors.Join(append(errs, os.Remove(paths.binDir))...)
+	forgetOwnCopy(paths)
+	return errors.Join(errs...)
+}
+
+// stopAllApps ends every copy of the app but this process, the one that
+// started it and keep (the uninstall window).
+func stopAllApps(keep uint32) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(snap)
+	self, parent := uint32(os.Getpid()), uint32(os.Getppid())
+	var entry windows.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err := windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
+		if entry.ProcessID == self || entry.ProcessID == parent || entry.ProcessID == keep ||
+			!strings.HasPrefix(name, "hy2scale") || !strings.HasSuffix(name, ".exe") {
+			continue
+		}
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, entry.ProcessID); err == nil {
+			if windows.TerminateProcess(h, 0) == nil {
+				windows.WaitForSingleObject(h, 5000)
+			}
+			windows.CloseHandle(h)
+		}
+	}
+}
+
+// forgetOwnCopy: run as the copy uninstall.exe made outside the install
+// folder, this program (and its folder) go at the next restart.
+func forgetOwnCopy(paths servicePaths) {
+	self, err := os.Executable()
+	if err != nil || strings.HasPrefix(strings.ToLower(filepath.Clean(self)), strings.ToLower(paths.binDir)+`\`) {
+		return
+	}
+	if !strings.HasPrefix(strings.ToLower(filepath.Base(filepath.Dir(self))), "hy2scale-uninstall") {
+		return
+	}
+	for _, f := range []string{self, filepath.Dir(self)} {
+		if name, err := windows.UTF16PtrFromString(f); err == nil {
+			windows.MoveFileEx(name, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
+		}
+	}
 }
 
 // deleteAfterExit removes files and then their (empty) folders, in
@@ -593,8 +653,10 @@ func deleteAfterExit(files, dirs []string) error {
 	cmdExe := filepath.Join(sys, "cmd.exe")
 	c := exec.Command(cmdExe)
 	c.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NO_WINDOW,
+		HideWindow: true,
+		// a console of its own, hidden, which ping shares (detached, cmd
+		// had none and ping opened a visible one)
+		CreationFlags: windows.CREATE_NO_WINDOW,
 		CmdLine:       fmt.Sprintf(`"%s" /d /c "%s -n 6 127.0.0.1 >nul%s"`, cmdExe, filepath.Join(sys, "PING.EXE"), script),
 	}
 	return c.Start()

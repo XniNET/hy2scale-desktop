@@ -72,7 +72,7 @@ interface Env {
  * the service (it is kept there).
  */
 function stepsFor(entry?: string, notes?: boolean): Step[] {
-  if (entry === 'run') return ['basics'];
+  if (entry === 'run' || entry === 'service') return ['basics'];
   if (notes) return ['notes'];
   return ['basics', 'device', 'start'];
 }
@@ -157,7 +157,7 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
   // shrink and rise together while the settings open up under them;
   // settled: the plain page. The banner's entry skips the intro.
   const [phase, setPhase] = useState<'intro' | 'settling' | 'settled'>(() =>
-    (reduced() || entry === 'run' ? 'settled' : 'intro'));
+    (reduced() || entry === 'run' || entry === 'service' ? 'settled' : 'intro'));
   const bodyRef = useRef<HTMLDivElement>(null);
   const settle = () => {
     if (phase !== 'intro') return;

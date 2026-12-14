@@ -36,6 +36,15 @@ func main() {
 		runDaemon()
 		return
 	}
+	// uninstall.exe's window, and its clean-up after it (Windows)
+	if len(os.Args) > 1 && os.Args[1] == "--uninstall-ui" {
+		runUninstaller()
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--clean-up-after" {
+		cleanUp(os.Args[2:])
+		return
+	}
 	waitAfter(os.Args[1:]) // the app that installed (or handed over to) this one exits first
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
