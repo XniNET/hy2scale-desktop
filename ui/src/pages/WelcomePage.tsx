@@ -151,20 +151,14 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     setPhase('settling');
   };
   // the notes open with what the version brings in numbers; just before
-  // the content comes, that line gives way to "what changed"
-  const [summary, setSummary] = useState<'shown' | 'out' | 'gone'>(steps[0] === 'notes' ? 'shown' : 'gone');
+  // the content comes, that line crossfades to "what changed"
+  const [swapped, setSwapped] = useState(steps[0] !== 'notes');
   useEffect(() => {
-    if (phase !== 'intro' && summary !== 'gone') setSummary('gone');
-  }, [phase, summary]);
-  useEffect(() => {
-    if (phase !== 'intro' || summary === 'gone') return;
-    if (summary === 'shown') {
-      const id = window.setTimeout(() => setSummary('out'), NOTES_HOLD_MS - SWAP_MS - 220);
-      return () => window.clearTimeout(id);
-    }
-    const id = window.setTimeout(() => setSummary('gone'), 220);
+    if (swapped) return;
+    if (phase !== 'intro') { setSwapped(true); return; }
+    const id = window.setTimeout(() => setSwapped(true), NOTES_HOLD_MS - SWAP_MS);
     return () => window.clearTimeout(id);
-  }, [phase, summary]);
+  }, [phase, swapped]);
   // timed from the phase's start: other renders on the way do not restart it
   useEffect(() => {
     if (phase === 'intro') {
@@ -337,7 +331,13 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     added ? t('welcome.notesAdded', { count: added }) : '',
     fixed ? t('welcome.notesFixed', { count: fixed }) : '',
   ].filter(Boolean).join(t('welcome.notesJoin'));
-  const subtitle = step === 'notes' && summary !== 'gone' && counts ? counts : words[step][1];
+  // the two lines share one place; the counts give way to "what changed"
+  const subtitle = step === 'notes' && counts ? (
+    <span className={clsx('wel-swap', swapped && 'on')}>
+      <span className="wel-swap-a">{counts}</span>
+      <span className="wel-swap-b" aria-hidden={!swapped}>{words.notes[1]}</span>
+    </span>
+  ) : words[step][1];
   const spin = (action: string, label: React.ReactNode) => (waiting === action ? <span className="hy-spinner sm" /> : label);
   const back = (
     <button type="button" className="wel-btn" onClick={() => go(at - 1)} disabled={busy} data-testid="welcome-back">
@@ -384,8 +384,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
           <div className="wel-mark"><AnimatedLogo size={150} /></div>
           <div className={clsx('wel-words', dir && 'swap', leaving && 'out')} key={step}>
             <h1 className="wel-title">{words[step][0]}</h1>
-            <p className={clsx('wel-text', step === 'notes' && summary === 'out' && 'fading', step === 'notes' && summary === 'gone' && 'swapped')}
-              key={summary === 'gone' ? 'changes' : 'counts'}>{subtitle}</p>
+            <p className="wel-text">{subtitle}</p>
           </div>
         </div>
         <div className="wel-body" ref={bodyRef}>

@@ -524,9 +524,13 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-settling .wel-body-in{transition:transform 1s cubic-bezier(.16,1,.3,1) .12s,opacity .6s ease .2s}
 @keyframes welLogoIn{from{opacity:0;transform:scale(.84)}}
 @keyframes welTextIn{from{opacity:0;transform:translateY(8px)}}
-/* the notes: the line with the counts fades, "what changed" comes in */
-.wel-text.fading{opacity:0;transform:translateY(-4px);transition:opacity .22s ease,transform .22s ease}
-.wel .wel-text.swapped{animation:welTextIn .45s ease both}
+/* the notes: the line with the counts crossfades to "what changed" */
+.wel-swap{display:inline-grid}
+.wel-swap>span{grid-area:1/1;transition:opacity .3s ease,transform .3s ease}
+.wel-swap-b{opacity:0;transform:translateY(6px)}
+.wel-swap.on .wel-swap-a{opacity:0;transform:translateY(-6px)}
+.wel-swap.on .wel-swap-b{opacity:1;transform:none;transition-delay:.12s}
+@media(prefers-reduced-motion:reduce){.wel-swap>span{transition:none}}
 .wel-replay{position:fixed;right:16px;bottom:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
 .wel-replay:hover{color:var(--text);border-color:var(--primary)}
 /* the dev harness: the scenarios a replay can play */
