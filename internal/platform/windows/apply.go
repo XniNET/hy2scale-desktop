@@ -74,6 +74,21 @@ func managedAddr(a netip.Addr) bool {
 	return !a.IsLinkLocalUnicast()
 }
 
+// addressOwner is the name of another adapter that has address a ("" if
+// none does).
+func addressOwner(rows []winipcfg.MibUnicastIPAddressRow, a netip.Addr, self winipcfg.LUID) string {
+	for i := range rows {
+		if rows[i].InterfaceLUID == self || rows[i].Address.Addr().Unmap() != a {
+			continue
+		}
+		if row, err := rows[i].InterfaceLUID.Interface(); err == nil && row.Alias() != "" {
+			return row.Alias()
+		}
+		return "unknown"
+	}
+	return ""
+}
+
 // syncAddrs makes the adapter's addresses equal to want.
 func syncAddrs(t *tun, want []netip.Prefix, r *platform.Report) error {
 	rows, err := winipcfg.GetUnicastIPAddressTable(windows.AF_UNSPEC)
@@ -118,6 +133,13 @@ func syncAddrs(t *tun, want []netip.Prefix, r *platform.Report) error {
 		if err := t.luid.AddIPAddress(p); err != nil && !errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) {
 			errs = append(errs, fmt.Errorf("address %s: add: %w", p, err))
 			continue
+		} else if err != nil {
+			// "already exists" for an address not on this adapter: another
+			// adapter has it (another VPN's), and Windows keeps ours off
+			if other := addressOwner(rows, p.Addr(), t.luid); other != "" {
+				errs = append(errs, fmt.Errorf("address %s is in use on another network adapter (%s)", p.Addr(), other))
+				continue
+			}
 		}
 		r.AddedAddrs = append(r.AddedAddrs, p)
 	}

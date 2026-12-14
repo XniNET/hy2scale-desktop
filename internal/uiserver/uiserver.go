@@ -257,8 +257,13 @@ func (s *Server) handler() http.Handler {
 			}
 			s.mu.Unlock()
 			if ok {
+				// kept on disk, not in memory only: when the web view's
+				// browser process fails, the window is rebuilt and loads its
+				// page again with the stored cookies (a session cookie is gone
+				// then, and every request would be refused). The value is new
+				// at each start of the app, so a stored one outlives nothing.
 				http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.session, Path: "/",
-					HttpOnly: true, SameSite: http.SameSiteStrictMode})
+					MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 				http.Redirect(w, r, to, http.StatusFound)
 				return
 			}

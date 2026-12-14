@@ -332,8 +332,14 @@ func (c *Client) applyLocked(why string, repair bool) error {
 		c.logf("repaired system state after %s: %+v", why, rep)
 	}
 	if err != nil {
+		// once per kind of failure: a lasting one (an address another
+		// adapter holds) would fill the log at every check
+		if err.Error() != c.stats.LastError {
+			c.logf("apply (%s): %v", why, err)
+		}
 		c.stats.LastError = err.Error()
-		c.logf("apply (%s): %v", why, err)
+	} else {
+		c.stats.LastError = ""
 	}
 	return err
 }
