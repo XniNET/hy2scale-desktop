@@ -30,6 +30,8 @@ type captureGuard struct {
 	tun       *ownedTun
 	installed bool
 	prefixes  []netip.Prefix
+	gid       uint32
+	reply     string // replyUplink.key of the loaded rules (reply.go)
 }
 
 var pfToken = regexp.MustCompile(`(?m)^Token\s*:\s*([0-9]+)\s*$`)
@@ -170,6 +172,8 @@ func cleanupLockedGuard() error {
 		if _, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "kill"); err != nil {
 			return err
 		}
+		// the on-link table (reply.go); a guard of an older version has none
+		_, _ = pf("", "-a", captureAnchor, "-t", replyTable, "-T", "kill")
 		refs, err := pf("", "-s", "References")
 		if err != nil {
 			return err
@@ -183,7 +187,7 @@ func cleanupLockedGuard() error {
 	return os.Remove(path)
 }
 
-func installGuard(tun string, gid uint32, prefixes []netip.Prefix) error {
+func installGuard(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink) error {
 	if err := checkGuardAttach(); err != nil {
 		return err
 	}
@@ -218,12 +222,20 @@ func installGuard(tun string, gid uint32, prefixes []netip.Prefix) error {
 		}
 		return err
 	}
+	return loadGuardRules(tun, gid, prefixes, up)
+}
+
+// loadGuardRules loads the anchor: the captured set, its on-link part,
+// the replies kept on the uplink (reply.go), then the guard itself.
+func loadGuardRules(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink) error {
 	var rules strings.Builder
 	fmt.Fprintf(&rules, "table <%s> persist { %s }\n", guardTable, strings.Join(prefixText(prefixes), ", "))
+	fmt.Fprintf(&rules, "table <%s> persist { %s }\n", replyTable, strings.Join(prefixText(onLink(prefixes, up.Nets)), ", "))
+	rules.WriteString(replyRules(up))
 	fmt.Fprintf(&rules, "pass out quick on { lo0, %s } to <%s> no state\n", tun, guardTable)
 	fmt.Fprintf(&rules, "pass out quick proto { tcp, udp } to <%s> group = %d no state\n", guardTable, gid)
 	fmt.Fprintf(&rules, "block drop out quick to <%s>\n", guardTable)
-	_, err = pf(rules.String(), "-a", captureAnchor, "-f", "-")
+	_, err := pf(rules.String(), "-a", captureAnchor, "-f", "-")
 	return err
 }
 
@@ -263,10 +275,22 @@ func (p *darwinPlatform) SyncCaptureGuard(t platform.Tun, prefixes []netip.Prefi
 		if !p.guard.installed {
 			return errors.New("capture guard: remove failed installation before retrying")
 		}
+		up := p.currentReplyUplink()
+		if up.key() != p.guard.reply {
+			// another uplink, gateway or network: the reply rules change
+			if err := loadGuardRules(tun.name, p.guard.gid, wanted, up); err != nil {
+				return err
+			}
+			p.guard.prefixes, p.guard.reply = wanted, up.key()
+			return nil
+		}
 		if slices.Equal(p.guard.prefixes, wanted) {
 			return nil
 		}
 		if _, err := pf(strings.Join(prefixText(wanted), "\n")+"\n", "-a", captureAnchor, "-t", guardTable, "-T", "replace", "-f", "-"); err != nil {
+			return err
+		}
+		if _, err := pf(strings.Join(prefixText(onLink(wanted, up.Nets)), "\n")+"\n", "-a", captureAnchor, "-t", replyTable, "-T", "replace", "-f", "-"); err != nil {
 			return err
 		}
 		p.guard.prefixes = wanted
@@ -290,11 +314,12 @@ func (p *darwinPlatform) SyncCaptureGuard(t platform.Tun, prefixes []netip.Prefi
 	if err := cleanupLockedGuard(); err != nil {
 		return err
 	}
-	if err := installGuard(tun.name, gid, wanted); err != nil {
+	up := p.currentReplyUplink()
+	if err := installGuard(tun.name, gid, wanted, up); err != nil {
 		return err
 	}
 	p.guard.installed = true
-	p.guard.prefixes = wanted
+	p.guard.prefixes, p.guard.gid, p.guard.reply = wanted, gid, up.key()
 	return nil
 }
 
