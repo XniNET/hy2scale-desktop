@@ -88,3 +88,9 @@ type uninstallOptions struct {
 	userData []string
 	keep     uint32 // a process of the app left running (the uninstall window)
 }
+
+// listFlags collects a repeated flag's values as they are.
+type listFlags []string
+
+func (l *listFlags) String() string     { return strings.Join(*l, ",") }
+func (l *listFlags) Set(v string) error { *l = append(*l, v); return nil }

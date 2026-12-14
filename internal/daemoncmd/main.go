@@ -78,7 +78,7 @@ func Main() {
 		case "uninstall": // hy2scaled uninstall [-purge] [-userdata DIR]...
 			fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
 			purge := fs.Bool("purge", false, "delete the configuration and data too")
-			var userData operatorFlags
+			var userData listFlags
 			fs.Var(&userData, "userdata", "a user's own data folder to delete with -purge (repeatable)")
 			keep := fs.Uint("keep", 0, "a process of the app not to end (the uninstall window)")
 			fs.Parse(os.Args[2:])
