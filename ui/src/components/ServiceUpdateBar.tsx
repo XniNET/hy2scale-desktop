@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, IconRotateCw, toast } from '@hy2scale/ui';
 import { getShellInfo, shellAction } from '@/api';
+import { showServiceError } from '@/components/ServiceError';
 
 /** Shown above the page while the running service is not the app's version. */
 export default function ServiceUpdateBar() {
@@ -18,7 +19,7 @@ export default function ServiceUpdateBar() {
       toast.success(t('service.updated'));
       await qc.invalidateQueries({ queryKey: ['shell'] });
     } catch (e) {
-      toast.error(String((e as Error).message || e));
+      showServiceError(e);
     } finally {
       setBusy(false);
     }

@@ -161,5 +161,7 @@
   "welcome.use.nodes": "노드로 연결",
   "welcome.use.nodesText": "hy2scale 게이트웨이를 추가해 인터넷 트래픽을 그 노드로 내보냅니다.",
   "welcome.use.members": "내 기기 연결",
-  "welcome.use.membersText": "기기마다 고정된 사설 주소를 주고, 어디에 있든 같은 로컬 네트워크처럼 서로 접속합니다."
+  "welcome.use.membersText": "기기마다 고정된 사설 주소를 주고, 어디에 있든 같은 로컬 네트워크처럼 서로 접속합니다.",
+  "service.failed": "서비스 작업 실패",
+  "service.needAdmin": "관리자 권한이 필요합니다. 시스템 권한 요청을 허용하거나 관리자 권한으로 hy2scale을 실행하세요."
 }

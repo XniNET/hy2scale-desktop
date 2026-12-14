@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, DetailGrid, IconFolderOpen, IconRotateCw, IconTrash, SectionDivider, toast, useConfirm } from '@hy2scale/ui';
 import { getShellInfo, getSystem, shellAction } from '@/api';
+import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
 import { fmtClock, fmtSince } from '@/utils/time';
 
@@ -22,7 +23,7 @@ export default function ServiceTab() {
       toast.success(t(done));
       await qc.invalidateQueries({ queryKey: ['shell'] });
     } catch (e) {
-      toast.error(String((e as Error).message || e));
+      showServiceError(e);
     } finally {
       setBusy('');
     }

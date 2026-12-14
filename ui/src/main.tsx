@@ -11,6 +11,7 @@ import '@/styles/index.css';
 import '@/i18n';
 import { queryClient } from './queryClient';
 import { startLive } from '@/store/live';
+import ServiceErrorDialog from '@/components/ServiceError';
 import App from './App';
 import { installWindowDrag } from '@/shell/native';
 
@@ -59,6 +60,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <ToastBridge />
             <UiLabels>
               <App />
+              <ServiceErrorDialog />
             </UiLabels>
           </ConfirmProvider>
         </ToastProvider>

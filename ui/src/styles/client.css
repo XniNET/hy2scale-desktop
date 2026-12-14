@@ -44,3 +44,7 @@
 .svc-err{font-family:var(--mono);font-size:11px;color:var(--text-muted);background:var(--bg);border-radius:var(--radius-sm);padding:8px 10px;word-break:break-all}
 .svc-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
 .app-boot{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+
+/* a failed service action: the reason, then the system's own words */
+.svc-error p{margin:0 0 10px;font-size:13px;color:var(--text)}
+.svc-error-detail{margin:0;padding:10px 12px;border-radius:var(--radius-sm);background:var(--code-bg,var(--surface-hover));font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;color:var(--text-secondary)}

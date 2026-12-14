@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, toast, IconPower, IconRotateCw, IconShield } from '@hy2scale/ui';
+import { Button, IconPower, IconRotateCw, IconShield } from '@hy2scale/ui';
 import { getShellInfo, shellAction } from '@/api';
+import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -26,7 +27,7 @@ export default function ServiceGate() {
       await shellAction(action);
       await refetch();
     } catch (e: any) {
-      toast.error(String(e.message || e));
+      showServiceError(e);
     } finally {
       setBusy(false);
     }
