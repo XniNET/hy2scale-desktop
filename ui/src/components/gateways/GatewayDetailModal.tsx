@@ -16,6 +16,19 @@ interface Props {
   onEdit: (row: GatewayRow, anchor: { x: number; y: number }) => void;
 }
 
+const profileKey: Record<string, string> = {
+  standard: 'nodes.bbrStandard', conservative: 'nodes.bbrConservative', aggressive: 'nodes.bbrAggressive',
+};
+
+/** GatewayStatus.send ("bbr", "bbr (conservative)", "brutal 8 Mbps") as shown. */
+function sendLabel(t: (k: string) => string, send: string): string {
+  const brutal = send.match(/^brutal (.+)$/);
+  if (brutal) return `Brutal ${brutal[1]}`;
+  const bbr = send.match(/^bbr(?: \((\w+)\))?$/);
+  if (bbr) return bbr[1] ? `BBR (${profileKey[bbr[1]] ? t(profileKey[bbr[1]]) : bbr[1]})` : 'BBR';
+  return send;
+}
+
 /** A gateway's state, as the row and more. */
 export default function GatewayDetailModal({ open, onClose, animateFrom, row, onRetry, onEdit }: Props) {
   const { t } = useTranslation();
@@ -39,6 +52,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
       ? <span title={t('nodes.restrictedTitle')}><Badge variant="muted" className="badge-restricted">{t('nodes.restricted')}</Badge></span>
       : <span title={t('nodes.invisibleTitle')}><Badge variant="muted">{t('nodes.full')}</Badge></span>]);
     items.push([t('punch.state.connected'), up ? (st?.punched ? t('app.yes') : t('app.no')) : '—']);
+    items.push([t('gateways.send'), up && st?.send ? sendLabel(t, st.send) : '—']);
     items.push([t('gateways.since'), up ? fmtSince(st?.since) : '—']);
     items.push([t('nodes.detail.conns'), up && st?.conns ? `${st.conns_up ?? 0}/${st.conns}` : '—']);
     const ms = st?.latency_ms ?? 0;

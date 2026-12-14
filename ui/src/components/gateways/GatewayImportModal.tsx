@@ -45,12 +45,15 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
       const addr = joinAddr(h.host, h.port);
       // what a gateway entry has no field for
       const ignored = [...h.unsupportedNotes];
-      if (h.upMbps || h.downMbps) ignored.push('bandwidth');
       if (h.fastOpen) ignored.push('fastopen');
       if (h.pinSHA256) ignored.push('pinSHA256');
       return {
         kind: 'hy2', punchUnreachable: false, ignored,
-        entry: { name: cleanName(h.name) || cleanName(h.host.replace(/^\[|\]$/g, '')), addrs: [addr], password: h.password, sni: h.sni || undefined, insecure: h.insecure || undefined },
+        entry: {
+          name: cleanName(h.name) || cleanName(h.host.replace(/^\[|\]$/g, '')), addrs: [addr], password: h.password, sni: h.sni || undefined, insecure: h.insecure || undefined,
+          max_tx: h.upMbps ? Math.round(h.upMbps * 125000) : undefined,
+          max_rx: h.downMbps ? Math.round(h.downMbps * 125000) : undefined,
+        },
       };
     }
     const l = p.link;
@@ -110,6 +113,8 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
               <KeyValue label={t('nodes.password')} mono>{e.password ? mask(e.password) : '—'}</KeyValue>
               {e.sni && <KeyValue label={t('nodes.sni')} mono>{e.sni}</KeyValue>}
               <KeyValue label={t('nodes.skipVerify')}>{e.insecure ? '✓' : '—'}</KeyValue>
+              {e.max_tx !== undefined && <KeyValue label={t('nodes.upload')}>{`${Math.round(e.max_tx / 125000)} Mbps`}</KeyValue>}
+              {e.max_rx !== undefined && <KeyValue label={t('nodes.download')}>{`${Math.round(e.max_rx / 125000)} Mbps`}</KeyValue>}
               {e.punch && <KeyValue label={t('nodes.addrPunch')} mono>{e.punch.signal.join(', ')}</KeyValue>}
             </KeyValueList>
             {plan.punchUnreachable && <Hint className="hint-gap">{t('nodes.importPunchUnreachable')}</Hint>}

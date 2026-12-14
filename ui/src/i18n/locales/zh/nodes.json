@@ -269,5 +269,13 @@
   "net.publicIPv4": "公网 IPv4",
   "net.publicIPv6": "公网 IPv6",
   "nodes.canvas.preset.layered-lr": "分层（横向）",
-  "nodes.canvas.preset.ring": "环形"
+  "nodes.canvas.preset.ring": "环形",
+  "nodes.brutal": "Brutal",
+  "nodes.upload": "上传 (Mbps)",
+  "nodes.download": "下载 (Mbps)",
+  "nodes.bbrProfileUp": "BBR 档位（上行）",
+  "nodes.bbrDeviceDefault": "跟随本机",
+  "nodes.bbrStandard": "标准",
+  "nodes.bbrConservative": "温和",
+  "nodes.bbrAggressive": "激进"
 }

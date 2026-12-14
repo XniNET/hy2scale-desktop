@@ -63,5 +63,7 @@
   "settings.unsaved": "Unsaved changes",
   "settings.revert": "Revert",
   "settings.blockDoh": "Block encrypted DNS",
-  "settings.blockDohHint": "Refuses DoH/DoT to well-known resolvers so domain rules apply."
+  "settings.blockDohHint": "Refuses DoH/DoT to well-known resolvers so domain rules apply.",
+  "settings.bbrProfile": "Outbound BBR profile",
+  "settings.bbrProfileDesc": "Directions sent without Brutal"
 }

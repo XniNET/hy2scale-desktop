@@ -30,8 +30,34 @@ type Gateway struct {
 	SNI      string `yaml:"sni,omitempty" json:"sni,omitempty"`
 	Insecure bool   `yaml:"insecure,omitempty" json:"insecure,omitempty"`
 	CA       string `yaml:"ca,omitempty" json:"ca,omitempty"`
+	// MaxTx, MaxRx: Brutal rates in bytes/s for this device's upload and
+	// download on this gateway's connection. 0 (not set) sends none for
+	// that direction: hysteria then uses BBR there, as on hy2scale nodes.
+	MaxTx uint64 `yaml:"max_tx,omitempty" json:"max_tx,omitempty"`
+	MaxRx uint64 `yaml:"max_rx,omitempty" json:"max_rx,omitempty"`
+	// BBRProfile: the BBR profile of this device's upload when it is not
+	// sent with Brutal ("" = the device's, Config.BBRProfile).
+	BBRProfile string `yaml:"bbr_profile,omitempty" json:"bbr_profile,omitempty"`
 	// Disabled: configured but not joined.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+}
+
+// ValidBBRProfile: a BBR profile name hysteria knows ("" = the default).
+func ValidBBRProfile(p string) bool {
+	switch p {
+	case "", "standard", "conservative", "aggressive":
+		return true
+	}
+	return false
+}
+
+// BBRProfileFor is the BBR profile g's connection sends with where it
+// does not send with Brutal: the gateway's own, else this device's.
+func (c *Config) BBRProfileFor(g Gateway) string {
+	if g.BBRProfile != "" {
+		return g.BBRProfile
+	}
+	return c.BBRProfile
 }
 
 // PunchConfig enables a punched connection after direct addresses fail.
@@ -75,6 +101,10 @@ type Config struct {
 	DNS          *DNSConfig    `yaml:"dns,omitempty" json:"dns,omitempty"`
 	Proxy        *ProxyConfig  `yaml:"proxy,omitempty" json:"proxy,omitempty"`
 	PacketRoutes []PacketRoute `yaml:"packet_routes,omitempty" json:"packet_routes,omitempty"`
+	// BBRProfile: the BBR profile this device sends with on every gateway
+	// connection not sent with Brutal and without a profile of its own
+	// ("" = standard).
+	BBRProfile string `yaml:"bbr_profile,omitempty" json:"bbr_profile,omitempty"`
 }
 
 type PacketRoute struct {
@@ -118,6 +148,9 @@ func (c *Config) Validate() error {
 	if c.Instance == "" {
 		return errors.New("config: instance is empty")
 	}
+	if !ValidBBRProfile(c.BBRProfile) {
+		return fmt.Errorf("config: unknown BBR profile %q", c.BBRProfile)
+	}
 	seen := map[string]bool{}
 	for i, g := range c.Gateways {
 		switch {
@@ -131,6 +164,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: no address", g.Name)
 		case g.HopInterval != 0 && g.HopInterval < 5:
 			return fmt.Errorf("config: gateway %q: hop interval must be at least 5 seconds", g.Name)
+		case !ValidBBRProfile(g.BBRProfile):
+			return fmt.Errorf("config: gateway %q: unknown BBR profile %q", g.Name, g.BBRProfile)
 		}
 		seen[g.Name] = true
 	}

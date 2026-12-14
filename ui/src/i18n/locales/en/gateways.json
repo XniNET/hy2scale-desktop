@@ -34,5 +34,6 @@
   "gateways.since": "Uptime",
   "gateways.state": "State",
   "gateways.title": "Gateways",
-  "gateways.editTitle": "Edit gateway"
+  "gateways.editTitle": "Edit gateway",
+  "gateways.send": "Sending with"
 }

@@ -4,7 +4,7 @@ import { EditableTitle,
   Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, Tabs, Collapsible,
   FormGroup, FormGrid, Hint, SortableList, useToast,
 } from '@hy2scale/ui';
-import type { Gateway } from '@/api';
+import type { BBRProfile, Gateway } from '@/api';
 import { useLive } from '@/store/live';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useDialogInit } from '@/hooks/useFormInit';
@@ -17,6 +17,13 @@ let addrNextId = 1;
 const blankAddr = (): AddrItem => ({ id: addrNextId++, host: '', port: '' });
 
 type Family = '' | 'ipv4' | 'ipv6';
+
+// Brutal rates: Mbps in the form, bytes/s in the configuration
+const toMbps = (bytes?: number) => (bytes ? String(bytes / 125000) : '');
+const toBytes = (mbps: string) => {
+  const v = Math.round((parseFloat(mbps) || 0) * 125000);
+  return v > 0 ? v : undefined;
+};
 
 interface Props {
   open: boolean;
@@ -65,7 +72,7 @@ const validPort = (p: string) => p.split(',').every((part) => {
 
 /**
  * Add / edit a gateway (hy2scale's NodeModal, with what the client has):
- * name, addresses (manual or punched), password, TLS.
+ * name, addresses (manual or punched), password, Brutal / BBR, TLS.
  */
 export default function GatewayModal({ open, onClose, animateFrom, editing, prefill }: Props) {
   const { t } = useTranslation();
@@ -90,6 +97,11 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
   const [insecure, setInsecure] = useState(true);
   const [ca, setCa] = useState('');
   const [advanced, setAdvanced] = useState(false);
+  // Brutal: on = fixed upload / download rates; an empty one = BBR there
+  const [brutal, setBrutal] = useState(false);
+  const [maxTx, setMaxTx] = useState('');
+  const [maxRx, setMaxRx] = useState('');
+  const [bbrProfile, setBbrProfile] = useState<BBRProfile>('');
 
   useDialogInit(open, editing?.name ?? prefill ?? null, () => {
     const g: Partial<Gateway> = editing ?? prefill ?? {};
@@ -109,7 +121,11 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     // certificates); a link says what it wants
     setInsecure(editing || prefill ? !!g.insecure : true);
     setCa(g.ca ?? '');
-    setAdvanced(!!(g.sni || g.ca));
+    setBrutal(!!(g.max_tx || g.max_rx));
+    setMaxTx(toMbps(g.max_tx));
+    setMaxRx(toMbps(g.max_rx));
+    setBbrProfile(g.bbr_profile || '');
+    setAdvanced(!!(g.sni || g.ca || g.max_tx || g.max_rx || g.bbr_profile));
   });
 
   // The node this gateway is: its reported name once connected.
@@ -170,6 +186,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       }
     }
     if (!password.trim()) { toast.error(t('nodes.passRequired')); return; }
+    const tx = brutal ? toBytes(maxTx) : undefined;
 
     const entry: Gateway = {
       ...(editing ?? {}),
@@ -185,6 +202,10 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       sni: sni.trim() || undefined,
       insecure: insecure || undefined,
       ca: ca.trim() || undefined,
+      max_tx: tx,
+      max_rx: brutal ? toBytes(maxRx) : undefined,
+      // BBR sends the upload only where no Brutal rate is set
+      bbr_profile: tx ? undefined : bbrProfile || undefined,
       disabled: editing?.disabled || undefined,
     };
 
@@ -297,6 +318,48 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
         </FormGroup>
 
         <Collapsible title={t('nodes.advanced')} open={advanced} onToggle={setAdvanced} testId="gateway-advanced">
+          <FormGrid>
+            <FormGroup label={t('nodes.brutal')}>
+              <div style={{ paddingTop: 6 }}>
+                <Toggle
+                  checked={brutal}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setBrutal(on);
+                    // rates no longer shown are not kept
+                    if (!on) { setMaxTx(''); setMaxRx(''); }
+                  }}
+                  aria-label={t('nodes.brutal')}
+                  data-testid="gateway-brutal"
+                />
+              </div>
+            </FormGroup>
+            {!(brutal && parseFloat(maxTx) > 0) && (
+              <FormGroup label={t('nodes.bbrProfileUp')}>
+                <Select
+                  value={bbrProfile}
+                  onChange={(e) => setBbrProfile(e.target.value as BBRProfile)}
+                  options={[
+                    { value: '', label: t('nodes.bbrDeviceDefault') },
+                    { value: 'standard', label: t('nodes.bbrStandard') },
+                    { value: 'conservative', label: t('nodes.bbrConservative') },
+                    { value: 'aggressive', label: t('nodes.bbrAggressive') },
+                  ]}
+                  data-testid="gateway-bbr-profile"
+                />
+              </FormGroup>
+            )}
+          </FormGrid>
+          {brutal && (
+            <FormGrid>
+              <FormGroup label={t('nodes.upload')}>
+                <Input type="number" min={0} value={maxTx} onChange={(e) => setMaxTx(e.target.value)} placeholder="0" suffix="Mbps" data-testid="gateway-brutal-up" />
+              </FormGroup>
+              <FormGroup label={t('nodes.download')}>
+                <Input type="number" min={0} value={maxRx} onChange={(e) => setMaxRx(e.target.value)} placeholder="0" suffix="Mbps" data-testid="gateway-brutal-down" />
+              </FormGroup>
+            </FormGrid>
+          )}
           <FormGrid>
             <FormGroup label={t('nodes.sni')}>
               <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder="server.example.com" />

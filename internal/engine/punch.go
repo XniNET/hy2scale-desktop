@@ -108,7 +108,7 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		return "", ctx.Err()
 	}
 	addr := result.Addr.String()
-	client, err := dialGateway(result.Factory(), result.Addr, addr, gateway.Password, tlsCfg)
+	client, send, err := dialGateway(result.Factory(), result.Addr, addr, gs.dial(tlsCfg))
 	if err != nil {
 		result.Close()
 		return addr, fmt.Errorf("punch login: %w", err)
@@ -116,7 +116,7 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 	defer result.Release()
 	e.setStatus(gs, func(s *GatewayStatus) { s.Punched = true })
 	defer e.setStatus(gs, func(s *GatewayStatus) { s.Punched = false })
-	_, err = e.attachGateway(ctx, gs, client, addr)
+	_, err = e.attachGateway(ctx, gs, client, addr, send)
 	return addr, err
 }
 

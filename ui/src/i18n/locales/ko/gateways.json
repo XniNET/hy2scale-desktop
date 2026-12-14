@@ -34,5 +34,6 @@
   "gateways.since": "가동 시간",
   "gateways.state": "상태",
   "gateways.title": "게이트웨이",
-  "gateways.editTitle": "게이트웨이 편집"
+  "gateways.editTitle": "게이트웨이 편집",
+  "gateways.send": "전송 방식"
 }

@@ -269,5 +269,13 @@
   "net.publicIPv4": "Public IPv4",
   "net.publicIPv6": "Public IPv6",
   "nodes.canvas.preset.layered-lr": "Layered (left-right)",
-  "nodes.canvas.preset.ring": "Ring"
+  "nodes.canvas.preset.ring": "Ring",
+  "nodes.brutal": "Brutal",
+  "nodes.upload": "Upload (Mbps)",
+  "nodes.download": "Download (Mbps)",
+  "nodes.bbrProfileUp": "BBR Profile (upload)",
+  "nodes.bbrDeviceDefault": "Device default",
+  "nodes.bbrStandard": "Standard",
+  "nodes.bbrConservative": "Conservative",
+  "nodes.bbrAggressive": "Aggressive"
 }

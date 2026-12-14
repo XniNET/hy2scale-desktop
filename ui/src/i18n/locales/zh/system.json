@@ -63,5 +63,7 @@
   "settings.unsaved": "有未保存的更改",
   "settings.revert": "复原",
   "settings.blockDoh": "阻止加密 DNS",
-  "settings.blockDohHint": "拒绝发往常见 DoH/DoT 服务器的连接，让域名规则生效。"
+  "settings.blockDohHint": "拒绝发往常见 DoH/DoT 服务器的连接，让域名规则生效。",
+  "settings.bbrProfile": "出站 BBR 档位",
+  "settings.bbrProfileDesc": "未用 Brutal 的发送方向"
 }

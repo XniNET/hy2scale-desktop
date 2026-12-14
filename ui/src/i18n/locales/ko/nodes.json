@@ -269,5 +269,13 @@
   "net.publicIPv4": "공인 IPv4",
   "net.publicIPv6": "공인 IPv6",
   "nodes.canvas.preset.layered-lr": "계층 (가로)",
-  "nodes.canvas.preset.ring": "원형"
+  "nodes.canvas.preset.ring": "원형",
+  "nodes.brutal": "Brutal",
+  "nodes.upload": "업로드 (Mbps)",
+  "nodes.download": "다운로드 (Mbps)",
+  "nodes.bbrProfileUp": "BBR 프로필 (업로드)",
+  "nodes.bbrDeviceDefault": "기기 기본값",
+  "nodes.bbrStandard": "표준",
+  "nodes.bbrConservative": "완화",
+  "nodes.bbrAggressive": "공격적"
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Card, FormGroup, FormStack, Input, SegmentedControl, SortableList, Toggle } from '@hy2scale/ui';
+import { Card, FormGroup, FormStack, Input, SegmentedControl, Select, SortableList, Toggle } from '@hy2scale/ui';
+import type { BBRProfile } from '@/api';
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
@@ -38,6 +39,17 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
         </FormGroup>
         <FormGroup label={t('settings.blockDoh')} hint={t('settings.blockDohHint')}>
           <Toggle checked={form.blockDoh} onChange={(e) => form.setBlockDoh(e.target.checked)} aria-label={t('settings.blockDoh')} data-testid="settings-block-doh" />
+        </FormGroup>
+        <FormGroup label={t('settings.bbrProfile')} hint={t('settings.bbrProfileDesc')}>
+          <div style={{ maxWidth: 200 }}>
+            <Select value={form.bbrProfile} onChange={(e) => form.setBbrProfile(e.target.value as BBRProfile)}
+              options={[
+                { value: '', label: t('nodes.bbrStandard') },
+                { value: 'conservative', label: t('nodes.bbrConservative') },
+                { value: 'aggressive', label: t('nodes.bbrAggressive') },
+              ]}
+              data-testid="settings-bbr-profile" />
+          </div>
         </FormGroup>
         <FormGroup label={t('settings.mtu')} hint={t('settings.mtuHint')}
           error={form.mtuBad ? t('settings.mtuRange', { min: MTU_MIN, max: MTU_MAX }) : undefined}>

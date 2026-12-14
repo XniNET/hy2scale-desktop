@@ -91,6 +91,9 @@ type GatewayStatus struct {
 	RetryAt time.Time `json:"retry_at,omitzero"`
 	// Punched: the gateway is reached over a punched path.
 	Punched bool `json:"punched,omitempty"`
+	// Send: how this device sends on the connection, as hysteria settled
+	// it in the login: "bbr", "bbr (<profile>)" or "brutal <rate> Mbps".
+	Send string `json:"send,omitempty"`
 	// AddrLatency: measured round trips per configured address (ms; -1 = down).
 	AddrLatency map[string]int `json:"addr_latency,omitempty"`
 	// Egress: the gateway's public addresses per family, as it reports
@@ -112,7 +115,10 @@ type GatewayStatus struct {
 type gatewayState struct {
 	cancel context.CancelFunc
 	cfg    Gateway
-	st     GatewayStatus
+	// bbr: the BBR profile the loop dials with (the gateway's own, else
+	// the device's when the loop started)
+	bbr string
+	st  GatewayStatus
 	// wake belongs to the current backoff, or is nil outside backoff.
 	wake chan struct{}
 }
@@ -179,7 +185,7 @@ func (e *Engine) treeConfig() node.TreeConfig {
 	}
 	for _, g := range cfg.Gateways {
 		if !g.Disabled {
-			tc.Peers = append(tc.Peers, node.ConfiguredPeer{Name: g.Name})
+			tc.Peers = append(tc.Peers, node.ConfiguredPeer{Name: g.Name, MaxRate: max(g.MaxTx, g.MaxRx)})
 		}
 	}
 	return tc
@@ -232,14 +238,17 @@ func (e *Engine) syncGateways() {
 	if e.runCtx == nil {
 		return
 	}
+	cfg := e.cfg.Load()
 	want := map[string]Gateway{}
-	for _, g := range e.cfg.Load().Gateways {
+	for _, g := range cfg.Gateways {
 		if !g.Disabled {
 			want[g.Name] = g
 		}
 	}
 	for name, g := range e.gateways {
-		if w, ok := want[name]; !ok || !sameGateway(w, g.cfg) {
+		// a change of the device's BBR profile reconnects the gateways
+		// that follow it
+		if w, ok := want[name]; !ok || !sameGateway(w, g.cfg) || cfg.BBRProfileFor(w) != g.bbr {
 			g.cancel()
 			delete(e.gateways, name)
 		}
@@ -249,7 +258,7 @@ func (e *Engine) syncGateways() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(e.runCtx)
-		gs := &gatewayState{cancel: cancel, cfg: g, st: GatewayStatus{Name: name}}
+		gs := &gatewayState{cancel: cancel, cfg: g, bbr: cfg.BBRProfileFor(g), st: GatewayStatus{Name: name}}
 		e.gateways[name] = gs
 		go e.joinLoop(ctx, gs)
 	}
@@ -257,7 +266,8 @@ func (e *Engine) syncGateways() {
 
 func sameGateway(a, b Gateway) bool {
 	return a.Name == b.Name && slices.Equal(a.Addrs, b.Addrs) && a.Password == b.Password &&
-		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA && samePunch(a.Punch, b.Punch)
+		a.SNI == b.SNI && a.Insecure == b.Insecure && a.CA == b.CA && samePunch(a.Punch, b.Punch) &&
+		a.MaxTx == b.MaxTx && a.MaxRx == b.MaxRx && a.BBRProfile == b.BBRProfile
 }
 
 // Retry reports whether the gateway exists and cuts its current backoff short, if any.
@@ -295,6 +305,7 @@ func (e *Engine) Gateways() []GatewayStatus {
 			switch {
 			case !e.node.HasPeer(peer):
 				st.Connected = false // hello answered, not registered yet
+				st.Send = ""
 			case e.node.IsRestricted(peer):
 				st.Mode = "restricted"
 			default:
@@ -349,7 +360,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 		e.setStatus(gs, func(s *GatewayStatus) { s.Phase, s.RetryAt = "connecting", time.Time{} })
 		addr, err := e.join(ctx, gs)
 		e.setStatus(gs, func(s *GatewayStatus) {
-			s.Connected = false
+			s.Connected, s.Send = false, ""
 			if err != nil && ctx.Err() == nil {
 				s.LastErr = err.Error()
 			}
@@ -404,12 +415,12 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 			lastErr = err
 			continue
 		}
-		client, err := dialGateway(factory, ra, addr, g.Password, tlsCfg)
+		client, send, err := dialGateway(factory, ra, addr, gs.dial(tlsCfg))
 		if err != nil {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
 		}
-		answered, err := e.attachGateway(ctx, gs, client, addr)
+		answered, err := e.attachGateway(ctx, gs, client, addr, send)
 		if answered || g.Punch == nil || ctx.Err() != nil {
 			return addr, err
 		}
@@ -431,33 +442,68 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	return "", lastErr
 }
 
+// gatewayDial is what every login to one gateway uses.
+type gatewayDial struct {
+	password string
+	tls      hyclient.TLSConfig
+	// maxTx, maxRx: Brutal rates (bytes/s; 0 = BBR for that direction)
+	maxTx, maxRx uint64
+	bbr          string // BBR profile where not Brutal ("" = standard)
+}
+
+func (gs *gatewayState) dial(tlsCfg hyclient.TLSConfig) gatewayDial {
+	return gatewayDial{password: gs.cfg.Password, tls: tlsCfg, maxTx: gs.cfg.MaxTx, maxRx: gs.cfg.MaxRx, bbr: gs.bbr}
+}
+
 // dialGateway logs in to a gateway at addr. host is the address as dialled
 // ("name:port" or "ip:port"): with no SNI configured, a name is sent and
 // checked, an IP is not sent but the certificate is still checked against
-// it, as on hy2scale nodes.
-func dialGateway(factory hyclient.ConnFactory, addr net.Addr, host, password string, tlsCfg hyclient.TLSConfig) (hyclient.Client, error) {
+// it, as on hy2scale nodes. send says how this device sends on the
+// connection (GatewayStatus.Send).
+func dialGateway(factory hyclient.ConnFactory, addr net.Addr, host string, d gatewayDial) (hyclient.Client, string, error) {
+	tlsCfg := d.tls
 	tlsCfg.ServerName = coreclient.ServerName(tlsCfg.ServerName, host)
-	client, _, err := hyclient.NewClient(&hyclient.Config{
+	client, info, err := hyclient.NewClient(&hyclient.Config{
 		ConnFactory: factory,
 		ServerAddr:  addr,
-		Auth:        password,
+		Auth:        d.password,
 		TLSConfig:   tlsCfg,
 		QUICConfig: hyclient.QUICConfig{
 			InitialStreamReceiveWindow: 8 << 20, MaxStreamReceiveWindow: 8 << 20,
 			InitialConnectionReceiveWindow: 16 << 20, MaxConnectionReceiveWindow: 16 << 20,
 		},
+		// as hy2scale nodes dial their peers: Brutal only for a direction
+		// with a rate, BBR (with the profile) elsewhere
+		CongestionConfig: hyclient.CongestionConfig{BBRProfile: d.bbr},
+		BandwidthConfig:  hyclient.BandwidthConfig{MaxTx: d.maxTx, MaxRx: d.maxRx},
 	})
-	return client, err
+	if err != nil {
+		return nil, "", err
+	}
+	return client, sendMode(info.Tx, d.bbr), nil
 }
 
-func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyclient.Client, addr string) (bool, error) {
+// sendMode names the congestion control of a connection's sending side as
+// hy2scale nodes log it: Brutal at the rate settled in the login (tx,
+// bytes/s), or BBR with its profile.
+func sendMode(tx uint64, bbr string) string {
+	if tx > 0 {
+		return "brutal " + strconv.FormatFloat(float64(tx)*8/1e6, 'f', -1, 64) + " Mbps"
+	}
+	if bbr != "" {
+		return "bbr (" + bbr + ")"
+	}
+	return "bbr"
+}
+
+func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyclient.Client, addr, send string) (bool, error) {
 	defer client.Close()
 	g := gs.cfg
 	answered := false
 	err := e.node.AttachAccess(ctx, g.Name, client, func(actual string) bool {
 		answered = true
 		e.setStatus(gs, func(s *GatewayStatus) {
-			s.Connected, s.Since, s.Addr, s.LastErr = true, time.Now(), addr, ""
+			s.Connected, s.Since, s.Addr, s.LastErr, s.Send = true, time.Now(), addr, "", send
 			s.Actual = ""
 			if actual != g.Name {
 				s.Actual = actual

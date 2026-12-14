@@ -68,6 +68,8 @@ export interface GatewayStatus {
   phase: 'connecting' | 'connected' | 'retrying' | 'disabled';
   retry_at?: string;
   punched?: boolean;
+  /** how this device sends on the connection: "bbr", "bbr (<profile>)", "brutal <n> Mbps" */
+  send?: string;
   /** round trip per configured address (ms; -1 = down) */
   addr_latency?: Record<string, number>;
   /** the gateway's public addresses per family, as it reports them */
@@ -174,8 +176,15 @@ export interface Gateway {
   sni?: string;
   insecure?: boolean;
   ca?: string;
+  /** Brutal rates (bytes/s) of this device's upload / download; unset = BBR for that direction */
+  max_tx?: number;
+  max_rx?: number;
+  /** BBR profile of the upload where not Brutal; unset = this device's */
+  bbr_profile?: BBRProfile;
   disabled?: boolean;
 }
+
+export type BBRProfile = '' | 'standard' | 'conservative' | 'aggressive';
 
 /** The configuration file (daemon.File). */
 export interface Config {
@@ -189,6 +198,8 @@ export interface Config {
   dns_upstreams?: string;
   /** dns.block_doh: refuse encrypted DNS to well-known resolvers (unset = on) */
   dns?: { block_doh?: boolean };
+  /** BBR profile of every gateway connection not sent with Brutal and without its own; unset = standard */
+  bbr_profile?: BBRProfile;
   tun: { name: string; mtu: number; on_loss?: '' | 'block' | 'open' };
   connect: boolean;
   /** How traffic is captured while connected (absent: a service without modes). */

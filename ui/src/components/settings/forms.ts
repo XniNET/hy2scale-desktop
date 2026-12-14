@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRelayUsage, setRelayBudget } from '@/api';
+import type { BBRProfile } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useServerFormInit } from '@/hooks/useFormInit';
 import { MTU_DEFAULT, validDNS, validMTU } from './validate';
@@ -61,7 +62,8 @@ export function useNetworkForm(q: ConfigQuery) {
   const [adapter, setAdapter] = useState('');
   const [onLoss, setOnLoss] = useState<'block' | 'open'>('block');
   const [blockDoh, setBlockDoh] = useState(true);
-  type Values = { dns: string[]; mtu: string; adapter: string; onLoss: 'block' | 'open'; blockDoh: boolean };
+  const [bbrProfile, setBbrProfile] = useState<BBRProfile>('');
+  type Values = { dns: string[]; mtu: string; adapter: string; onLoss: 'block' | 'open'; blockDoh: boolean; bbrProfile: BBRProfile };
   const saved = useRef<Values | null>(null);
   const seed = (v: Values) => {
     saved.current = v;
@@ -70,6 +72,7 @@ export function useNetworkForm(q: ConfigQuery) {
     setAdapter(v.adapter);
     setOnLoss(v.onLoss);
     setBlockDoh(v.blockDoh);
+    setBbrProfile(v.bbrProfile);
   };
   const resync = useServerFormInit(q, (d) => seed({
     dns: split(d.config.dns_upstreams),
@@ -77,6 +80,8 @@ export function useNetworkForm(q: ConfigQuery) {
     adapter: d.config.tun?.name || '',
     onLoss: d.config.tun?.on_loss === 'open' ? 'open' : 'block',
     blockDoh: d.config.dns?.block_doh !== false,
+    // "standard" is the default, shown as it
+    bbrProfile: d.config.bbr_profile === 'standard' ? '' : d.config.bbr_profile || '',
   }));
   const dnsBad = dns.rows.some((r) => r.value.trim() !== '' && !validDNS(r.value));
   const mtuBad = !validMTU(mtu);
@@ -86,6 +91,7 @@ export function useNetworkForm(q: ConfigQuery) {
     adapter: adapter.trim(),
     onLoss,
     blockDoh,
+    bbrProfile,
   };
   const dock: DockForm = {
     dirty: !!saved.current && JSON.stringify(now) !== JSON.stringify(saved.current),
@@ -95,13 +101,14 @@ export function useNetworkForm(q: ConfigQuery) {
         c.dns_upstreams = now.dns.join(',');
         c.tun = { ...c.tun, mtu: Number(now.mtu), name: now.adapter, on_loss: now.onLoss };
         c.dns = { ...c.dns, block_doh: now.blockDoh };
+        c.bbr_profile = now.bbrProfile || undefined;
       });
       saved.current = now;
       resync();
     },
     revert: () => { if (saved.current) seed(saved.current); },
   };
-  return { dns, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, blockDoh, setBlockDoh, dnsBad, mtuBad, dock };
+  return { dns, mtu, setMtu, adapter, setAdapter, onLoss, setOnLoss, blockDoh, setBlockDoh, bbrProfile, setBbrProfile, dnsBad, mtuBad, dock };
 }
 
 /** What this device relays for other members at most (empty = no limit), in Mbps. */
