@@ -79,6 +79,9 @@ function onEvent(ev: LiveEvent) {
   switch (ev.type) {
     case 'status': {
       const first = !useLive.getState().connected;
+      // the daemon is back (started, installed, or a portable run's):
+      // what was fetched while it was away failed, so fetch it again
+      if (useLive.getState().daemonDown) void queryClient.invalidateQueries();
       const at = Date.now();
       const { up_rate, down_rate } = ev.data.traffic;
       trafficHistory.add(Math.floor(at / 1000), up_rate, down_rate);
