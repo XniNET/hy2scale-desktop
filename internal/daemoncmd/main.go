@@ -159,7 +159,7 @@ func runContext(parent context.Context, ready func(), wrap func(http.Handler) ht
 	}
 
 	logs := daemon.NewLogBuf()
-	log.SetOutput(io.MultiWriter(os.Stderr, logs))
+	log.SetOutput(io.MultiWriter(logs, stderr))
 	f, err := daemon.Load(*cfgPath)
 	if err != nil {
 		return fmt.Errorf("config: %w", err)

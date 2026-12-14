@@ -22,7 +22,7 @@ func reportTo(name string) {
 	if err != nil {
 		return
 	}
-	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	log.SetOutput(io.MultiWriter(f, stderr))
 	reported = f
 }
 
