@@ -62,5 +62,7 @@
   "settings.uninstallConfirm": "Remove the background service? Traffic capture stops until it is installed again.",
   "settings.uninstalled": "Service uninstalled",
   "settings.unsaved": "Unsaved changes",
-  "settings.revert": "Revert"
+  "settings.revert": "Revert",
+  "settings.blockDoh": "Block encrypted DNS",
+  "settings.blockDohHint": "Refuses DoH/DoT to well-known resolvers so domain rules apply."
 }

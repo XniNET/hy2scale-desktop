@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Card, FormGroup, FormStack, Input, SegmentedControl, SortableList } from '@hy2scale/ui';
+import { Card, FormGroup, FormStack, Input, SegmentedControl, SortableList, Toggle } from '@hy2scale/ui';
 import { getSystem } from '@/api';
 import { MTU_MAX, MTU_MIN, validDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
@@ -35,6 +35,9 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
                 onChange={(e) => dns.edit(r, e.target.value)} />
             )}
           />
+        </FormGroup>
+        <FormGroup label={t('settings.blockDoh')} hint={t('settings.blockDohHint')}>
+          <Toggle checked={form.blockDoh} onChange={(e) => form.setBlockDoh(e.target.checked)} aria-label={t('settings.blockDoh')} data-testid="settings-block-doh" />
         </FormGroup>
         <FormGroup label={t('settings.mtu')} hint={t('settings.mtuHint')}
           error={form.mtuBad ? t('settings.mtuRange', { min: MTU_MIN, max: MTU_MAX }) : undefined}>

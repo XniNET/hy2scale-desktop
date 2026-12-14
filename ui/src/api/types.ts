@@ -187,6 +187,8 @@ export interface Config {
   policy?: PolicyConfig | null;
   geoip?: string[];
   dns_upstreams?: string;
+  /** dns.block_doh: refuse encrypted DNS to well-known resolvers (unset = on) */
+  dns?: { block_doh?: boolean };
   tun: { name: string; mtu: number; on_loss?: '' | 'block' | 'open' };
   connect: boolean;
   /** How traffic is captured while connected (absent: a service without modes). */

@@ -62,5 +62,7 @@
   "settings.uninstallConfirm": "백그라운드 서비스를 제거할까요? 다시 설치할 때까지 트래픽 캡처가 중지됩니다.",
   "settings.uninstalled": "서비스를 제거했습니다",
   "settings.unsaved": "저장하지 않은 변경 사항",
-  "settings.revert": "되돌리기"
+  "settings.revert": "되돌리기",
+  "settings.blockDoh": "암호화 DNS 차단",
+  "settings.blockDohHint": "잘 알려진 DoH/DoT 서버로의 연결을 막아 도메인 규칙이 적용되게 합니다."
 }
