@@ -299,7 +299,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
         <Collapsible title={t('nodes.advanced')} open={advanced} onToggle={setAdvanced} testId="gateway-advanced">
           <FormGrid>
             <FormGroup label={t('nodes.sni')}>
-              <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder="hy2scale" />
+              <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder="server.example.com" />
             </FormGroup>
             <FormGroup label={t('nodes.skipVerify')}>
               <div style={{ paddingTop: 6 }}>

@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	coreclient "github.com/FrankoonG/hy2scale/core/client"
 	"github.com/FrankoonG/hy2scale/core/exit"
 	"github.com/FrankoonG/hy2scale/core/geoip"
 	"github.com/FrankoonG/hy2scale/core/node"
@@ -403,7 +404,7 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 			lastErr = err
 			continue
 		}
-		client, err := dialGateway(factory, ra, g.Password, tlsCfg)
+		client, err := dialGateway(factory, ra, addr, g.Password, tlsCfg)
 		if err != nil {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
@@ -430,7 +431,12 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	return "", lastErr
 }
 
-func dialGateway(factory hyclient.ConnFactory, addr net.Addr, password string, tlsCfg hyclient.TLSConfig) (hyclient.Client, error) {
+// dialGateway logs in to a gateway at addr. host is the address as dialled
+// ("name:port" or "ip:port"): with no SNI configured, a name is sent and
+// checked, an IP is not sent but the certificate is still checked against
+// it, as on hy2scale nodes.
+func dialGateway(factory hyclient.ConnFactory, addr net.Addr, host, password string, tlsCfg hyclient.TLSConfig) (hyclient.Client, error) {
+	tlsCfg.ServerName = coreclient.ServerName(tlsCfg.ServerName, host)
 	client, _, err := hyclient.NewClient(&hyclient.Config{
 		ConnFactory: factory,
 		ServerAddr:  addr,
@@ -488,10 +494,9 @@ func (e *Engine) fetchAttrs(ctx context.Context, peer string) {
 }
 
 func tlsConfig(g Gateway) (hyclient.TLSConfig, error) {
+	// ServerName: the entry's SNI; dialGateway fills in the dialled host
+	// when it is empty.
 	t := hyclient.TLSConfig{ServerName: g.SNI, InsecureSkipVerify: g.Insecure}
-	if t.ServerName == "" {
-		t.ServerName = "hy2scale"
-	}
 	if g.CA != "" {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM([]byte(g.CA)) {

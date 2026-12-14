@@ -24,7 +24,8 @@ type Gateway struct {
 	Punch       *PunchConfig `yaml:"punch,omitempty" json:"punch,omitempty"`
 	// Password: the user's password on that node.
 	Password string `yaml:"password" json:"password"`
-	// TLS: SNI (default "hy2scale"), Insecure (accept any certificate),
+	// TLS: SNI (default: the dialled host; none for an IP address),
+	// Insecure (accept any certificate),
 	// CA (PEM, pins the node's certificate authority).
 	SNI      string `yaml:"sni,omitempty" json:"sni,omitempty"`
 	Insecure bool   `yaml:"insecure,omitempty" json:"insecure,omitempty"`
