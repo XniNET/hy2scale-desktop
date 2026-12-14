@@ -39,3 +39,5 @@ node_modules/
 /cmd/hy2scale/rsrc_windows_*.syso
 # wintun.dll embedded by packaging builds (tag embedwintun)
 /internal/wintundll/wintun.dll
+# uninstall.exe embedded by packaging builds (tag embeduninstall)
+/internal/uninstaller/uninstall.exe

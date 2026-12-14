@@ -3,6 +3,7 @@
 package daemoncmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -16,71 +17,56 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/xninets/hy2scale-desktop/internal/daemon"
+	"github.com/xninets/hy2scale-desktop/internal/uninstaller"
 )
 
-// The installed app (install -app): the app's executable in its own
-// folder under the service's, which users may read and run; a Start menu
-// shortcut for every user; an entry in the system's list of apps, whose
-// uninstall runs the app's executable with "uninstall".
-const (
-	appDirACL    = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
-	appFileACL   = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;BU)"
-	uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\hy2scale`
-)
+// The installed app (install -app): the program in the install folder
+// (the service's too), a Start menu shortcut for every user, uninstall.exe
+// beside the program, and an entry in the system's list of apps whose
+// uninstall runs uninstall.exe.
+const uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\hy2scale`
 
 // appName is the name people see: the Start menu, the list of apps.
 const appName = "HY2 SCALE"
 
-type appPaths struct{ dir, exe, shortcut, oldShortcut string }
+type appPaths struct{ shortcut, oldShortcut string }
 
 func installedAppPaths() (appPaths, error) {
-	paths, err := windowsServicePaths()
-	if err != nil {
-		return appPaths{}, err
-	}
 	programs, err := windows.KnownFolderPath(windows.FOLDERID_CommonPrograms, 0)
 	if err != nil {
 		return appPaths{}, err
 	}
-	dir := filepath.Join(paths.binDir, "app")
-	return appPaths{dir: dir, exe: filepath.Join(dir, "hy2scale.exe"), shortcut: filepath.Join(programs, appName+".lnk"),
-		oldShortcut: filepath.Join(programs, "hy2scale.lnk")}, nil
+	return appPaths{shortcut: filepath.Join(programs, appName+".lnk"), oldShortcut: filepath.Join(programs, "hy2scale.lnk")}, nil
 }
 
-// installApp copies this executable (the single-file app) into place and
-// adds the shortcut and the entry in the list of apps.
+// installApp adds what makes the installed program an app: the shortcut,
+// uninstall.exe and the entry in the list of apps.
 func installApp() error {
 	progress("app")
+	paths, err := windowsServicePaths()
+	if err != nil {
+		return err
+	}
 	app, err := installedAppPaths()
 	if err != nil {
 		return err
 	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if err := makeDir(app.dir, appDirACL); err != nil {
-		return err
-	}
-	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(app.exe)) {
-		stopAppInstances(app.exe)
-		in, err := os.Open(self)
-		if err != nil {
-			return err
+	uninstallString := `"` + paths.bin + `" uninstall`
+	if b := uninstaller.Bytes(); len(b) > 0 {
+		if err := publishFile(paths.uninstaller, bytes.NewReader(b), true, installFileACL); err != nil {
+			return fmt.Errorf("uninstall.exe: %w", err)
 		}
-		err = publishFile(app.exe, in, true, appFileACL)
-		in.Close()
-		if err != nil {
-			return fmt.Errorf("copy the app: %w", err)
-		}
+		uninstallString = `"` + paths.uninstaller + `"`
 	}
 	_ = os.Remove(app.oldShortcut) // an earlier build's, under the lower-case name
-	if err := writeShortcut(app.shortcut, app.exe); err != nil {
+	if err := writeShortcut(app.shortcut, paths.bin); err != nil {
 		return fmt.Errorf("Start menu shortcut: %w", err)
 	}
 	size := uint32(0)
-	if info, err := os.Stat(app.exe); err == nil {
-		size = uint32(info.Size() / 1024)
+	for _, f := range []string{paths.bin, paths.wintun, paths.uninstaller} {
+		if info, err := os.Stat(f); err == nil {
+			size += uint32(info.Size() / 1024)
+		}
 	}
 	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, uninstallKey, registry.SET_VALUE)
 	if err != nil {
@@ -91,25 +77,28 @@ func installApp() error {
 		key.SetStringValue("DisplayName", appName),
 		key.SetStringValue("DisplayVersion", daemon.Version),
 		key.SetStringValue("Publisher", "xninets"),
-		key.SetStringValue("DisplayIcon", app.exe),
-		key.SetStringValue("InstallLocation", app.dir),
-		key.SetStringValue("UninstallString", `"`+app.exe+`" uninstall`),
+		key.SetStringValue("DisplayIcon", paths.bin),
+		key.SetStringValue("InstallLocation", paths.binDir),
+		key.SetStringValue("UninstallString", uninstallString),
 		key.SetDWordValue("NoModify", 1),
 		key.SetDWordValue("NoRepair", 1),
 		key.SetDWordValue("EstimatedSize", size),
 	)
 }
 
-// removeApp takes the installed app away: its running windows, the
-// shortcut, the entry and the files. It returns the file and folder left
-// for after this process (this executable, or its caller's, is in use).
-func removeApp() (files, dirs []string, err error) {
+// removeApp takes the installed app away but its files (uninstall does
+// those): its running windows, the shortcuts and the entry.
+func removeApp() error {
+	paths, err := windowsServicePaths()
+	if err != nil {
+		return err
+	}
 	app, err := installedAppPaths()
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	stopAppInstances(app.exe)
-	errs := []error{}
+	stopAppInstances(paths.bin)
+	var errs []error
 	for _, lnk := range []string{app.shortcut, app.oldShortcut} {
 		if err := os.Remove(lnk); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
@@ -118,14 +107,7 @@ func removeApp() (files, dirs []string, err error) {
 	if err := registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		errs = append(errs, err)
 	}
-	self, _ := os.Executable()
-	if strings.EqualFold(filepath.Clean(self), filepath.Clean(app.exe)) || removeServiceBinary(app.exe) != nil {
-		return []string{app.exe}, []string{app.dir}, errors.Join(errs...)
-	}
-	if err := os.Remove(app.dir); err != nil && !errors.Is(err, os.ErrNotExist) {
-		errs = append(errs, err)
-	}
-	return nil, nil, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 // stopAppInstances ends the app's windows running from exe, except this

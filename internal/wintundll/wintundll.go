@@ -44,3 +44,6 @@ func Preload(dir string, publish func(path string, data []byte) error) error {
 	}
 	return nil
 }
+
+// Bytes is the embedded DLL, or nil (the install puts it beside the app).
+func Bytes() []byte { return dll }

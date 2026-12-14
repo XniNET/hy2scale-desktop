@@ -56,13 +56,7 @@ func startService() error {
 }
 
 // installedDaemon is the service's program, in Program Files.
-func installedDaemon() string {
-	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
-	if err != nil {
-		pf = `C:\Program Files`
-	}
-	return filepath.Join(pf, "hy2scale", "hy2scaled.exe")
-}
+func installedDaemon() string { return installedApp() }
 
 // currentAccount is this process's user SID: the account the service is
 // asked to accept.

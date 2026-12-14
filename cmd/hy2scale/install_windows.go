@@ -13,13 +13,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// installedApp is where install -app puts the app (internal/daemoncmd).
+// installedApp is the installed program (internal/daemoncmd): the app,
+// and the service too.
 func installedApp() string {
 	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(pf, "hy2scale", "app", "hy2scale.exe")
+	return filepath.Join(pf, "hy2scale", "hy2scale.exe")
 }
 
 // runsInstalled: this is the installed app, not a portable copy.

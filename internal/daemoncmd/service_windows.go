@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/xninets/hy2scale-desktop/internal/wintundll"
 	"io"
 	"log"
 	"os"
@@ -28,13 +29,23 @@ const (
 	serviceName    = "hy2scaled"
 	serviceDirACL  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 	serviceFileACL = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"
+	// the install folder, as Program Files: users read and run, only
+	// administrators (and the system) change (the data folder above keeps
+	// out users: it holds the configuration and the credentials)
+	installDirACL  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+	installFileACL = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;BU)"
 	serviceTimeout = 60 * time.Second
 	servicePoll    = 200 * time.Millisecond
 	eventSourceKey = `SYSTEM\CurrentControlSet\Services\EventLog\Application\hy2scaled`
 )
 
+// The install folder holds one program, the app that is the service too,
+// with wintun.dll beside it and uninstall.exe; the data folder holds the
+// configuration. Earlier builds kept the service as hy2scaled.exe and the
+// app in an app folder (oldBin, oldAppDir): an update moves them over.
 type servicePaths struct {
-	binDir, dataDir, bin, config, wintun string
+	binDir, dataDir, bin, config, wintun, uninstaller string
+	oldBin, oldAppDir                                 string
 }
 
 func windowsServicePaths() (servicePaths, error) {
@@ -47,9 +58,12 @@ func windowsServicePaths() (servicePaths, error) {
 		return servicePaths{}, err
 	}
 	paths := servicePaths{binDir: filepath.Join(programFiles, "hy2scale"), dataDir: filepath.Join(programData, "hy2scale")}
-	paths.bin = filepath.Join(paths.binDir, "hy2scaled.exe")
+	paths.bin = filepath.Join(paths.binDir, "hy2scale.exe")
 	paths.config = filepath.Join(paths.dataDir, "hy2scale.yaml")
 	paths.wintun = filepath.Join(paths.binDir, "wintun.dll")
+	paths.uninstaller = filepath.Join(paths.binDir, "uninstall.exe")
+	paths.oldBin = filepath.Join(paths.binDir, "hy2scaled.exe")
+	paths.oldAppDir = filepath.Join(paths.binDir, "app")
 	return paths, nil
 }
 
@@ -95,6 +109,101 @@ func checkServicePath(path, acl string, directory bool) error {
 }
 
 func makeServiceDir(path string) error { return makeDir(path, serviceDirACL) }
+
+// makeInstallDir makes the install folder, or gives the one there the
+// install folder's permissions (an earlier build kept users out of it).
+// Only a real folder owned by the administrators or the system is taken.
+func makeInstallDir(path string) error {
+	if err := makeDir(path, installDirACL); err == nil {
+		return nil
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	attrs, err := windows.GetFileAttributes(name)
+	if err != nil {
+		return err
+	}
+	if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		return fmt.Errorf("unexpected file type for %s", path)
+	}
+	actual, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	owner, _, err := actual.Owner()
+	if err != nil {
+		return err
+	}
+	if !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) && !owner.IsWellKnown(windows.WinLocalSystemSid) {
+		return fmt.Errorf("unexpected owner of %s", path)
+	}
+	descriptor, err := windows.SecurityDescriptorFromString(installDirACL)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := descriptor.DACL()
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+		return err
+	}
+	return checkServicePath(path, installDirACL, true)
+}
+
+// putProgram puts this executable into the install folder as the program,
+// and wintun.dll beside it (the one this build carries, or the one beside
+// this executable). It returns what it wrote.
+func putProgram(paths servicePaths, self string, replace bool) ([]string, error) {
+	var put []string
+	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.bin)) {
+		in, err := os.Open(self)
+		if err != nil {
+			return put, err
+		}
+		err = publishFile(paths.bin, in, replace, installFileACL)
+		in.Close()
+		if err != nil {
+			return put, fmt.Errorf("copy the program: %w", err)
+		}
+		put = append(put, paths.bin)
+	}
+	var dll io.Reader
+	if b := wintundll.Bytes(); len(b) > 0 {
+		dll = bytes.NewReader(b)
+	} else if f, err := os.Open(filepath.Join(filepath.Dir(self), "wintun.dll")); err == nil {
+		defer f.Close()
+		dll = f
+	}
+	if dll != nil {
+		if err := publishFile(paths.wintun, dll, true, installFileACL); err != nil {
+			return put, fmt.Errorf("copy Wintun DLL: %w", err)
+		}
+		put = append(put, paths.wintun)
+	}
+	return put, nil
+}
+
+// removeOldLayout takes away an earlier build's files (the service as
+// hy2scaled.exe, the app in its own folder); what is in use goes later.
+func removeOldLayout(paths servicePaths) {
+	old := filepath.Join(paths.oldAppDir, "hy2scale.exe")
+	stopAppInstances(old)
+	var later []string
+	for _, f := range []string{paths.oldBin, old} {
+		if err := removeServiceBinary(f); err != nil {
+			later = append(later, f)
+		}
+	}
+	if len(later) == 0 {
+		os.Remove(paths.oldAppDir)
+		return
+	}
+	deleteAfterExit(later, []string{paths.oldAppDir})
+}
 
 // makeDir creates path with acl (or checks the one there has it).
 func makeDir(path, acl string) error {
@@ -290,7 +399,7 @@ func installService(cfg string, operators []string) (err error) {
 	if err := writeOperators(paths, operators); err != nil {
 		return fmt.Errorf("operators: %w", err)
 	}
-	if err := makeServiceDir(paths.binDir); err != nil {
+	if err := makeInstallDir(paths.binDir); err != nil {
 		return err
 	}
 	var copied []string
@@ -303,14 +412,10 @@ func installService(cfg string, operators []string) (err error) {
 		}
 	}()
 	progress("copy")
-	if err := copyServiceFile(self, paths.bin); err != nil {
-		return fmt.Errorf("copy daemon: %w", err)
-	}
-	copied = append(copied, paths.bin)
-	if err := copyServiceFile(filepath.Join(filepath.Dir(self), "wintun.dll"), paths.wintun); err == nil {
-		copied = append(copied, paths.wintun)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("copy Wintun DLL: %w", err)
+	put, err := putProgram(paths, self, false)
+	copied = append(copied, put...)
+	if err != nil {
+		return err
 	}
 	progress("register")
 	service, err := manager.CreateService(serviceName, paths.bin, mgr.Config{
@@ -426,10 +531,6 @@ func uninstall() error {
 	if err != nil {
 		return err
 	}
-	dirErr := checkServicePath(paths.binDir, serviceDirACL, true)
-	if dirErr != nil && !errors.Is(dirErr, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(dirErr, windows.ERROR_PATH_NOT_FOUND) {
-		return dirErr
-	}
 	service, err := manager.OpenService(serviceName)
 	if err == nil {
 		if err := disableAndStopWindowsService(service); err != nil {
@@ -444,22 +545,25 @@ func uninstall() error {
 	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return err
 	}
-	files, dirs, appErr := removeApp()
-	if dirErr != nil {
-		return errors.Join(appErr, removeServiceLog())
+	appErr := removeApp()
+	errs := []error{appErr, removeServiceLog()}
+	if _, err := os.Stat(paths.binDir); err != nil {
+		return errors.Join(errs...)
 	}
-	// The app runs the installed copy to uninstall (only administrators
-	// can change it), and Windows does not delete a running program:
-	// those files and their folders go once this process has exited.
-	errs := []error{appErr, removeServiceBinary(paths.wintun), removeServiceLog()}
-	if self, err := os.Executable(); err == nil && strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.bin)) {
-		files = append(files, paths.bin)
-	} else if err := removeServiceBinary(paths.bin); err != nil {
-		files = append(files, paths.bin)
+	// Windows does not delete a running program: this one (run as the
+	// installed app, or by uninstall.exe, which waits for it) and anything
+	// else in use go once this process has exited.
+	var later []string
+	running := runningPrograms()
+	for _, f := range []string{paths.bin, paths.wintun, paths.uninstaller, paths.oldBin, filepath.Join(paths.oldAppDir, "hy2scale.exe")} {
+		if running[strings.ToLower(filepath.Clean(f))] || removeServiceBinary(f) != nil {
+			later = append(later, f)
+		}
 	}
-	if len(files) > 0 {
-		return errors.Join(append(errs, deleteAfterExit(files, append(dirs, paths.binDir)))...)
+	if len(later) > 0 {
+		return errors.Join(append(errs, deleteAfterExit(later, []string{paths.oldAppDir, paths.binDir}))...)
 	}
+	os.Remove(paths.oldAppDir)
 	return errors.Join(append(errs, os.Remove(paths.binDir))...)
 }
 
@@ -672,34 +776,34 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 	if err := makeServiceDir(paths.dataDir); err != nil {
 		return err
 	}
-	if err := makeServiceDir(paths.binDir); err != nil {
+	if err := makeInstallDir(paths.binDir); err != nil {
 		return err
 	}
 	progress("stop")
 	if err := stopWait(service); err != nil {
 		return err
 	}
-	same := false
-	if a, b := filepath.Clean(self), filepath.Clean(paths.bin); strings.EqualFold(a, b) {
-		same = true // repairing from the installed copy itself
-	}
-	if !same {
-		progress("copy")
-		if err := replaceServiceFile(self, paths.bin); err != nil {
-			return fmt.Errorf("replace daemon: %w", err)
-		}
-		if err := replaceServiceFile(filepath.Join(filepath.Dir(self), "wintun.dll"), paths.wintun); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("replace Wintun DLL: %w", err)
-		}
+	// the installed app's windows hold the program too (repairing from
+	// the installed copy itself replaces nothing: putProgram skips it)
+	stopAppInstances(paths.bin)
+	progress("copy")
+	if _, err := putProgram(paths, self, true); err != nil {
+		return err
 	}
 	if err := writeOperators(paths, operators); err != nil {
 		return fmt.Errorf("operators: %w", err)
 	}
 	progress("register")
-	if err := windows.ChangeServiceConfig(service.Handle, windows.SERVICE_NO_CHANGE, windows.SERVICE_AUTO_START,
-		windows.SERVICE_NO_CHANGE, nil, nil, nil, nil, nil, nil, nil); err != nil {
+	// the program's place, as an earlier build may have had it elsewhere
+	command, err := windows.UTF16PtrFromString(windows.EscapeArg(paths.bin) + " -config " + windows.EscapeArg(paths.config))
+	if err != nil {
 		return err
 	}
+	if err := windows.ChangeServiceConfig(service.Handle, windows.SERVICE_NO_CHANGE, windows.SERVICE_AUTO_START,
+		windows.SERVICE_NO_CHANGE, command, nil, nil, nil, nil, nil, nil); err != nil {
+		return err
+	}
+	removeOldLayout(paths)
 	if err := setServiceSecurity(service); err != nil {
 		return err
 	}
@@ -722,3 +826,21 @@ func replaceServiceFile(src, dst string) error {
 // progress tells the app that asked for an install (through its report
 // pipe) which step it has reached; the app shows it as it goes.
 func progress(step string) { log.Printf("progress %s", step) }
+
+// runningPrograms: this program and the one that started it (lower case),
+// which cannot be deleted before they exit.
+func runningPrograms() map[string]bool {
+	out := map[string]bool{}
+	if self, err := os.Executable(); err == nil {
+		out[strings.ToLower(filepath.Clean(self))] = true
+	}
+	if h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(os.Getppid())); err == nil {
+		buf := make([]uint16, windows.MAX_LONG_PATH)
+		n := uint32(len(buf))
+		if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) == nil {
+			out[strings.ToLower(filepath.Clean(windows.UTF16ToString(buf[:n])))] = true
+		}
+		windows.CloseHandle(h)
+	}
+	return out
+}

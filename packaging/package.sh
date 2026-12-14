@@ -5,7 +5,9 @@
 # BIN_DIR holds hy2scale and hy2scaled for one architecture (macOS), or
 # hy2scale.exe (Windows): a single file that is also the daemon and carries
 # wintun.dll (from wintun.net, signed by WireGuard LLC; copy it to
-# internal/wintundll/ and build with -tags embedwintun).
+# internal/wintundll/) and uninstall.exe (build ./cmd/hy2scale-uninstall
+# into internal/uninstaller/), built with -tags "embedwintun
+# embeduninstall"; installing puts both beside the program.
 set -eu
 os=$1; bin=$2; out=$3; ver=$4
 here=$(cd "$(dirname "$0")/.." && pwd)
