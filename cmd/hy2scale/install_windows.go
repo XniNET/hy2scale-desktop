@@ -1,0 +1,74 @@
+//go:build windows
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+// installedApp is where install -app puts the app (internal/daemoncmd).
+func installedApp() string {
+	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(pf, "hy2scale", "app", "hy2scale.exe")
+}
+
+// runsInstalled: this is the installed app, not a portable copy.
+func runsInstalled() bool {
+	self, err := os.Executable()
+	app := installedApp()
+	return err == nil && app != "" && strings.EqualFold(filepath.Clean(self), filepath.Clean(app))
+}
+
+// installAll installs the service and the app (one UAC prompt).
+func installAll() error {
+	bin, err := daemonPath()
+	if err != nil {
+		return err
+	}
+	id, err := currentAccount()
+	if err != nil {
+		return err
+	}
+	cfg, err := firstConfig()
+	if err != nil {
+		return err
+	}
+	defer os.Remove(cfg)
+	return runElevated(bin, "install", "-app", "-operator", id, cfg)
+}
+
+// relaunchInstalled starts the installed app, which waits for this one
+// to exit (one instance at a time).
+func relaunchInstalled() error {
+	return exec.Command(installedApp(), "--after", strconv.Itoa(os.Getpid())).Start()
+}
+
+// waitAfter: started with --after PID (by relaunchInstalled), wait until
+// that app has exited, for at most a while.
+func waitAfter(args []string) {
+	for i, a := range args {
+		if a != "--after" || i+1 >= len(args) {
+			continue
+		}
+		pid, err := strconv.ParseUint(args[i+1], 10, 32)
+		if err != nil {
+			return
+		}
+		h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+		if err != nil {
+			return // already gone
+		}
+		windows.WaitForSingleObject(h, uint32((15 * time.Second).Milliseconds()))
+		windows.CloseHandle(h)
+	}
+}

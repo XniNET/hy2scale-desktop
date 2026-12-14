@@ -79,7 +79,7 @@ func allow(id string) error {
 // install copies this executable into installDir, writes the LaunchDaemon
 // and starts it. cfg is copied too when given and none is installed yet;
 // operators are added to the operators file.
-func install(cfg string, operators []string) error {
+func install(cfg string, operators []string, _ bool) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("install needs root")
 	}

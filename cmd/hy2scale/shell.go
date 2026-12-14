@@ -46,7 +46,10 @@ type shell struct {
 
 // Info is the shell's state for the front end.
 type Info struct {
-	Version   string      `json:"version"`
+	Version string `json:"version"`
+	// Installed: this is the installed app (Windows: Program Files), not
+	// a portable copy.
+	Installed bool        `json:"installed"`
 	OS        string      `json:"os"`
 	Arch      string      `json:"arch"`
 	Autostart bool        `json:"autostart"`
@@ -70,7 +73,7 @@ type ServiceInfo struct {
 }
 
 func (s *shell) Info() any {
-	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled()}
 	if s.app != nil {
 		inf.Autostart, _ = autostartEnabled(s.app)
 	}
@@ -159,6 +162,24 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			return nil, err
 		}
 		return s.Info(), nil
+	case "install-app":
+		// the service and the app (Windows); the installed app takes over
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.stopPortable(ctx); err != nil {
+			return nil, err
+		}
+		if err := installAll(); err != nil {
+			return nil, err
+		}
+		if err := choosePortable(false); err != nil {
+			return nil, err
+		}
+		if err := relaunchInstalled(); err != nil {
+			return nil, err
+		}
+		go func() { time.Sleep(300 * time.Millisecond); s.app.Quit() }()
+		return s.Info(), nil
 	case "install-service", "update-service", "uninstall-service", "restart-service", "start-service", "allow-account":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -190,6 +211,10 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		if err != nil {
 			return nil, err
+		}
+		if name == "uninstall-service" && runsInstalled() {
+			// the installed app is gone with the service
+			go func() { time.Sleep(300 * time.Millisecond); s.app.Quit() }()
 		}
 		if name != "uninstall-service" {
 			// the command succeeded; the daemon takes a moment to

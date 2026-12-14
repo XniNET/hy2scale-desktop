@@ -36,6 +36,7 @@ func main() {
 		runDaemon()
 		return
 	}
+	waitAfter(os.Args[1:]) // the app that installed this one exits first
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dc := ipc.NewClient(ipc.DefaultPath())

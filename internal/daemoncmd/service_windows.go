@@ -93,12 +93,15 @@ func checkServicePath(path, acl string, directory bool) error {
 	return fmt.Errorf("unexpected permissions for %s; expected only SYSTEM and Administrators", path)
 }
 
-func makeServiceDir(path string) error {
+func makeServiceDir(path string) error { return makeDir(path, serviceDirACL) }
+
+// makeDir creates path with acl (or checks the one there has it).
+func makeDir(path, acl string) error {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
 	}
-	descriptor, err := windows.SecurityDescriptorFromString(serviceDirACL)
+	descriptor, err := windows.SecurityDescriptorFromString(acl)
 	if err != nil {
 		return err
 	}
@@ -106,7 +109,7 @@ func makeServiceDir(path string) error {
 	if err := windows.CreateDirectory(name, &attrs); err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		return err
 	}
-	return checkServicePath(path, serviceDirACL, true)
+	return checkServicePath(path, acl, true)
 }
 
 // Publish a complete copy without overwriting an existing destination.
@@ -130,6 +133,11 @@ func copyServiceFile(src, dst string) error {
 // protected ACL, then moves it into place (replacing dst only when
 // replace is set).
 func publishServiceFile(dst string, r io.Reader, replace bool) error {
+	return publishFile(dst, r, replace, serviceFileACL)
+}
+
+// publishFile is publishServiceFile with the given ACL.
+func publishFile(dst string, r io.Reader, replace bool, acl string) error {
 	out, err := os.CreateTemp(filepath.Dir(dst), ".hy2scaled-*")
 	if err != nil {
 		return err
@@ -139,7 +147,7 @@ func publishServiceFile(dst string, r io.Reader, replace bool) error {
 	if err := errors.Join(err, out.Close()); err != nil {
 		return err
 	}
-	descriptor, err := windows.SecurityDescriptorFromString(serviceFileACL)
+	descriptor, err := windows.SecurityDescriptorFromString(acl)
 	if err != nil {
 		return err
 	}
@@ -220,7 +228,18 @@ func registerServiceLog() error {
 	)
 }
 
-func install(cfg string, operators []string) (err error) {
+// install installs or updates the service, and with app the app as well.
+func install(cfg string, operators []string, app bool) error {
+	if err := installService(cfg, operators); err != nil {
+		return err
+	}
+	if app {
+		return installApp()
+	}
+	return nil
+}
+
+func installService(cfg string, operators []string) (err error) {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("open SCM (requires administrator): %w", err)
@@ -420,42 +439,51 @@ func uninstall() error {
 	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return err
 	}
+	files, dirs, appErr := removeApp()
 	if dirErr != nil {
-		return removeServiceLog()
+		return errors.Join(appErr, removeServiceLog())
 	}
 	// The app runs the installed copy to uninstall (only administrators
-	// can change it), and Windows does not delete a running program: that
-	// one file and its folder go once this process has exited.
+	// can change it), and Windows does not delete a running program:
+	// those files and their folders go once this process has exited.
+	errs := []error{appErr, removeServiceBinary(paths.wintun), removeServiceLog()}
 	if self, err := os.Executable(); err == nil && strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.bin)) {
-		if err := errors.Join(removeServiceBinary(paths.wintun), removeServiceLog()); err != nil {
-			return err
-		}
-		return deleteAfterExit(paths.bin, paths.binDir)
+		files = append(files, paths.bin)
+	} else if err := removeServiceBinary(paths.bin); err != nil {
+		files = append(files, paths.bin)
 	}
-	if err := errors.Join(removeServiceBinary(paths.bin), removeServiceBinary(paths.wintun), removeServiceLog()); err != nil {
-		return err
+	if len(files) > 0 {
+		return errors.Join(append(errs, deleteAfterExit(files, append(dirs, paths.binDir)))...)
 	}
-	return os.Remove(paths.binDir)
+	return errors.Join(append(errs, os.Remove(paths.binDir))...)
 }
 
-// deleteAfterExit removes file and then its (empty) folder after this
-// process has exited, from a detached cmd that waits a moment first.
-// Both paths are the fixed install location, quoted for cmd.
-func deleteAfterExit(file, dir string) error {
+// deleteAfterExit removes files and then their (empty) folders, in
+// order, after this process (and the app that waits for it) has exited,
+// from a detached cmd that waits a moment first. The paths are the fixed
+// install location, quoted for cmd.
+func deleteAfterExit(files, dirs []string) error {
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
 		return err
 	}
-	if strings.ContainsAny(file+dir, `"%&|<>^`) {
-		return fmt.Errorf("unexpected characters in %s", file)
+	all := strings.Join(append(append([]string{}, files...), dirs...), "")
+	if strings.ContainsAny(all, `"%&|<>^`) {
+		return fmt.Errorf("unexpected characters in %s", all)
+	}
+	script := ""
+	for _, f := range files {
+		script += fmt.Sprintf(` & del /f /q "%s"`, f)
+	}
+	for _, d := range dirs {
+		script += fmt.Sprintf(` & rmdir "%s"`, d)
 	}
 	cmdExe := filepath.Join(sys, "cmd.exe")
 	c := exec.Command(cmdExe)
 	c.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NO_WINDOW,
-		CmdLine: fmt.Sprintf(`"%s" /d /c "%s -n 3 127.0.0.1 >nul & del /f /q "%s" & rmdir "%s""`,
-			cmdExe, filepath.Join(sys, "PING.EXE"), file, dir),
+		CmdLine:       fmt.Sprintf(`"%s" /d /c "%s -n 6 127.0.0.1 >nul%s"`, cmdExe, filepath.Join(sys, "PING.EXE"), script),
 	}
 	return c.Start()
 }

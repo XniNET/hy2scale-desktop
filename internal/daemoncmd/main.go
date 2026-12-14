@@ -4,7 +4,7 @@
 // launchd daemon (macOS) or a Windows service, or in the foreground:
 //
 //	hy2scaled -config hy2scale.yaml
-//	hy2scaled install [-operator ID]... [hy2scale.yaml]   (as root / administrator)
+//	hy2scaled install [-app] [-operator ID]... [hy2scale.yaml]   (as root / administrator)
 //	hy2scaled allow ID                                    (adds an operator)
 //	hy2scaled uninstall
 //	hy2scaled restart
@@ -46,12 +46,21 @@ func Main() {
 	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "install": // hy2scaled install [-operator ID]... [config.yaml]
+		case "install", "uninstall", "allow", "restart":
+			// started without administrator rights (the list of apps runs
+			// an uninstall so): again, as administrator
+			if needsElevation() {
+				os.Exit(asAdministrator())
+			}
+		}
+		switch os.Args[1] {
+		case "install": // hy2scaled install [-app] [-operator ID]... [config.yaml]
 			fs := flag.NewFlagSet("install", flag.ExitOnError)
 			var ops operatorFlags
 			fs.Var(&ops, "operator", "an account allowed to use the control socket (repeatable)")
+			app := fs.Bool("app", false, "install the app as well (Windows: Program Files, Start menu, list of apps)")
 			fs.Parse(os.Args[2:])
-			if err := install(fs.Arg(0), ops); err != nil {
+			if err := install(fs.Arg(0), ops, *app); err != nil {
 				log.Fatalf("install: %v", err)
 			}
 			return
