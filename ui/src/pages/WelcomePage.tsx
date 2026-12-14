@@ -252,29 +252,32 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
 
   // the service: installed, or (Windows) run for this run of the app; the
   // page goes on once the daemon answers
-  const [waiting, setWaiting] = useState<string | null>(null);
+  // doing: the action under way (its button spins); waiting: a service
+  // was started and the page goes on once it answers. Installing the app
+  // does not wait: the installed app opens in place of this one.
+  const [doing, setDoing] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
-    if (waiting && live && !demo) { setWaiting(null); next(); }
+    if (waiting && live && !demo) { setWaiting(false); setDoing(null); next(); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (action: 'install-app' | 'run-portable' | 'install-service') => {
     setBusy(true);
-    setWaiting(action);
+    setDoing(action);
     try {
       if (demo) {
         await new Promise((r) => setTimeout(r, DEMO_ACTION_MS));
         if (action === 'run-portable') sessionStorage.setItem(DEMO_PORTABLE, '1');
         if (action === 'install-app') sessionStorage.removeItem(DEMO_PORTABLE);
-        setWaiting(null);
+        setDoing(null);
         setDemoReady(true);
         if (steps.length === 1) onDone(); else next();
         return;
       }
       await shellAction(action);
-      // install-app: the installed app opens in place of this one
       if (action === 'install-app') return;
-      if (live) { setWaiting(null); next(); }
+      if (live) { setDoing(null); next(); } else setWaiting(true);
     } catch (e) {
-      setWaiting(null);
+      setDoing(null);
       showServiceError(e);
     } finally {
       setBusy(false);
@@ -359,7 +362,7 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
       <span className="wel-swap-b" aria-hidden={!swapped}>{words.notes[1]}</span>
     </span>
   ) : words[step][1];
-  const spin = (action: string, label: React.ReactNode) => (waiting === action ? <span className="hy-spinner sm" /> : label);
+  const spin = (action: string, label: React.ReactNode) => (doing === action ? <span className="hy-spinner sm" /> : label);
   const back = (
     <button type="button" className="wel-btn" onClick={() => go(at - 1)} disabled={busy} data-testid="welcome-back">
       <IconChevronLeft size={16} /><span>{t('welcome.back')}</span>
