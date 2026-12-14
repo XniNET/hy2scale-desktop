@@ -166,10 +166,11 @@ func cleanupLockedGuard() error {
 		return err
 	}
 	if fields[0] == boot {
-		killGuardStates()
 		if _, err := pf("", "-a", captureAnchor, "-f", "-"); err != nil {
 			return err
 		}
+		// after the rules, which would make new ones; before the table
+		killGuardStates()
 		if _, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "kill"); err != nil {
 			return err
 		}
