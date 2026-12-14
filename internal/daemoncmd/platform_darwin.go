@@ -1,4 +1,4 @@
-package main
+package daemoncmd
 
 import (
 	"github.com/xninets/hy2scale-desktop/internal/platform"

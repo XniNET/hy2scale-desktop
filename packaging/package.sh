@@ -1,10 +1,11 @@
 #!/bin/sh
 # Packages built binaries into the distributable layout.
 #   packaging/package.sh darwin BIN_DIR OUT_DIR VERSION   → OUT_DIR/hy2scale.app
-#   packaging/package.sh windows BIN_DIR OUT_DIR VERSION  → OUT_DIR/hy2scale/ (exe, daemon, wintun.dll)
-# BIN_DIR holds hy2scale and hy2scaled (with .exe on Windows) for one
-# architecture; on Windows also wintun.dll (from wintun.net, signed by
-# WireGuard LLC) for the same architecture.
+#   packaging/package.sh windows BIN_DIR OUT_DIR VERSION  → OUT_DIR/hy2scale/hy2scale.exe
+# BIN_DIR holds hy2scale and hy2scaled for one architecture (macOS), or
+# hy2scale.exe (Windows): a single file that is also the daemon and carries
+# wintun.dll (from wintun.net, signed by WireGuard LLC; copy it to
+# internal/wintundll/ and build with -tags embedwintun).
 set -eu
 os=$1; bin=$2; out=$3; ver=$4
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,7 +23,7 @@ windows)
 	dir=$out/hy2scale
 	rm -rf "$dir"
 	mkdir -p "$dir"
-	cp "$bin/hy2scale.exe" "$bin/hy2scaled.exe" "$bin/wintun.dll" "$dir/"
+	cp "$bin/hy2scale.exe" "$dir/"
 	;;
 *)
 	echo "unknown os $os" >&2

@@ -32,6 +32,10 @@ import (
 var Version = daemon.Version
 
 func main() {
+	if daemonRole() {
+		runDaemon()
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dc := ipc.NewClient(ipc.DefaultPath())

@@ -249,20 +249,20 @@ func (s *shell) showWindow() {
 	s.win.Focus()
 }
 
-// daemonPath: hy2scaled ships beside the app's executable (Windows) or in
-// the bundle's MacOS folder (macOS: the same directory). Only a first
-// install runs this copy as administrator; later service actions run the
-// installed copy (installedDaemon), which only administrators can change.
+// daemonPath: on Windows the app's own executable is the daemon (one
+// file); on macOS hy2scaled ships in the bundle's MacOS folder, beside
+// the app. Only a first install (and a portable run) runs this copy as
+// administrator; later service actions run the installed copy
+// (installedDaemon), which only administrators can change.
 func daemonPath() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	name := "hy2scaled"
 	if runtime.GOOS == "windows" {
-		name += ".exe"
+		return self, nil
 	}
-	p := filepath.Join(filepath.Dir(self), name)
+	p := filepath.Join(filepath.Dir(self), "hy2scaled")
 	if _, err := os.Stat(p); err != nil {
 		return "", fmt.Errorf("the service program is missing: %s", p)
 	}
