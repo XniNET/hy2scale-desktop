@@ -38,3 +38,7 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+// hysteria with hy2scale's BBR fix (no PROBE_RTT stalls on steady
+// app-limited links); drop once upstream has it. Same commit as the core pin.
+replace github.com/apernet/hysteria/core/v2 => github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261214000825-9389c25431a5
