@@ -5,11 +5,21 @@ import Hero from '@/components/overview/Hero';
 import { Gateways, Networks } from '@/components/overview/QuickTiles';
 import TopDestinations from '@/components/overview/TopDestinations';
 import TrafficCard from '@/components/overview/TrafficCard';
-import PortableBanner from '@/components/overview/PortableBanner';
+import { useNavigate } from 'react-router-dom';
+import { IconDownload } from '@hy2scale/ui';
+import PortableBanner, { INSTALL_PATH, usePortable } from '@/components/overview/PortableBanner';
+import { usePageActions } from '@/store/barActions';
 
 export default function OverviewPage() {
   const { t } = useTranslation();
   const page = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  // run without installing: Install in the title bar too (as the banner)
+  const portable = usePortable();
+  usePageActions('overview', portable ? [
+    { key: 'install', icon: <IconDownload size={16} />, label: t('overview.portableInstall'),
+      onClick: () => navigate(INSTALL_PATH), testId: 'ov-install' },
+  ] : []);
 
   // The title-bar button steps through the rows in reading order.
   const blocks = [
