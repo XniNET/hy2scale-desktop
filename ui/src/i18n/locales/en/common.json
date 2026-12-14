@@ -79,6 +79,7 @@
   "mode.needsUpdate": "Needs a newer service",
   "mode.members": "Members",
   "mode.membersHint": "Member networks only.",
+  "mode.noExit": "No exit to use",
   "mode.off": "Off",
   "mode.offHint": "Stops the networks and traffic capture.",
   "mode.rule": "Rule",
@@ -133,7 +134,7 @@
   "table.prev": "Previous page",
   "table.reset": "Reset",
   "table.total": "{{n}} total",
-  "tray.open": "Open hy2scale",
+  "tray.open": "Open HY2 SCALE",
   "tray.quit": "Quit",
   "window.close": "Close",
   "window.maximise": "Maximise",
@@ -188,5 +189,5 @@
   "welcome.use.members": "Connect my devices",
   "welcome.use.membersText": "Give each of your devices its own private address and reach them from anywhere, as if they were on one local network.",
   "service.failed": "Service action failed",
-  "service.needAdmin": "Administrator rights are needed: allow the system prompt, or run hy2scale as administrator."
+  "service.needAdmin": "Administrator rights are needed: allow the system prompt, or run HY2 SCALE as administrator."
 }

@@ -141,6 +141,8 @@ export function useCaptureMode() {
   saver = save;
   const modes = cap !== undefined; // the service knows capture modes
   const rules = rulesActive(doc?.config.policy);
+  // the exit mode needs somewhere to go: a node path or a member exit
+  const exitable = modes && paths.length > 0;
   const running = st?.state.state === 'on' || st?.state.state === 'connecting';
   const actual: Target = {
     mode: !running ? 'off' : cap?.mode === 'global' ? 'global' : 'rule',
@@ -168,7 +170,7 @@ export function useCaptureMode() {
       if (!modes || (m === 'rule' && !rules)) return;
       return want(m === 'rule' ? { ...shown, scope: shown.scope === 'dynamic' ? 'all' : 'dynamic' } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
     }
-    if (m === 'global' && !modes) return;
+    if (m === 'global' && !exitable) return;
     want({ ...shown, mode: m, exit: shown.exit.length ? shown.exit : paths.slice(0, 1) });
   };
   /** Sets the given choices and connects. */
@@ -182,12 +184,12 @@ export function useCaptureMode() {
     .catch((e) => toast.error(String((e as Error).message || e)));
 
   return {
-    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, rules, running, paths,
+    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
     /** kept for the controls' look; presses are never refused */
     busy: false,
     onLoss: (doc?.config.tun.on_loss || 'block') as 'block' | 'open',
     press, choose, setOnLoss,
     /** On or off; on comes back in the configured mode. */
-    toggle: () => (shown.mode === 'off' ? press(cap?.mode === 'global' && modes ? 'global' : 'rule') : press('off')),
+    toggle: () => (shown.mode === 'off' ? press(cap?.mode === 'global' && exitable ? 'global' : 'rule') : press('off')),
   };
 }

@@ -70,7 +70,7 @@ func main() {
 	size := loadWinSize(sizePath)
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "hy2scale",
+		Title:            "HY2 SCALE",
 		Width:            size.Width,
 		Height:           size.Height,
 		MinWidth:         minWidth,
@@ -114,14 +114,14 @@ func main() {
 	} else {
 		tray.SetIcon(trayIcon)
 	}
-	tray.SetTooltip("hy2scale")
+	tray.SetTooltip("HY2 SCALE")
 	t := newTrayMenu(app, sh)
 	tray.SetMenu(t.menu)
 	// A click opens the popover under (or above) the icon; the menu stays
 	// on the secondary click.
 	pop := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "tray",
-		Title:            "hy2scale",
+		Title:            "HY2 SCALE",
 		Width:            340,
 		Height:           480,
 		URL:              srv.PageURL("/tray"),
@@ -190,7 +190,7 @@ type trayMenu struct {
 
 func newTrayMenu(app *application.App, sh *shell) *trayMenu {
 	t := &trayMenu{menu: application.NewMenu(), sh: sh}
-	t.state = t.menu.Add("hy2scale").SetEnabled(false)
+	t.state = t.menu.Add("HY2 SCALE").SetEnabled(false)
 	t.menu.AddSeparator()
 	t.toggle = t.menu.Add(tr("connect")).OnClick(func(*application.Context) { t.flip() })
 	t.open = t.menu.Add(tr("open")).OnClick(func(*application.Context) { sh.showWindow() })

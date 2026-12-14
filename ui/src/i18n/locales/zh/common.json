@@ -79,6 +79,7 @@
   "mode.needsUpdate": "需要更新服务",
   "mode.members": "成员",
   "mode.membersHint": "只连接成员网络。",
+  "mode.noExit": "没有可用的出口",
   "mode.off": "关闭",
   "mode.offHint": "停止成员网络和流量接管。",
   "mode.rule": "规则",
@@ -133,7 +134,7 @@
   "table.prev": "上一页",
   "table.reset": "恢复默认",
   "table.total": "共 {{n}} 条",
-  "tray.open": "打开 hy2scale",
+  "tray.open": "打开 HY2 SCALE",
   "tray.quit": "退出",
   "window.close": "关闭",
   "window.maximise": "最大化",
@@ -188,5 +189,5 @@
   "welcome.use.members": "连接我的设备",
   "welcome.use.membersText": "给你的每台设备一个固定的内网地址，无论身在何处，都能像在同一个局域网里一样互相访问。",
   "service.failed": "服务操作失败",
-  "service.needAdmin": "需要管理员权限：请在系统授权提示中允许，或以管理员身份运行 hy2scale。"
+  "service.needAdmin": "需要管理员权限：请在系统授权提示中允许，或以管理员身份运行 HY2 SCALE。"
 }

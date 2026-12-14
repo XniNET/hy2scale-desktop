@@ -18,11 +18,11 @@ type Capture = ReturnType<typeof useCaptureMode>;
 export default function ModeCapsule() {
   const { t } = useTranslation();
   const c = useCaptureMode();
-  const { mode, scope, exit, modes, rules, busy, press } = c;
+  const { mode, scope, exit, modes, rules, exitable, busy, press } = c;
 
   const seg = (m: Mode, icon: React.ReactNode, sub?: string) => {
     const on = mode === m;
-    const disabled = m === 'global' && !modes;
+    const disabled = m === 'global' && !exitable;
     return (
       <button type="button" className={clsx('mode-seg', m, on && 'on')} disabled={disabled || busy} onClick={() => press(m)}
         aria-label={t(modeKey(m, rules))} data-testid={`mode-${m}`}>
@@ -67,7 +67,7 @@ export function ModeButton() {
 /** The precise choices: mode and its ways, the global exit, networks, loss behaviour. */
 function ModePanel({ c }: { c: Capture }) {
   const { t } = useTranslation();
-  const { mode, scope, lan, exit, modes, rules, paths, onLoss, press, choose, setOnLoss } = c;
+  const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss } = c;
   const qc = useQueryClient();
   const { data: nets = [] } = useNetworks();
   const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {});
@@ -86,11 +86,12 @@ function ModePanel({ c }: { c: Capture }) {
           </div>
         ) : <span>{t('mode.membersHint')}</span>}</div>
     </div>
-    <div className={clsx('mode-row', mode === 'global' && 'on', !modes && 'disabled')}>
+    <div className={clsx('mode-row', mode === 'global' && 'on', !exitable && 'disabled')}>
       <IconGlobe size={16} /><div className="mode-row-text"><b>{t('mode.global')}</b>
+        {!exitable && <span>{t('mode.noExit')}</span>}
         <div className="mode-chips">
           {LANS.map((l) => (
-            <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}><button type="button" disabled={!modes} className={clsx('mode-chip', mode === 'global' && lan === l && 'on')} onClick={() => choose({ mode: 'global', lan: l, exit })}>{t(`mode.lan.${l}`)}</button></HoverTip>
+            <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}><button type="button" disabled={!exitable} className={clsx('mode-chip', mode === 'global' && lan === l && 'on')} onClick={() => choose({ mode: 'global', lan: l, exit })}>{t(`mode.lan.${l}`)}</button></HoverTip>
           ))}
         </div>
         <span className="mode-label">{t('mode.via')}</span>

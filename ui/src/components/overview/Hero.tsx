@@ -122,9 +122,11 @@ export default function Hero() {
           <button type="button" aria-pressed={c.mode === 'rule'} disabled={c.busy} onClick={() => c.press('rule')}>
             {c.rules ? <IconSplit size={15} /> : <IconUsers size={15} />}{t(modeKey('rule', c.rules))}
           </button>
-          <button type="button" aria-pressed={c.mode === 'global'} disabled={c.busy || !c.modes} onClick={() => c.press('global')}>
-            <IconGlobe size={15} />{t('mode.global')}
-          </button>
+          <HoverTip label={c.exitable ? undefined : t('mode.noExit')}>
+            <button type="button" aria-pressed={c.mode === 'global'} disabled={c.busy || !c.exitable} onClick={() => c.press('global')}>
+              <IconGlobe size={15} />{t('mode.global')}
+            </button>
+          </HoverTip>
         </div>
         <ModeDetails mode={c.mode}>
           {c.mode === 'rule' && c.modes && c.rules && (

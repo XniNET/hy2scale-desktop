@@ -2,6 +2,8 @@
 .about{display:flex;flex-direction:column;gap:20px}
 .about-hero{position:relative;overflow:hidden;display:flex;align-items:center;flex-wrap:wrap;gap:20px 24px;padding:28px;border:1px solid var(--border);border-radius:var(--radius);background:linear-gradient(120deg,var(--primary-light) 0%,var(--surface) 55%)}
 .about-logo{display:flex;align-items:center;justify-content:center;width:112px;height:112px;flex-shrink:0;border-radius:26px;background:var(--surface);border:1px solid var(--border-light);box-shadow:var(--shadow)}
+/* the mark fills most of its tile, at either tile size */
+.about-logo>*{width:76%;height:76%}
 .about-title{flex:1;min-width:220px}
 .about-name{margin:0;font-size:26px;font-weight:700;letter-spacing:.08em;color:var(--text)}
 .about-tagline{margin:4px 0 12px;font-size:14px;color:var(--text-secondary)}

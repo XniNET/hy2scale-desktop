@@ -79,6 +79,7 @@
   "mode.needsUpdate": "서비스 업데이트 필요",
   "mode.members": "멤버",
   "mode.membersHint": "멤버 네트워크만 연결합니다.",
+  "mode.noExit": "사용할 수 있는 출구가 없습니다",
   "mode.off": "끄기",
   "mode.offHint": "네트워크와 트래픽 처리를 중지합니다.",
   "mode.rule": "규칙",
@@ -133,7 +134,7 @@
   "table.prev": "이전 페이지",
   "table.reset": "기본값",
   "table.total": "총 {{n}}개",
-  "tray.open": "hy2scale 열기",
+  "tray.open": "HY2 SCALE 열기",
   "tray.quit": "종료",
   "window.close": "닫기",
   "window.maximise": "최대화",
@@ -188,5 +189,5 @@
   "welcome.use.members": "내 기기 연결",
   "welcome.use.membersText": "기기마다 고정된 사설 주소를 주고, 어디에 있든 같은 로컬 네트워크처럼 서로 접속합니다.",
   "service.failed": "서비스 작업 실패",
-  "service.needAdmin": "관리자 권한이 필요합니다. 시스템 권한 요청을 허용하거나 관리자 권한으로 hy2scale을 실행하세요."
+  "service.needAdmin": "관리자 권한이 필요합니다. 시스템 권한 요청을 허용하거나 관리자 권한으로 HY2 SCALE을 실행하세요."
 }

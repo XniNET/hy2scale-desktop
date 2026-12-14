@@ -49,7 +49,7 @@ export default function App() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    document.title = name ? `${name} - hy2scale` : 'hy2scale';
+    document.title = name ? `${name} - HY2 SCALE` : 'HY2 SCALE';
   }, [name]);
   // once the window is up, fetch every page ahead so opening one is instant
   useEffect(() => {

@@ -26,7 +26,8 @@ export default function TrayPage() {
 
   const modeBtn = (m: Mode, icon: React.ReactNode) => (
     <button type="button" key={m} className={clsx('tray-mode', m, cm.mode === m && 'on')}
-      disabled={cm.busy || (m === 'global' && !cm.modes)} onClick={() => cm.press(m)} data-testid={`tray-mode-${m}`}>
+      disabled={cm.busy || (m === 'global' && !cm.exitable)} onClick={() => cm.press(m)} data-testid={`tray-mode-${m}`}
+      title={m === 'global' && !cm.exitable ? t('mode.noExit') : undefined}>
       {icon}<span>{t(modeKey(m, cm.rules))}</span>
     </button>
   );
@@ -39,7 +40,7 @@ export default function TrayPage() {
     <div className="tray" data-testid="tray">
       <div className="tray-head">
         <BrandLogo size={20} />
-        <span className="tray-brand">{st?.name || 'hy2scale'}</span>
+        <span className="tray-brand">HY2 SCALE</span>
         <span className={clsx('tray-state', state)}><i />{t(`conn.state.${state}`)}</span>
       </div>
 
@@ -87,8 +88,8 @@ export default function TrayPage() {
             <div key={n.id} className="tray-row" role="button" tabIndex={0} onClick={() => open('/members')}>
               <span className={clsx('tray-dot', n.enabled && n.state === 'online' ? 'green' : 'gray')} />
               <span className="tray-name" title={n.ipv4}>{n.name}</span>
-              <span className="tray-meta">{on}/{rest.length}</span>
-              <span onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} /></span>
+              <span className="tray-meta tray-count">{on}/{rest.length}</span>
+              <span className="tray-switch" onClick={(e) => e.stopPropagation()}><Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} /></span>
             </div>
           );
         })}

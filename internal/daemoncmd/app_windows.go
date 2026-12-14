@@ -28,7 +28,10 @@ const (
 	uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\hy2scale`
 )
 
-type appPaths struct{ dir, exe, shortcut string }
+// appName is the name people see: the Start menu, the list of apps.
+const appName = "HY2 SCALE"
+
+type appPaths struct{ dir, exe, shortcut, oldShortcut string }
 
 func installedAppPaths() (appPaths, error) {
 	paths, err := windowsServicePaths()
@@ -40,7 +43,8 @@ func installedAppPaths() (appPaths, error) {
 		return appPaths{}, err
 	}
 	dir := filepath.Join(paths.binDir, "app")
-	return appPaths{dir: dir, exe: filepath.Join(dir, "hy2scale.exe"), shortcut: filepath.Join(programs, "hy2scale.lnk")}, nil
+	return appPaths{dir: dir, exe: filepath.Join(dir, "hy2scale.exe"), shortcut: filepath.Join(programs, appName+".lnk"),
+		oldShortcut: filepath.Join(programs, "hy2scale.lnk")}, nil
 }
 
 // installApp copies this executable (the single-file app) into place and
@@ -69,6 +73,7 @@ func installApp() error {
 			return fmt.Errorf("copy the app: %w", err)
 		}
 	}
+	_ = os.Remove(app.oldShortcut) // an earlier build's, under the lower-case name
 	if err := writeShortcut(app.shortcut, app.exe); err != nil {
 		return fmt.Errorf("Start menu shortcut: %w", err)
 	}
@@ -82,7 +87,7 @@ func installApp() error {
 	}
 	defer key.Close()
 	return errors.Join(
-		key.SetStringValue("DisplayName", "hy2scale"),
+		key.SetStringValue("DisplayName", appName),
 		key.SetStringValue("DisplayVersion", daemon.Version),
 		key.SetStringValue("Publisher", "xninets"),
 		key.SetStringValue("DisplayIcon", app.exe),
@@ -104,8 +109,10 @@ func removeApp() (files, dirs []string, err error) {
 	}
 	stopAppInstances(app.exe)
 	errs := []error{}
-	if err := os.Remove(app.shortcut); err != nil && !errors.Is(err, os.ErrNotExist) {
-		errs = append(errs, err)
+	for _, lnk := range []string{app.shortcut, app.oldShortcut} {
+		if err := os.Remove(lnk); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
 	}
 	if err := registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		errs = append(errs, err)

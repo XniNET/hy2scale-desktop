@@ -371,11 +371,11 @@ func setLang(l string) {
 }
 
 var trayWords = map[string]map[string]string{
-	"en": {"connect": "Connect", "disconnect": "Disconnect", "open": "Open hy2scale", "quit": "Quit",
+	"en": {"connect": "Connect", "disconnect": "Disconnect", "open": "Open HY2 SCALE", "quit": "Quit",
 		"connected": "Connected", "off": "Off", "serviceDown": "Service not running"},
-	"zh": {"connect": "连接", "disconnect": "断开", "open": "打开 hy2scale", "quit": "退出",
+	"zh": {"connect": "连接", "disconnect": "断开", "open": "打开 HY2 SCALE", "quit": "退出",
 		"connected": "已连接", "off": "未开启", "serviceDown": "服务未运行"},
-	"ko": {"connect": "연결", "disconnect": "연결 해제", "open": "hy2scale 열기", "quit": "종료",
+	"ko": {"connect": "연결", "disconnect": "연결 해제", "open": "HY2 SCALE 열기", "quit": "종료",
 		"connected": "연결됨", "off": "꺼짐", "serviceDown": "서비스 중지됨"},
 }
 
