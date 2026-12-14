@@ -22,6 +22,8 @@
   "settings.dnsAdd": "添加服务器",
   "settings.dnsHint": "IP 或 IP:端口，按顺序使用。留空则用系统的。",
   "settings.dnsInvalid": "地址无效",
+  "settings.dnsRemote": "远端 DNS",
+  "settings.dnsRemoteHint": "出口模式下经出口查询。留空则用公共解析服务。",
   "settings.dnsSystem": "系统默认",
   "settings.general": "常规",
   "settings.geoip": "GeoIP 数据库",

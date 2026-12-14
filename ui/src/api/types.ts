@@ -199,7 +199,7 @@ export interface Config {
   geoip?: string[];
   dns_upstreams?: string;
   /** dns.block_doh: refuse encrypted DNS to well-known resolvers (unset = on) */
-  dns?: { block_doh?: boolean };
+  dns?: { block_doh?: boolean; remote?: string };
   /** BBR profile of every gateway connection not sent with Brutal and without its own; unset = standard */
   bbr_profile?: BBRProfile;
   tun: { name: string; mtu: number; on_loss?: '' | 'block' | 'open' };

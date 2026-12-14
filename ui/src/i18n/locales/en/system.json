@@ -22,6 +22,8 @@
   "settings.dnsAdd": "Add server",
   "settings.dnsHint": "IP or IP:port, in order. Empty uses the system's.",
   "settings.dnsInvalid": "Invalid address",
+  "settings.dnsRemote": "Remote DNS",
+  "settings.dnsRemoteHint": "Asked through the exit in Exit mode. Empty uses public resolvers.",
   "settings.dnsSystem": "System default",
   "settings.general": "General",
   "settings.geoip": "GeoIP databases",

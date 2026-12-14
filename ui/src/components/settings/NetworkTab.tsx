@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, FormGroup, FormStack, Input, SegmentedControl, Select, SortableList, Toggle } from '@hy2scale/ui';
 import type { BBRProfile } from '@/api';
 import { getSystem } from '@/api';
-import { MTU_MAX, MTU_MIN, validDNS } from './validate';
+import { MTU_MAX, MTU_MIN, REMOTE_DNS_DEFAULT, validDNS, validRemoteDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
 import { RelayLimit } from './RelayLimit';
 import { DirectPaths } from './DirectPaths';
@@ -13,7 +13,7 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
   const { t } = useTranslation();
   const { data: sys } = useQuery({ queryKey: ['system'], queryFn: getSystem });
   const sysDNS = sys?.uplink_dns?.length ? sys.uplink_dns.join(', ') : t('settings.dnsSystem');
-  const { dns } = form;
+  const { dns, remote } = form;
 
   return (
     <>
@@ -34,6 +34,24 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
               <Input className="mono" value={r.value} placeholder="192.0.2.53 / 198.51.100.53:53" spellCheck={false}
                 error={r.value.trim() !== '' && !validDNS(r.value)}
                 onChange={(e) => dns.edit(r, e.target.value)} />
+            )}
+          />
+        </FormGroup>
+        <FormGroup label={t('settings.dnsRemote')} hint={t('settings.dnsRemoteHint')} error={form.remoteBad ? t('settings.dnsInvalid') : undefined}>
+          {remote.rows.length === 0 && <div className="sys-placeholder mono">{REMOTE_DNS_DEFAULT}</div>}
+          <SortableList
+            items={remote.rows}
+            onReorder={remote.set}
+            minItems={0}
+            removeLabel={t('settings.remove')}
+            onRemove={remote.remove}
+            onAdd={remote.add}
+            addLabel={`+ ${t('settings.dnsAdd')}`}
+            testId="settings-dns-remote"
+            renderItem={(r) => (
+              <Input className="mono" value={r.value} placeholder="dns.example.com / 192.0.2.53:53" spellCheck={false}
+                error={r.value.trim() !== '' && !validRemoteDNS(r.value)}
+                onChange={(e) => remote.edit(r, e.target.value)} />
             )}
           />
         </FormGroup>

@@ -22,6 +22,8 @@
   "settings.dnsAdd": "서버 추가",
   "settings.dnsHint": "IP 또는 IP:포트, 순서대로 사용. 비우면 시스템 설정을 씁니다.",
   "settings.dnsInvalid": "잘못된 주소",
+  "settings.dnsRemote": "원격 DNS",
+  "settings.dnsRemoteHint": "출구 모드에서 출구를 거쳐 조회합니다. 비우면 공용 리졸버를 씁니다.",
   "settings.dnsSystem": "시스템 기본값",
   "settings.general": "일반",
   "settings.geoip": "GeoIP 데이터베이스",
