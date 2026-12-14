@@ -658,6 +658,7 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .unin-purge b{font-size:13px;font-weight:600;color:var(--text)}
 .unin-purge small{font-size:12px;color:var(--text-muted)}
 .unin .wel-foot{max-width:none;margin-top:0;grid-template-columns:1fr 1fr}
+.unin .wel-foot:has(>:only-child){grid-template-columns:1fr}
 .wel-btn.danger{background:var(--danger,#ef4444);border-color:transparent;color:#fff}
 .wel-btn.danger:hover:not(:disabled){filter:brightness(1.06);color:#fff}
 .wel-btn.danger.wel-progress.wel-progress{background:linear-gradient(90deg,var(--danger,#ef4444) 0 calc(var(--p,0) * 100%),color-mix(in srgb,var(--danger,#ef4444) 40%,var(--surface)) calc(var(--p,0) * 100%))}
