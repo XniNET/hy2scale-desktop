@@ -12,7 +12,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, onlineCount, others,
+  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, memberCount, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
@@ -86,7 +86,7 @@ export default function MembersPage() {
       key: x.id,
       label: x.name,
       lead: <Dot tone={x.enabled && x.state === 'online' ? 'green' : 'gray'} />,
-      meta: `${onlineCount(x)}/${others(x).length}`,
+      meta: `${onlineCount(x)}/${memberCount(x)}`,
       end: <Toggle size="sm" checked={x.enabled} aria-label={x.name} onChange={(e) => a.patch(x.id, { enabled: e.target.checked })} />,
       active: n?.id === x.id && !member,
       onClick: () => choose(x.id),
@@ -196,16 +196,24 @@ function Rooms({ nets, current, onPick, a, onDialog }: {
   );
 }
 
-/** One room: state, name, members online, its switch; IPv4 and IPv6 on two lines (the selected card scrolls a long IPv6). */
+/** One room: state, name, members online, its switch; IPv4 and IPv6 on two lines (the selected card scrolls a long IPv6 on hover). */
 const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onPick: () => void; a: NetworkActions } & React.HTMLAttributes<HTMLDivElement>>(
   function RoomCard({ n, on, onPick, a, ...rest }, ref) {
     const addrBox = useRef<HTMLSpanElement>(null);
     const addrText = useRef<HTMLSpanElement>(null);
     const [shift, setShift] = useState(0);
+    // an inline text has no scroll width of its own: the box's is read
+    // while it rests, the moving text's own width while it scrolls; again
+    // when the card is picked or resized
     useLayoutEffect(() => {
       const box = addrBox.current, text = addrText.current;
-      if (box && text) setShift(Math.max(0, text.scrollWidth - box.clientWidth));
-    }, [n.ipv6]);
+      if (!box || !text) return;
+      const measure = () => setShift(Math.max(0, (getComputedStyle(text).display === 'inline' ? box.scrollWidth : text.offsetWidth) - box.clientWidth));
+      measure();
+      const ro = new ResizeObserver(measure);
+      ro.observe(box);
+      return () => ro.disconnect();
+    }, [n.ipv6, on]);
     const live = n.enabled && n.state === 'online';
     return (
       <div {...rest} ref={ref} role="button" tabIndex={0} className={clsx('mbr-room', on && 'on', !n.enabled && 'muted')}
@@ -213,15 +221,15 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
         <span className="mbr-room-head">
           <span className={clsx('net-dot', live && 'on')} />
           <b className="mbr-room-name">{n.name}</b>
-          <span className="mbr-room-count">{onlineCount(n)}/{others(n).length}</span>
+          <span className="mbr-room-count">{onlineCount(n)}/{memberCount(n)}</span>
           {n.state !== 'left' && n.state !== 'removed' && (
             <span onClick={(e) => e.stopPropagation()}>
               <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />
             </span>
           )}
         </span>
-        <span className="mbr-room-addr">{n.ipv4 || '—'}</span>
-        <span className={clsx('mbr-room-addr', on && shift > 0 && 'scroll')} ref={addrBox}>
+        <span className="mbr-room-addr" title={n.ipv4 || undefined}>{n.ipv4 || '—'}</span>
+        <span className={clsx('mbr-room-addr', on && shift > 0 && 'scroll')} ref={addrBox} title={n.ipv6 || undefined}>
           <span ref={addrText} style={{ '--shift': `${-shift}px`, '--dur': `${Math.max(4, shift / 18)}s` } as React.CSSProperties}>{n.ipv6 || '—'}</span>
         </span>
       </div>
@@ -276,7 +284,7 @@ function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; on
           { key: 'v6', label: 'IPv6', value: addr(n.ipv6) },
           { key: 'p4', label: `${t('net.prefix')} IPv4`, value: addr(n.ipv4_prefix) },
           { key: 'p6', label: `${t('net.prefix')} IPv6`, value: addr(n.ipv6_prefix) },
-          { key: 'members', label: t('net.members'), value: t('net.onlineOf', { on: onlineCount(n), all: others(n).length }) },
+          { key: 'members', label: t('net.members'), value: t('net.onlineOf', { on: onlineCount(n), all: memberCount(n) }) },
           { key: 'exit', label: t('net.exitVia'), value: pick(exitSummary(n, t), 'exit', 'room-exit') },
           { key: 'derp', label: t('net.derp'), value: pick(n.derp?.length ? t('net.derpManual', { count: n.derp.length }) : t('net.derpAuto'), 'derp', 'room-derp') },
         ]} />
@@ -477,7 +485,7 @@ function NetworkView({ n, a, member, setMember, view }: {
   return (
     <>
       <Admissions n={n} />
-      <Card title={t('net.members')} count={others(n).length} noPadding>
+      <Card title={t('net.members')} count={memberCount(n)} noPadding>
         <Table id="net-members" columns={columns} paginate={false} emptyText={t('net.noMembers')} rowKey={(m) => m.device}
           data={list} view={view} renderCard={card} onRowClick={(m) => setMember(m.device)} />
       </Card>

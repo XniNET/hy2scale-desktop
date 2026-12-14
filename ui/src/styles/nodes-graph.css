@@ -210,6 +210,7 @@
 .hy-topo-dot.offline .hy-topo-dot-inner{color:#dc2626}
 .hy-topo-dot.offline .hy-topo-dot-name{color:#b91c1c}
 .hy-topo-dot-name{font-size:11px;font-weight:600;color:#1f2328;fill:currentColor;font-family:var(--mono)}
+.hy-topo-dot-name.hy-topo-dot-name-halo{fill:none;stroke:var(--surface);stroke-width:4;stroke-linejoin:round;pointer-events:none}
 /* UNLOCKED — a live remote session (relay trust / a sign-in here): the key
    badge of the login page's demo, upper right of the dot. */
 .hy-topo-unlock-bg{color:#ffffff;fill:currentColor;stroke:#4361ee;stroke-opacity:.55;stroke-width:1}

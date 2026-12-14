@@ -22,11 +22,13 @@ function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined,
   const [saving, setSaving] = useState(false);
 
   const [loaded, setLoaded] = useState(0);
-  useDialogInit(open, `direct:${loaded}`, () => {
+  useDialogInit(open, `direct:${loaded}:${policy ? 1 : 0}`, () => { // again once the config is there
     setDirect(policy?.direct || '');
     setDepth(String(policy?.max_depth || DEFAULT_DEPTH));
   });
 
+  // nothing to save or put back until something differs from the config
+  const dirty = direct !== (policy?.direct || '') || depth !== String(policy?.max_depth || DEFAULT_DEPTH);
   const depthN = Number(depth);
   const depthBad = depth.trim() !== '' && (!Number.isInteger(depthN) || depthN < 2 || depthN > 64);
 
@@ -63,8 +65,8 @@ function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined,
       </FormGrid>
     </div>
   );
-  const saveBtn = <Button variant="primary" onClick={submit} loading={saving} disabled={!policy} data-testid="direct-save">{t('app.save')}</Button>;
-  return { body, saveBtn, revert: () => setLoaded((n) => n + 1) };
+  const saveBtn = <Button variant="primary" onClick={submit} loading={saving} disabled={!policy || !dirty} data-testid="direct-save">{t('app.save')}</Button>;
+  return { body, saveBtn, dirty, revert: () => setLoaded((n) => n + 1) };
 }
 
 /** The direct entry and a dry run from it, as two tabs of one dialog. */
@@ -96,7 +98,7 @@ export function DirectPane({ policy, head }: { policy?: PolicyConfig | null; hea
   const ed = useDirectEditor(true, policy, () => {});
   return (
     <>
-      <Card title={t('policy.directEntry')} actions={<div className="button-row">{head}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
+      <Card title={t('policy.directEntry')} actions={<div className="button-row">{head}<Button onClick={ed.revert} disabled={!ed.dirty} data-testid="direct-revert">{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
         {ed.body}
       </Card>
       <Card title={t('policy.test')}><TestPanel policy={policy} /></Card>

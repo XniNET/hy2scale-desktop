@@ -77,6 +77,7 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
   const [tab, setTab] = useState<Tab>('flow');
   const [text, setText] = useState('');
   const [diags, setDiags] = useState<Diag[]>([]);
+  const [textBase, setTextBase] = useState(''); // the config text as config mode was entered
 
   const [loaded, setLoaded] = useState(0); // bumped to drop edits
   useDialogInit(open, `${kind}:${editing?.id ?? ''}:${loaded}`, () => {
@@ -87,6 +88,13 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
     setTab('flow');
     setDiags([]);
   });
+
+  // Save and Revert wait for an edit: the name, the rules or the default
+  // differ from the set's, or the config text was changed
+  const dirty = name !== (editing?.name ?? '')
+    || JSON.stringify(rules) !== JSON.stringify(editing?.rules ?? [])
+    || JSON.stringify(def ?? null) !== JSON.stringify(editing?.default ?? null)
+    || (tab === 'config' && text !== textBase);
 
   const isPolicy = kind === 'policy';
   const conditions = useMemo(() => (policy?.conditions || [])
@@ -112,14 +120,17 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
   const switchTab = async (k: string) => {
     if (k === tab) return;
     if (k === 'config') {
-      setText((await loadConfig()).toYaml({ rules, default: def }, names));
+      const yaml = (await loadConfig()).toYaml({ rules, default: def }, names);
+      setText(yaml);
+      setTextBase(yaml);
       setDiags([]);
       setErrorState(null);
       setTab('config');
       return;
     }
     // flow and visual edit the same state; leaving config parses its text
-    if (tab === 'config') {
+    // (unless it is as it was when config mode was entered)
+    if (tab === 'config' && text !== textBase) {
       const body = await parseText();
       if (!body) return;
       setRules(body.rules);
@@ -239,9 +250,9 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
     </div>
   );
   const del = editing ? <Button variant="danger" onClick={remove} data-testid="set-delete">{t('app.delete')}</Button> : null;
-  const saveBtn = <Button variant="primary" onClick={submit} loading={saving} data-testid="set-save">{t('app.save')}</Button>;
+  const saveBtn = <Button variant="primary" onClick={submit} loading={saving} disabled={!dirty} data-testid="set-save">{t('app.save')}</Button>;
   const revert = () => setLoaded((n) => n + 1);
-  return { title, body, del, saveBtn, revert };
+  return { title, body, del, saveBtn, revert, dirty };
 }
 
 /** The set in a dialog (tabs layout). */
@@ -263,7 +274,7 @@ export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: 
   const { t } = useTranslation();
   const ed = useSetEditor({ ...rest, open: true, fill: true });
   return (
-    <Card title={ed.title} actions={<div className="button-row">{head}{ed.del}<Button onClick={ed.revert}>{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
+    <Card title={ed.title} actions={<div className="button-row">{head}{ed.del}<Button onClick={ed.revert} disabled={!ed.dirty} data-testid="set-revert">{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
       {ed.body}
     </Card>
   );

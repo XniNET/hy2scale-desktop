@@ -4,6 +4,7 @@ import { GeoIPCard } from './GeoIPCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Toggle, useToast } from '@hy2scale/ui';
 import { getRendezvous, patchRendezvous, refreshPublicList, setKindEnabled, type Rendezvous } from '@/api/rendezvous';
+import { fmtDateTime } from '@/utils/time';
 
 /**
  * Public rendezvous: whether client-network members may use public
@@ -20,7 +21,7 @@ export default function PublicTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['rendezvous'] });
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
   const run = (p: Promise<unknown>) => p.then(refresh).catch(fail);
-  const when = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
+  const when = (v: string | null) => (v ? fmtDateTime(v) : '—');
   const check = async () => {
     setBusy(true);
     try { await refreshPublicList(); toast.success(t('pub.listChecked')); } catch (e) { fail(e); } finally { setBusy(false); refresh(); }

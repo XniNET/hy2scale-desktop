@@ -270,7 +270,9 @@ export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => 
 
 /** Members other than this device. */
 export const others = (n: ClientNetwork) => n.members.filter((m) => m.path !== 'local' && m.device !== n.device);
-export const onlineCount = (n: ClientNetwork) => others(n).filter((m) => m.online).length;
+/** A room's members, this device included (it is one of them, and shown with them): all, and online. */
+export const memberCount = (n: ClientNetwork) => n.members.length;
+export const onlineCount = (n: ClientNetwork) => n.members.filter((m) => m.online).length;
 
 /** What the network's exit through a member is set to, in a few words. */
 export function exitSummary(n: ClientNetwork, t: (k: string, o?: Record<string, unknown>) => string): string {

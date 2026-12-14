@@ -10,5 +10,5 @@
   .hy-main{margin-left:0}
   .hy-content{padding:16px}
   .hy-modal{max-width:95vw;margin:16px}
-  .hy-input,.hy-textarea,.hy-select{font-size:16px}
+  /* no 16px form text (a phone browser's zoom guard): the desktop window keeps its size */
 }

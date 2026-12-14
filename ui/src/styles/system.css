@@ -3,8 +3,6 @@
 .sys-path-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px;color:var(--text)}
 .sys-placeholder{padding:6px 2px;font-family:var(--mono);font-size:13px;color:var(--text-muted)}
 .sys-err{color:var(--red);word-break:break-word}
-.sys-copy{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.sys-copy .mono{font-family:var(--mono);font-size:12px;word-break:break-all}
 .hy-sortable-row .hy-input.mono{font-family:var(--mono)}
 
 /* the running service is not the app's version */

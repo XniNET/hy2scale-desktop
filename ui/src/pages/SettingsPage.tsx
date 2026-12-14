@@ -71,20 +71,25 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
   // the second level of the contents: each part's section headings (card
   // titles and dividers), read from the page as it is drawn
   const [subs, setSubs] = useState<Record<string, SubHead[]>>({});
+  // read with the labels of the moment (they change with the language)
+  const partsNow = useRef(parts);
+  partsNow.current = parts;
+  const seq = useRef(0);
   useLayoutEffect(() => {
     const read = () => {
       const next: Record<string, SubHead[]> = {};
-      for (const p of parts) {
+      for (const p of partsNow.current) {
         const section = document.getElementById(`set-${p.key}`);
         if (!section) continue;
         const heads: SubHead[] = [];
-        section.querySelectorAll<HTMLElement>('.hy-card-title, .section-divider').forEach((el, i) => {
+        section.querySelectorAll<HTMLElement>('.hy-card-title, .section-divider').forEach((el) => {
           const label = el.textContent?.trim() || '';
           // a section named as its part repeats the part's own title: hidden
           el.closest('.hy-card-header')?.classList.toggle('set-same', label === p.label);
           if (!label || label === p.label) return;
           const target = (el.closest('.hy-card') as HTMLElement | null) && el.classList.contains('hy-card-title') ? el.closest('.hy-card') as HTMLElement : el;
-          target.id ||= `set-${p.key}-${i}`;
+          // a section drawn later must not take an earlier one's id
+          target.id ||= `set-${p.key}-${++seq.current}`;
           heads.push({ id: target.id, label });
         });
         next[p.key] = heads;
@@ -95,7 +100,7 @@ function FlatSettings({ parts }: { parts: { key: string; label: string; render: 
     const mo = new MutationObserver(read);
     if (body.current) mo.observe(body.current, { childList: true, subtree: true, characterData: true });
     return () => mo.disconnect();
-  }, [parts.map((p) => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parts.map((p) => `${p.key}:${p.label}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   // while a picked part is being scrolled to, the parts passed on the way
   // do not take the focus; it is checked again once the scrolling stops
   const going = useRef<{ timer?: number } | null>(null);

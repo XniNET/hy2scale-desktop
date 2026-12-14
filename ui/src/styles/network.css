@@ -3,7 +3,7 @@
 /* Egress lines (hy2scale's interfaces.css helpers used by the node list). */
 .iface-lines{display:flex;flex-direction:column;gap:2px;min-width:0}
 .iface-line{display:flex;align-items:center;gap:6px;min-height:20px;font-family:var(--mono);font-size:12px;white-space:nowrap}
-.iface-muted{color:var(--text-muted)}
+.iface-muted{color:var(--text-muted);font-family:var(--font)}
 .iface-bad{color:var(--red);font-weight:500;font-family:var(--font)}
 .iface-tag{display:inline-flex;align-items:center;font-size:10px;font-weight:600;line-height:14px;padding:0 5px;border:1px solid var(--tag-border);border-radius:4px;color:var(--text-secondary);font-family:var(--font);white-space:nowrap;user-select:none;-webkit-user-select:none}
 .iface-tag.faint{color:var(--text-muted);border-color:var(--tag-border-faint);font-weight:500}

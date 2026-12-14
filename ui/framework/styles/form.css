@@ -178,7 +178,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
 .hy-opt-branch::after{content:'';position:absolute;left:7px;top:50%;width:8px;border-top:1.5px solid var(--border)}
 .hy-opt-branch.last::before{bottom:50%}
 .hy-opt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hy-opt-detail{margin-left:auto;padding-left:12px;color:var(--text-muted);font-size:12px;white-space:normal;text-align:right}
+.hy-opt-detail{margin-left:auto;padding-left:12px;color:var(--text-muted);font-size:12px;white-space:normal;word-break:keep-all;text-align:right}
 /* a note longer than the list is wide goes under the label, never cut */
 .hy-dropdown-item:has(.hy-opt-detail){flex-wrap:wrap;row-gap:2px}
 

@@ -3,7 +3,7 @@
   "pub.health.failing": "失败",
   "pub.lastCheck": "{{time}} 检查",
   "pub.listChecked": "已检查名单",
-  "pub.listState": "发布名单 {{sequence}}，{{expires}} 过期",
+  "pub.listState": "版本 {{sequence}}，{{expires}} 过期",
   "pub.localInvalid": "本地名单无效",
   "pub.offSummary": "成员只经网关相会。",
   "pub.onSummary": "仅在成员之间没有共同网关时使用。",

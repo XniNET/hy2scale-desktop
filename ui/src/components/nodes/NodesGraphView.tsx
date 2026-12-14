@@ -1257,9 +1257,10 @@ export default function NodesGraphView({
     if (spot && (showLatency || showRate)) {
       const latCls = ({ good: 'lat-ok', med: 'lat-mid', bad: 'lat-bad' } as const)[latencyTier(e.segmentLatencyMs)];
       const tx = e.txRate || 0, rx = e.rxRate || 0, value = Math.max(tx, rx);
-      const arrow = value > 0 ? (tx >= rx ? '↓' : '↑') : '';
+      // tx is what this side sends toward the node: up (as in the details)
+      const arrow = value > 0 ? (tx >= rx ? '↑' : '↓') : '';
       const rateChildren = arrow
-        ? <><tspan className={tx >= rx ? 'rate-arrow-down' : 'rate-arrow-up'}>{arrow}</tspan>{fmtRate(value)}</>
+        ? <><tspan className={tx >= rx ? 'rate-arrow-up' : 'rate-arrow-down'}>{arrow}</tspan>{fmtRate(value)}</>
         : <>{fmtRate(value)}</>;
       const lines: Array<{ y: number; cls: string; body: ReactNode }> = [];
       if (showLatency) lines.push({ y: showRate ? -5 : 3, cls: latCls, body: fmtLatency(e.segmentLatencyMs) });
@@ -1328,6 +1329,8 @@ export default function NodesGraphView({
       >
         <circle r={rOuter} className="hy-topo-dot-outer" />
         {transit && <circle r={R_HUB_INNER} className="hy-topo-dot-inner" />}
+        {/* a halo keeps the name readable where a line runs under it (none under Dark Reader, as for line labels) */}
+        {!darkReader && <text y={rOuter + 14} textAnchor="middle" className="hy-topo-dot-name hy-topo-dot-name-halo">{n.name}</text>}
         <text y={rOuter + 14} textAnchor="middle" className="hy-topo-dot-name">{n.name}</text>
         {n.restricted && <title>{t('nodes.restrictedTitle')}</title>}
       </g>

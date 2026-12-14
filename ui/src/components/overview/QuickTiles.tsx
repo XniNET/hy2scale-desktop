@@ -8,6 +8,7 @@ import {
 } from '@hy2scale/ui';
 import { closeAllFlows, flushDNS, patchNetwork, retryGateway } from '@/api';
 import { useNetworks } from '@/hooks/useNetworks';
+import { memberCount, onlineCount } from '@/components/network/parts';
 import { useLive } from '@/store/live';
 import { latencyClass } from '@/utils/latency';
 
@@ -67,7 +68,7 @@ function NetworksTile() {
       {nets.slice(0, 4).map((n) => (
         <div key={n.id} className="ov-tile-row">
           <span className="ov-tile-name">{n.name}<small className="mono">{n.ipv4}</small></span>
-          <span className="ov-tile-val">{n.members.filter((m) => m.online).length}/{n.members.length}</span>
+          <span className="ov-tile-val">{onlineCount(n)}/{memberCount(n)}</span>
           <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => set(n.id, e.target.checked)} />
         </div>
       ))}

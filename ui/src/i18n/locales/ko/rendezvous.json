@@ -3,7 +3,7 @@
   "pub.health.failing": "실패",
   "pub.lastCheck": "{{time}} 확인",
   "pub.listChecked": "목록을 확인했습니다",
-  "pub.listState": "게시된 목록 {{sequence}}, {{expires}} 만료",
+  "pub.listState": "버전 {{sequence}}, {{expires}} 만료",
   "pub.localInvalid": "로컬 목록이 잘못됨",
   "pub.offSummary": "멤버는 게이트웨이를 통해서만 만납니다.",
   "pub.onSummary": "멤버 간 공통 게이트웨이가 없을 때만 사용합니다.",

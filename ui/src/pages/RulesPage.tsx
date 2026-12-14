@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, Card, ClickCard, IconDownload, IconEllipsisVertical, IconFilter, IconLayers, IconPlus, IconRoute, IconSplit, IconUpload, Table, toast, useConfirm, useModalState, useSelection, type Column,
+  Badge, Button, Card, ClickCard, IconDownload, IconEllipsisVertical, IconFilter, IconLayers, IconList, IconPlus, IconRoute, IconSplit, IconUpload, Table, toast, useConfirm, useModalState, useSelection, type Column,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -159,7 +159,8 @@ export default function RulesPage() {
     key: set.id,
     label: set.name,
     lead: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
-    meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(policy, set.id)} />{set.rules.length}</span>,
+    meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(policy, set.id)} />
+      <span className="pset-rulecount" title={t('policy.rules')}><IconList size={11} />{set.rules.length}</span></span>,
     active: isPicked(kind, set.id),
     onClick: () => setPick({ kind, id: set.id }),
   });

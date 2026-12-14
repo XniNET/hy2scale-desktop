@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Card, DetailGrid, IconButton, IconCopy, IconExternalLink, IconGithub, toast } from '@hy2scale/ui';
+import { Card, DetailGrid, IconExternalLink, IconGithub, toast } from '@hy2scale/ui';
 import { getShellInfo, getSystem, shellAction } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import { useLive } from '@/store/live';
@@ -56,10 +56,7 @@ export default function AboutTab() {
           [t('about.platform'), platform || '—'],
           [t('about.license'), 'GPL-3.0'],
           { key: 'instance', label: t('about.instance'), value: (
-            <span className="sys-copy">
-              <span className="mono">{instance || '—'}</span>
-              {instance && <IconButton icon={IconCopy} label={t('about.copy')} variant="subtle" iconSize={14} onClick={copy} />}
-            </span>
+            instance ? <code className="net-addr" title={instance} onClick={copy} data-testid="about-instance">{instance}</code> : '—'
           ) },
         ]} />
       </Card>

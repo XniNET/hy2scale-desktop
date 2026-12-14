@@ -3,7 +3,7 @@
   "pub.health.failing": "Failing",
   "pub.lastCheck": "checked {{time}}",
   "pub.listChecked": "List checked",
-  "pub.listState": "Published list {{sequence}}, expires {{expires}}",
+  "pub.listState": "version {{sequence}}, expires {{expires}}",
   "pub.localInvalid": "Local list invalid",
   "pub.offSummary": "Members meet through gateways only.",
   "pub.onSummary": "Used only when members share no gateway.",

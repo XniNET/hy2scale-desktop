@@ -309,9 +309,11 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-room-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mbr-room-count{margin-left:auto;font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .mbr-room-addr{display:block;overflow:hidden;white-space:nowrap;font-family:var(--mono);font-size:11.5px;color:var(--text-muted)}
-.mbr-room-addr>span{display:inline-block;white-space:pre}
-.mbr-room:not(.on) .mbr-room-addr{text-overflow:ellipsis}
-.mbr-room:not(.on) .mbr-room-addr>span{display:inline}
+.mbr-room-addr{text-overflow:ellipsis}
+.mbr-room-addr>span{display:inline;white-space:pre}
+/* at rest cut with an ellipsis, as on the member cards; the picked card's long IPv6 scrolls while it is hovered */
+.mbr-room:hover .mbr-room-addr.scroll{text-overflow:clip}
+.mbr-room:hover .mbr-room-addr.scroll>span{display:inline-block}
 .mbr-rooms-fade{position:absolute;top:0;bottom:0;z-index:2;width:44px;display:flex;align-items:center;color:var(--text-secondary);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s,color .15s}
 .mbr-rooms-fade.left{left:0;justify-content:flex-start;padding-left:4px;background:linear-gradient(to right,var(--surface) 30%,transparent)}
 .mbr-rooms-fade.right{right:0;justify-content:flex-end;padding-right:4px;background:linear-gradient(to left,var(--surface) 30%,transparent)}
@@ -319,9 +321,9 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .mbr-rooms-fade svg{opacity:.45;transition:opacity .15s}
 .mbr-rooms-fade:hover{color:var(--primary)}
 .mbr-rooms-fade:hover svg{opacity:1}
-.mbr-room-addr.scroll>span{animation:mbrAddr var(--dur,6s) ease-in-out 0.8s infinite alternate}
+.mbr-room:hover .mbr-room-addr.scroll>span{animation:mbrAddr var(--dur,6s) ease-in-out 0.8s infinite alternate}
 @keyframes mbrAddr{0%,12%{transform:none}88%,100%{transform:translateX(var(--shift))}}
-@media(prefers-reduced-motion:reduce){.mbr-room-addr.scroll>span{animation:none}}
+@media(prefers-reduced-motion:reduce){.mbr-room:hover .mbr-room-addr.scroll{text-overflow:ellipsis}.mbr-room:hover .mbr-room-addr.scroll>span{display:inline;animation:none}}
 .mbr-room.add{flex-basis:160px;flex-direction:row;align-items:center;justify-content:center;gap:8px;border-style:dashed;background:none;color:var(--text-secondary);font:inherit;font-size:13px}
 .mbr-room.add:hover{color:var(--primary);border-color:var(--primary)}
 /* the room's hover menu */
@@ -433,7 +435,9 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .act-sub{display:contents}
 .act-fade>*{animation:blockFade .25s ease both}
 @media(prefers-reduced-motion:reduce){.act-fade>*{animation:none}}
-.set-part .hy-card-header.set-same{display:none}
+/* a section named as its part drops its repeated title; its actions stay */
+.set-part .hy-card-header.set-same:not(:has(.hy-card-actions)){display:none}
+.set-part .hy-card-header.set-same .hy-card-title{display:none}
 body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-body{padding-bottom:88px}
 /* GeoIP databases */
 .geo-auto{display:flex;flex-direction:column;gap:12px}

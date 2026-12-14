@@ -18,6 +18,11 @@ export function fmtSince(iso?: string): string {
   return fmtDur((Date.now() - t) / 1000);
 }
 
+/** Date with year and time to the minute, in the UI language (24 h). */
+export function fmtDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(i18n.language, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 /** Clock time in the UI language (24 h). */
 export function fmtClock(iso: string, withDate = false): string {
   const d = new Date(iso);

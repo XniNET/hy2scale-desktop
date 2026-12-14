@@ -6,18 +6,19 @@ import {
 } from '@hy2scale/ui';
 import { getGeoStatus, removeGeoDatabase, setGeoMode, updateGeoNow, uploadGeoDatabase, type GeoDatabase, type GeoMode } from '@/api';
 import { fmtBytes } from '@/hooks/useFormat';
+import { fmtDateTime } from '@/utils/time';
 import { clearGeoCache } from '@/components/geo/useGeo';
 
 const KIND_ORDER = ['city', 'country', 'asn'] as const;
 const SOURCE_NAME: Record<string, string> = { dbip: 'DB-IP Lite', iplocate: 'IPLocate' };
-const when = (s?: string) => (s ? new Date(s).toLocaleString() : '—');
+const when = (s?: string) => (s ? fmtDateTime(s) : '—');
 
 /**
  * The GeoIP databases (a public service when automatic): installed by the
  * user, or downloaded from the publishers the public-services list names.
  */
 export function GeoIPCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -100,7 +101,7 @@ export function GeoIPCard() {
                 <Badge variant="blue">{t(`geo.kind.${d.kind}`)}</Badge>
                 <span className="geo-db-type">{d.type}</span>
                 <span className="text-muted geo-db-meta">
-                  {[d.build ? new Date(d.build).toLocaleDateString() : '', fmtBytes(d.size),
+                  {[d.build ? new Date(d.build).toLocaleDateString(i18n.language) : '', fmtBytes(d.size),
                     SOURCE_NAME[d.source] || t('geo.uploaded')].filter(Boolean).join(' · ')}
                 </span>
                 {mode === 'manual' && (
