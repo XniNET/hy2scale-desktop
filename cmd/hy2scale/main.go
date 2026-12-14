@@ -49,6 +49,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
+		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.xninets.hy2scale",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
