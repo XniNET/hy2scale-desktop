@@ -36,7 +36,10 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
 	k.startGeoStore()
-	if err := manager.Apply(file.Overlay.Clone()); err != nil {
+	startup := file.Overlay.Clone()
+	// one outbound BBR profile for this device: gateways and member links
+	startup.BBRProfile = file.Config.BBRProfile
+	if err := manager.Apply(startup); err != nil {
 		manager.Close()
 		log.Print("[overlay] invalid startup configuration")
 	} else {
@@ -323,6 +326,33 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			})
 		}
 	})
+	// how this device and a member send to each other (direct routes)
+	mux.HandleFunc("GET /v1/networks/{id}/members/{device}/congestion", func(w http.ResponseWriter, r *http.Request) {
+		k.overlay.mu.Lock()
+		defer k.overlay.mu.Unlock()
+		if k.overlay.manager == nil {
+			writeNetworkErr(w, mesh.ErrUnreachable)
+			return
+		}
+		view, err := k.overlay.manager.MemberCongestion(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")))
+		if err != nil {
+			writeNetworkErr(w, err)
+			return
+		}
+		view.Active = nonNil(view.Active)
+		writeJSON(w, view)
+	})
+	mux.HandleFunc("PUT /v1/networks/{id}/members/{device}/congestion", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Send    mesh.CongestionSetting `json:"send"`
+			Receive mesh.CongestionSetting `json:"receive"`
+		}
+		if readOverlayJSON(w, r, &req) {
+			k.withOverlayController(w, func(controller *mesh.Controller) error {
+				return controller.SetMemberCongestion(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")), req.Send, req.Receive)
+			})
+		}
+	})
 	mux.HandleFunc("GET /v1/networks/{id}/members/{device}/paths/check", func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Query().Get("path")
 		if path == "" {
@@ -504,4 +534,20 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		patch.Exit = &exit
 	}
 	k.withOverlayController(w, func(controller *mesh.Controller) error { return controller.Patch(r.PathValue("id"), patch) })
+}
+
+// syncMemberProfile gives the member links the device's outbound BBR
+// profile (Settings → Network) after the configuration changed.
+func (k *Control) syncMemberProfile() {
+	k.mu.Lock()
+	want := k.file.Config.BBRProfile
+	k.mu.Unlock()
+	k.overlay.mu.Lock()
+	defer k.overlay.mu.Unlock()
+	if k.overlay.controller == nil || k.overlay.controller.BBRProfile() == want {
+		return
+	}
+	if err := k.overlay.controller.SetBBRProfile(want); err != nil {
+		log.Printf("[overlay] outbound BBR profile: %v", err)
+	}
 }

@@ -655,6 +655,10 @@ func (k *Control) Handler() http.Handler {
 			return
 		}
 		doc, err := k.putConfig(p)
+		if err == nil {
+			// one outbound BBR profile for this device: member links too
+			k.syncMemberProfile()
+		}
 		if err != nil {
 			code := http.StatusUnprocessableEntity
 			if errors.Is(err, errStale) {
