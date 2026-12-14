@@ -82,11 +82,41 @@ func refused(err error) bool {
 // runElevated runs bin with args as administrator (the UAC prompt) and
 // waits for it.
 func runElevated(bin string, args ...string) error {
-	report, err := newReport()
+	process, report, err := startElevated(bin, args...)
 	if err != nil {
 		return err
 	}
 	defer report.close()
+	defer windows.CloseHandle(process)
+	if ev, err := windows.WaitForSingleObject(process, windows.INFINITE); err != nil || ev != windows.WAIT_OBJECT_0 {
+		return fmt.Errorf("wait for hy2scaled %s: %v (%#x)", args[0], err, ev)
+	}
+	return exitError(process, report, args[0])
+}
+
+// exitError is the exited command's failure (nil when it succeeded).
+func exitError(process windows.Handle, report *report, command string) error {
+	var code uint32
+	if err := windows.GetExitCodeProcess(process, &code); err != nil {
+		return err
+	}
+	if code != 0 {
+		if msg := report.text(); msg != "" {
+			return fmt.Errorf("hy2scaled %s: %s", command, msg)
+		}
+		return fmt.Errorf("hy2scaled %s failed (exit %d; see the Application event log)", command, code)
+	}
+	return nil
+}
+
+// startElevated starts bin with args as administrator (the UAC prompt)
+// and returns its process and the pipe it reports to; the caller closes
+// both.
+func startElevated(bin string, args ...string) (windows.Handle, *report, error) {
+	report, err := newReport()
+	if err != nil {
+		return 0, nil, err
+	}
 	params := []string{"-report", report.name}
 	for _, a := range args {
 		params = append(params, syscall.EscapeArg(a))
@@ -105,29 +135,17 @@ func runElevated(bin string, args ...string) error {
 	}
 	info.size = uint32(unsafe.Sizeof(info))
 	if r, _, e := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
+		report.close()
 		if errors.Is(e, windows.ERROR_CANCELLED) {
-			return fmt.Errorf("cancelled")
+			return 0, nil, fmt.Errorf("cancelled")
 		}
-		return fmt.Errorf("start as administrator: %w", e)
+		return 0, nil, fmt.Errorf("start as administrator: %w", e)
 	}
 	if info.process == 0 {
-		return errors.New("start as administrator: no process")
+		report.close()
+		return 0, nil, errors.New("start as administrator: no process")
 	}
-	defer windows.CloseHandle(info.process)
-	if ev, err := windows.WaitForSingleObject(info.process, windows.INFINITE); err != nil || ev != windows.WAIT_OBJECT_0 {
-		return fmt.Errorf("wait for hy2scaled %s: %v (%#x)", args[0], err, ev)
-	}
-	var code uint32
-	if err := windows.GetExitCodeProcess(info.process, &code); err != nil {
-		return err
-	}
-	if code != 0 {
-		if msg := report.text(); msg != "" {
-			return fmt.Errorf("hy2scaled %s: %s", args[0], msg)
-		}
-		return fmt.Errorf("hy2scaled %s failed (exit %d; see the Application event log)", args[0], code)
-	}
-	return nil
+	return info.process, report, nil
 }
 
 // report is a pipe the elevated command writes its messages to (it has

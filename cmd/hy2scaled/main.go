@@ -8,6 +8,7 @@
 //	hy2scaled allow ID                                    (adds an operator)
 //	hy2scaled uninstall
 //	hy2scaled restart
+//	hy2scaled attach -parent PID [-operator ID]...       (the portable app, Windows)
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -62,6 +64,29 @@ func main() {
 				log.Fatalf("uninstall: %v", err)
 			}
 			return
+		case "attach": // hy2scaled attach -parent PID [-operator ID]...
+			fs := flag.NewFlagSet("attach", flag.ExitOnError)
+			parent := fs.Uint("parent", 0, "the app's process; the daemon stops when it exits")
+			var ops operatorFlags
+			fs.Var(&ops, "operator", "an account allowed to use the control socket (repeatable)")
+			fs.Parse(os.Args[2:])
+			if *parent == 0 {
+				log.Fatalf("usage: hy2scaled attach -parent PID [-operator ID]...")
+			}
+			for _, id := range ops {
+				if err := checkOperator(id); err != nil {
+					log.Fatalf("attach: %v", err)
+				}
+			}
+			err := attach(uint32(*parent), ops)
+			if reported != nil && err != nil {
+				fmt.Fprintf(reported, "attach: %v\n", err)
+			}
+			if err != nil {
+				log.Fatalf("attach: %v", err)
+			}
+			log.Printf("hy2scaled: stopped")
+			return
 		case "restart": // restart the installed service
 			if err := restart(); err != nil {
 				log.Fatalf("restart: %v", err)
@@ -83,12 +108,13 @@ func main() {
 }
 
 // run is the daemon in the foreground.
-func run() error { return runContext(context.Background(), nil) }
+func run() error { return runContext(context.Background(), nil, nil) }
 
 // runContext is the daemon until ctx ends (the Windows service's stop) or
 // a signal; ready (optional) is called once it serves. Its deferred
-// cleanups run before it returns.
-func runContext(parent context.Context, ready func()) error {
+// cleanups run before it returns. wrap (optional) adds to the control
+// socket's handler.
+func runContext(parent context.Context, ready func(), wrap func(http.Handler) http.Handler) error {
 	cfgPath := flag.String("config", "hy2scale.yaml", "configuration file")
 	every := flag.Duration("status", 30*time.Second, "status file interval")
 	statusFile := flag.String("status-file", "", "write the status as JSON to this file at each interval")
@@ -148,7 +174,11 @@ func runContext(parent context.Context, ready func()) error {
 		if err != nil {
 			return fmt.Errorf("operators: %w", err)
 		}
-		srv := &ipc.Server{Path: *sock, Handler: k.Handler(), Logf: log.Printf, Allow: ops}
+		handler := k.Handler()
+		if wrap != nil {
+			handler = wrap(handler)
+		}
+		srv := &ipc.Server{Path: *sock, Handler: handler, Logf: log.Printf, Allow: ops}
 		if err := srv.Listen(); err != nil {
 			return fmt.Errorf("control socket: %w", err)
 		}

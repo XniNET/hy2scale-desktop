@@ -23,4 +23,10 @@ func reportTo(name string) {
 		return
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	reported = f
 }
+
+// reported is the caller's pipe (nil: none). A long-running command
+// (attach) takes the log back once it serves, and writes only its final
+// error here.
+var reported io.Writer

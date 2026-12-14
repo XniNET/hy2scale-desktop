@@ -485,7 +485,7 @@ func (daemonService) Execute(_ []string, requests <-chan svc.ChangeRequest, upda
 	defer cancel()
 	ready := make(chan struct{})
 	done := make(chan error, 1)
-	go func() { done <- runContext(ctx, func() { close(ready) }) }()
+	go func() { done <- runContext(ctx, func() { close(ready) }, nil) }()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {

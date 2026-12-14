@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -39,6 +40,8 @@ type shell struct {
 	daemon *ipc.Client
 
 	mu sync.Mutex // one service action at a time
+	// attached: this run of the app started the daemon (portable)
+	attached atomic.Bool
 }
 
 // Info is the shell's state for the front end.
@@ -61,6 +64,9 @@ type ServiceInfo struct {
 	// (an update installed the app, not yet the service).
 	Version  string `json:"version,omitempty"`
 	Outdated bool   `json:"outdated,omitempty"`
+	// Portable: the daemon runs for this run of the app only (Windows,
+	// no service installed).
+	Portable bool `json:"portable,omitempty"`
 }
 
 func (s *shell) Info() any {
@@ -69,6 +75,7 @@ func (s *shell) Info() any {
 		inf.Autostart, _ = autostartEnabled(s.app)
 	}
 	inf.Service.Installed, inf.Service.Path = serviceInstalled()
+	inf.Service.Portable = s.attached.Load()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var sys struct {
@@ -82,6 +89,13 @@ func (s *shell) Info() any {
 		inf.Service.Outdated = sys.Version != "" && sys.Version != Version
 	}
 	return inf
+}
+
+// answers: the daemon answers now.
+func (s *shell) answers(ctx context.Context) bool {
+	c, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	return s.daemon.Do(c, "GET", "/v1/status", nil, nil) == nil
 }
 
 // ready waits until the daemon answers, for at most d.
@@ -134,6 +148,17 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		setLang(a.Lang)
 		return nil, nil
+	case "run-portable":
+		// run without installing: the daemon runs while the app does
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.startPortable(ctx); err != nil {
+			return nil, err
+		}
+		if err := choosePortable(true); err != nil {
+			return nil, err
+		}
+		return s.Info(), nil
 	case "install-service", "update-service", "uninstall-service", "restart-service", "start-service", "allow-account":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -141,8 +166,13 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		switch name {
 		case "install-service", "update-service":
 			// over an installed service this updates or repairs it in
-			// place, keeping its configuration and operators
-			err = installService()
+			// place, keeping its configuration and operators; a portable
+			// run gives way to it (the same configuration)
+			if err = s.stopPortable(ctx); err == nil {
+				if err = installService(); err == nil {
+					err = choosePortable(false)
+				}
+			}
 		case "start-service":
 			// without a prompt where the system lets users start it
 			if err = startService(); err != nil {

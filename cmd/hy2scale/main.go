@@ -135,6 +135,19 @@ func main() {
 	})
 	tray.AttachWindow(pop).WindowOffset(6)
 	go t.follow(ctx, dc)
+	// a portable run starts its daemon at each launch (one UAC prompt);
+	// a failure leaves the welcome page to offer it again
+	if portableChosen() {
+		if installed, _ := serviceInstalled(); !installed {
+			go func() {
+				sh.mu.Lock()
+				defer sh.mu.Unlock()
+				if err := sh.startPortable(ctx); err != nil {
+					log.Printf("portable service: %v", err)
+				}
+			}()
+		}
+	}
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
