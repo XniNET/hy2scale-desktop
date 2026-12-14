@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { HoverCard, IconChevronLeft, IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
-import { InstallArt, MembersArt, NodesArt, PortableArt, ServiceArt } from '@/components/guide/art';
+import { HoverCard, HoverTip, IconChevronLeft, IconChevronRight, IconRotateCw, Input, Select, Toggle, toast } from '@hy2scale/ui';
+import { MembersArt, NodesArt } from '@/components/guide/art';
 import i18n from '@/i18n';
 import { getShellInfo, shellAction, type ShellInfo } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
@@ -34,7 +34,7 @@ export const welcomeDone = () => localStorage.getItem(KEY) === '1';
 /** Demo only (the dev harness): the overview shows the portable banner. */
 export const DEMO_PORTABLE = 'hy-demo-portable';
 
-type Step = 'run' | 'service' | 'setup' | 'start' | 'notes';
+type Step = 'basics' | 'device' | 'start' | 'notes';
 export type Scenario = 'winPortable' | 'winInstalled' | 'mac' | 'update';
 const SCENARIOS: Scenario[] = ['winPortable', 'winInstalled', 'mac', 'update'];
 
@@ -47,11 +47,16 @@ interface Env {
   service: boolean;
 }
 
-function stepsFor(env: Env, entry?: string, notes?: boolean): Step[] {
-  if (entry === 'run') return ['run'];
+/**
+ * The first page is the same everywhere (language, theme); only its
+ * buttons differ, by what the device still needs: the way to run
+ * (Windows), the service (macOS), or nothing. The device's name waits for
+ * the service (it is kept there).
+ */
+function stepsFor(entry?: string, notes?: boolean): Step[] {
+  if (entry === 'run') return ['basics'];
   if (notes) return ['notes'];
-  const first: Step[] = env.service ? [] : env.os === 'windows' ? ['run'] : ['service'];
-  return [...first, 'setup', 'start'];
+  return ['basics', 'device', 'start'];
 }
 
 const demoEnv: Record<Scenario, Env> = {
@@ -62,9 +67,11 @@ const demoEnv: Record<Scenario, Env> = {
 };
 
 /**
- * The welcome page. First run: the way to run (Windows) or the service
- * (macOS), then the basics and where to start. After an update: what
- * changed. From the portable banner (entry=run): the way to run alone.
+ * The welcome page. First run: the basics (language, theme), whose
+ * buttons start the way to run (Windows) or the service (macOS) where
+ * needed; then the device's name and where to start. After an update:
+ * what changed. From the portable banner (entry=run): the basics with
+ * Install.
  * Opened on purpose (replay), a corner button plays it again; in the dev
  * harness it offers the scenarios of every platform.
  */
@@ -111,22 +118,19 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   const [name, setName] = useState('');
   const seeded = useRef(false);
   const [busy, setBusy] = useState(false);
-  // the steps are fixed when the page opens (a service coming up on the
-  // way does not change them)
-  const [steps] = useState<Step[]>(() => {
-    if (demo) return stepsFor(demoEnv[demo], entry, demo === 'update');
-    const env: Env = {
-      os: info?.os ?? '', installed: !!info?.installed,
-      service: live || !!info?.service.installed || !!info?.service.portable,
-    };
-    return stepsFor(env, entry, notes);
-  });
-  const env = demo ? demoEnv[demo] : { os: info?.os ?? '', installed: !!info?.installed };
+  const [steps] = useState<Step[]>(() => stepsFor(entry, demo ? demo === 'update' : notes));
+  const env: Env = demo ? demoEnv[demo] : {
+    os: info?.os ?? '', installed: !!info?.installed,
+    service: !!info?.service.installed || !!info?.service.portable,
+  };
+  // the service is there (a demo's simulated one once "started")
+  const [demoReady, setDemoReady] = useState(false);
+  const ready = demo ? env.service || demoReady : env.service || live;
   // intro: a big logo and big lines alone in the middle; settling: they
   // shrink and rise together while the settings open up under them;
   // settled: the plain page. Notes and the banner's entry skip the intro.
   const [phase, setPhase] = useState<'intro' | 'settling' | 'settled'>(() =>
-    (reduced() || steps[0] === 'notes' || steps[0] === 'run' && entry ? 'settled' : 'intro'));
+    (reduced() || steps[0] === 'notes' || entry === 'run' ? 'settled' : 'intro'));
   const bodyRef = useRef<HTMLDivElement>(null);
   const settle = () => {
     if (phase !== 'intro') return;
@@ -168,16 +172,16 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   // when going back) while the words fade, then the next step comes in
   const [leaving, setLeaving] = useState<'fwd' | 'back' | null>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  const ITEMS = '.wel-row, .wel-use, .wel-foot, .wel-note';
   // a step coming in: its items one by one, from the side it comes from
   useLayoutEffect(() => {
     if (!dir || !paneRef.current) return;
-    paneRef.current.querySelectorAll<HTMLElement>('.wel-row, .wel-use, .wel-foot, .wel-note')
-      .forEach((el, i) => el.style.setProperty('--in-delay', `${i * IN_STEP_MS}ms`));
+    paneRef.current.querySelectorAll<HTMLElement>(ITEMS).forEach((el, i) => el.style.setProperty('--in-delay', `${i * IN_STEP_MS}ms`));
   }, [at, dir]);
   const go = (to: number) => {
     if (leaving || to === at) return;
     const way = to > at ? 'fwd' : 'back';
-    const items = paneRef.current ? [...paneRef.current.querySelectorAll<HTMLElement>('.wel-row, .wel-use, .wel-foot, .wel-note')] : [];
+    const items = paneRef.current ? [...paneRef.current.querySelectorAll<HTMLElement>(ITEMS)] : [];
     if (reduced() || !items.length) { setDir(way); setAt(to); return; }
     items.forEach((el, i) => el.style.setProperty('--out-delay', `${i * OUT_STEP_MS}ms`));
     setLeaving(way);
@@ -187,14 +191,11 @@ function Welcome({ info, onDone, entry, notes, demo }: {
 
   // done: keep the name, remember the page was seen, and open where asked
   const complete = async (to?: string) => {
-    if (demo) {
-      onDone(to);
-      return;
-    }
+    if (demo) { onDone(to); return; }
     const want = name.trim();
     setBusy(true);
     try {
-      if (steps.includes('setup') && want && want !== (data?.config.name || '')) await save((c) => { c.name = want; });
+      if (steps.includes('device') && want && want !== (data?.config.name || '')) await save((c) => { c.name = want; });
       localStorage.setItem(KEY, '1');
       markSeen(info?.version ?? '');
       onDone(to);
@@ -207,45 +208,45 @@ function Welcome({ info, onDone, entry, notes, demo }: {
 
   // the service: installed, or (Windows) run for this run of the app; the
   // page goes on once the daemon answers
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
   useEffect(() => {
-    if (waiting && live && !demo) { setWaiting(false); next(); }
+    if (waiting && live && !demo) { setWaiting(null); next(); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (action: 'install-app' | 'run-portable' | 'install-service') => {
     setBusy(true);
+    setWaiting(action);
     try {
       if (demo) {
         await new Promise((r) => setTimeout(r, DEMO_ACTION_MS));
-        if (demo === 'winPortable') {
-          if (action === 'run-portable') sessionStorage.setItem(DEMO_PORTABLE, '1');
-          else sessionStorage.removeItem(DEMO_PORTABLE);
-        }
-        next();
+        if (action === 'run-portable') sessionStorage.setItem(DEMO_PORTABLE, '1');
+        if (action === 'install-app') sessionStorage.removeItem(DEMO_PORTABLE);
+        setWaiting(null);
+        setDemoReady(true);
+        if (steps.length === 1) onDone(); else next();
         return;
       }
       await shellAction(action);
       // install-app: the installed app opens in place of this one
       if (action === 'install-app') return;
-      if (steps.length === 1) { complete(); return; }
-      if (live) next(); else setWaiting(true);
+      if (live) { setWaiting(null); next(); }
     } catch (e) {
+      setWaiting(null);
       showServiceError(e);
     } finally {
       setBusy(false);
     }
   };
-  const card = (key: string, art: React.ReactNode, onClick: () => void, label: string, text: string) => (
-    <button type="button" key={key} className="wel-use" onClick={onClick} disabled={busy || waiting} data-testid={`welcome-use-${key}`}>
+
+  const useCase = (key: string, to: string, art: React.ReactNode) => (
+    <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
       <span className="wel-use-art" aria-hidden="true">{art}</span>
       <span className="wel-use-body">
-        <b>{label}</b>
-        <small>{text}</small>
+        <b>{t(`welcome.use.${key}`)}</b>
+        <small>{t(`welcome.use.${key}Text`)}</small>
       </span>
-      {busy || waiting ? <span className="hy-spinner sm" /> : <IconChevronRight size={16} />}
+      <IconChevronRight size={16} />
     </button>
   );
-  const useCase = (key: string, to: string, art: React.ReactNode) =>
-    card(key, art, () => complete(to), t(`welcome.use.${key}`), t(`welcome.use.${key}Text`));
 
   const themeCard = (key: ThemePref) => (
     <button type="button" key={key} className={clsx('wel-choice', pref === key && 'on')} onClick={() => setThemePref(key)}
@@ -256,21 +257,52 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   );
 
   // a portable copy on Windows does not start with the system
-  const autostart = !(env.os === 'windows' && !env.installed);
+  const portable = env.os === 'windows' && !env.installed;
   const release = notesOf(info?.version ?? '', !!demo);
   const lang = (currentLanguage().code as 'en' | 'zh' | 'ko');
   const words: Record<Step, [string, string]> = {
-    run: [t('welcome.runTitle'), t('welcome.runText')],
-    service: [t('welcome.serviceTitle'), t('welcome.serviceText')],
-    setup: [t('welcome.title'), t('welcome.text')],
+    basics: [t('welcome.title'), t('welcome.text')],
+    device: [t('welcome.deviceTitle'), t('welcome.deviceText')],
     start: [t('welcome.startTitle'), t('welcome.startText')],
     notes: [t('welcome.notesTitle', { version: release.version }), t('welcome.notesText')],
   };
-  const back = at > 0 && steps[at - 1] !== 'run' && steps[at - 1] !== 'service' ? (
+  const spin = (action: string, label: React.ReactNode) => (waiting === action ? <span className="hy-spinner sm" /> : label);
+  const back = (
     <button type="button" className="wel-btn" onClick={() => go(at - 1)} disabled={busy} data-testid="welcome-back">
       <IconChevronLeft size={16} /><span>{t('welcome.back')}</span>
     </button>
-  ) : null;
+  );
+  // the first page's buttons: what the device still needs
+  const basicsFoot = entry === 'run' ? (<>
+    <button type="button" className="wel-btn" onClick={() => onDone()} disabled={busy} data-testid="welcome-cancel">{t('welcome.later')}</button>
+    <HoverTip label={t('welcome.run.installText')} side="top">
+      <button type="button" className="wel-btn primary" onClick={() => act('install-app')} disabled={busy} data-testid="welcome-install">
+        {spin('install-app', t('welcome.run.install'))}
+      </button>
+    </HoverTip>
+  </>) : !ready && env.os === 'windows' ? (<>
+    <HoverTip label={t('welcome.run.portableText')} side="top">
+      <button type="button" className="wel-btn" onClick={() => act('run-portable')} disabled={busy} data-testid="welcome-portable">
+        {spin('run-portable', t('welcome.run.portable'))}
+      </button>
+    </HoverTip>
+    <HoverTip label={t('welcome.run.installText')} side="top">
+      <button type="button" className="wel-btn primary" onClick={() => act('install-app')} disabled={busy} data-testid="welcome-install">
+        {spin('install-app', t('welcome.run.install'))}
+      </button>
+    </HoverTip>
+  </>) : !ready ? (
+    <HoverTip label={t('welcome.service.installText')} side="top">
+      <button type="button" className="wel-btn primary" onClick={() => act('install-service')} disabled={busy} data-testid="welcome-service">
+        {spin('install-service', t('welcome.service.install'))}
+      </button>
+    </HoverTip>
+  ) : (<>
+    <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">{t('welcome.skip')}</button>
+    <button type="button" className="wel-btn primary" onClick={next} disabled={busy} data-testid="welcome-next">
+      <span>{t('welcome.next')}</span><IconChevronRight size={16} />
+    </button>
+  </>);
 
   return (
     <div className={clsx('wel', `wel-${phase}`)} data-testid="welcome" data-step={step}
@@ -286,32 +318,8 @@ function Welcome({ info, onDone, entry, notes, demo }: {
         <div className="wel-body" ref={bodyRef}>
           <div className="wel-body-in">
           <div className={clsx('wel-pane', dir, leaving && `out-${leaving}`)} key={step} ref={paneRef}>
-          {step === 'run' && (<>
-          <div className="wel-uses">
-            {card('install', <InstallArt />, () => act('install-app'), t('welcome.run.install'), t('welcome.run.installText'))}
-            {/* from the banner it already runs so: only installing is new */}
-            {entry !== 'run' && card('portable', <PortableArt />, () => act('run-portable'), t('welcome.run.portable'), t('welcome.run.portableText'))}
-          </div>
-          {entry === 'run' && (
-            <div className="wel-foot">
-              <button type="button" className="wel-btn" onClick={() => onDone()} disabled={busy} data-testid="welcome-cancel">
-                {t('welcome.later')}
-              </button>
-            </div>
-          )}
-          </>)}
-          {step === 'service' && (<>
-          <div className="wel-uses">
-            {card('service', <ServiceArt />, () => act('install-service'), t('welcome.service.install'), t('welcome.service.installText'))}
-          </div>
-          </>)}
-          {step === 'setup' && (<>
+          {step === 'basics' && (<>
           <div className="wel-form">
-            <label className="wel-row">
-              <span className="wel-label">{t('app.deviceName')}</span>
-              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} data-testid="welcome-name"
-                onKeyDown={(e) => { if (e.key === 'Enter') next(); }} />
-            </label>
             <div className="wel-row inline">
               <span className="wel-label">{t('app.language')}</span>
               <Select className="wel-lang" value={currentLanguage().code} onChange={(e) => i18n.changeLanguage(e.target.value)}
@@ -321,7 +329,17 @@ function Welcome({ info, onDone, entry, notes, demo }: {
               <span className="wel-label">{t('app.theme')}</span>
               <div className="wel-choices">{themePrefs.map(themeCard)}</div>
             </div>
-            {autostart && (
+          </div>
+          <div className="wel-foot">{basicsFoot}</div>
+          </>)}
+          {step === 'device' && (<>
+          <div className="wel-form">
+            <label className="wel-row">
+              <span className="wel-label">{t('app.deviceName')}</span>
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} data-testid="welcome-name"
+                onKeyDown={(e) => { if (e.key === 'Enter') next(); }} />
+            </label>
+            {!portable && (
               <div className="wel-row inline">
                 <span className="wel-label">{t('settings.autostart')}</span>
                 <Toggle checked={!!info?.autostart} disabled={!info} onChange={(e) => setAutostart(e.target.checked)}
@@ -330,10 +348,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
             )}
           </div>
           <div className="wel-foot">
-            {back}
-            <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">
-              {t('welcome.skip')}
-            </button>
+            <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-skip">{t('welcome.skip')}</button>
             <button type="button" className="wel-btn primary" onClick={next} disabled={busy} data-testid="welcome-next">
               <span>{t('welcome.next')}</span><IconChevronRight size={16} />
             </button>
