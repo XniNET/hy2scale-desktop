@@ -42,11 +42,17 @@ type shell struct {
 	mu sync.Mutex // one service action at a time
 	// attached: this run of the app started the daemon (portable)
 	attached atomic.Bool
+	// replaced: this copy took over from an older one ("installed" or
+	// "portable"; secondInstance)
+	replaced string
 }
 
 // Info is the shell's state for the front end.
 type Info struct {
 	Version string `json:"version"`
+	// Replaced: this newer copy took over from a running older one,
+	// installed or portable (an installed one offers the upgrade).
+	Replaced string `json:"replaced,omitempty"`
 	// Installed: this is the installed app (Windows: Program Files), not
 	// a portable copy.
 	Installed bool        `json:"installed"`
@@ -73,7 +79,7 @@ type ServiceInfo struct {
 }
 
 func (s *shell) Info() any {
-	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled()}
+	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled(), Replaced: s.replaced}
 	if s.app != nil {
 		inf.Autostart, _ = autostartEnabled(s.app)
 	}
@@ -162,6 +168,9 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			return nil, err
 		}
 		return s.Info(), nil
+	case "keep-installed":
+		// the upgrade declined: the installed app again
+		return nil, s.keepInstalled()
 	case "install-app":
 		// the service and the app (Windows); the installed app takes over
 		s.mu.Lock()

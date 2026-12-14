@@ -74,6 +74,8 @@ export default function App() {
     const entry = new URLSearchParams(search).get('entry') ?? undefined;
     return bare(<WelcomePage replay={path === '/welcome' && !entry} entry={entry} onDone={done} />);
   }
+  // a newer copy took over from the running installed app: upgrade it?
+  if (info?.replaced === 'installed') return bare(<WelcomePage upgrade onDone={done} />);
   if (daemonDown) return bare(<ServiceGate />);
   if (!ready) return bare(<div className="app-boot"><span className="hy-spinner md" /></div>);
   // once after an update to a version with notes: what changed

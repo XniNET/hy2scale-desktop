@@ -41,8 +41,8 @@ export const welcomeDone = () => localStorage.getItem(KEY) === '1';
 export const DEMO_PORTABLE = 'hy-demo-portable';
 
 type Step = 'basics' | 'device' | 'start' | 'notes';
-export type Scenario = 'winPortable' | 'winInstalled' | 'mac' | 'update';
-const SCENARIOS: Scenario[] = ['winPortable', 'winInstalled', 'mac', 'update'];
+export type Scenario = 'winPortable' | 'winInstalled' | 'mac' | 'update' | 'upgrade';
+const SCENARIOS: Scenario[] = ['winPortable', 'winInstalled', 'mac', 'update', 'upgrade'];
 
 /** What the steps depend on. */
 interface Env {
@@ -70,6 +70,7 @@ const demoEnv: Record<Scenario, Env> = {
   winInstalled: { os: 'windows', installed: true, service: true },
   mac: { os: 'darwin', installed: false, service: false },
   update: { os: 'windows', installed: true, service: true },
+  upgrade: { os: 'windows', installed: false, service: true },
 };
 
 /**
@@ -81,8 +82,10 @@ const demoEnv: Record<Scenario, Env> = {
  * Opened on purpose (replay), a corner button plays it again; in the dev
  * harness it offers the scenarios of every platform.
  */
-export default function WelcomePage({ onDone, replay, entry, notes }: {
+export default function WelcomePage({ onDone, replay, entry, notes, upgrade }: {
   onDone: (to?: string) => void; replay?: boolean; entry?: string; notes?: boolean;
+  /** a newer copy took over from the running installed app: offer to upgrade it */
+  upgrade?: boolean;
 }) {
   const { t } = useTranslation();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
@@ -98,7 +101,7 @@ export default function WelcomePage({ onDone, replay, entry, notes }: {
   );
   return (<>
     <div ref={root}>
-      <Welcome key={run} info={info} onDone={onDone} entry={entry} notes={notes}
+      <Welcome key={run} info={info} onDone={onDone} entry={entry} notes={notes} upgrade={upgrade}
         demo={scenario ?? (entry === 'run' && info?.dev && sessionStorage.getItem(DEMO_PORTABLE) ? 'winPortable' : null)} />
     </div>
     <ClientScrollbar content={root} panes=".wel-notes-scroll" />
@@ -117,8 +120,8 @@ export default function WelcomePage({ onDone, replay, entry, notes }: {
   </>);
 }
 
-function Welcome({ info, onDone, entry, notes, demo }: {
-  info?: ShellInfo; onDone: (to?: string) => void; entry?: string; notes?: boolean; demo: Scenario | null;
+function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
+  info?: ShellInfo; onDone: (to?: string) => void; entry?: string; notes?: boolean; upgrade?: boolean; demo: Scenario | null;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -129,7 +132,8 @@ function Welcome({ info, onDone, entry, notes, demo }: {
   const [name, setName] = useState('');
   const seeded = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [steps] = useState<Step[]>(() => stepsFor(entry, demo ? demo === 'update' : notes));
+  const upgrade = demo ? demo === 'upgrade' : !!upgradeProp;
+  const [steps] = useState<Step[]>(() => stepsFor(entry, demo ? demo === 'update' || demo === 'upgrade' : notes || upgrade));
   const env: Env = demo ? demoEnv[demo] : {
     os: info?.os ?? '', installed: !!info?.installed,
     service: !!info?.service.installed || !!info?.service.portable,
@@ -296,6 +300,23 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     return () => { el.removeEventListener('scroll', edges); ro.disconnect(); };
   }, [step]);
 
+  // the upgrade: the notes seen here count (the installed app does not
+  // show them again); later: the installed app opens again
+  const upgradeNow = () => {
+    if (!demo) markSeen(info?.version ?? '');
+    void act('install-app');
+  };
+  const keep = async () => {
+    if (demo) { onDone(); return; }
+    setBusy(true);
+    try {
+      await shellAction('keep-installed');
+    } catch (e) {
+      showServiceError(e);
+      setBusy(false);
+    }
+  };
+
   const useCase = (key: string, to: string, art: React.ReactNode) => (
     <button type="button" key={key} className="wel-use" onClick={() => complete(to)} disabled={busy} data-testid={`welcome-use-${key}`}>
       <span className="wel-use-art" aria-hidden="true">{art}</span>
@@ -323,7 +344,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
     basics: [t('welcome.title'), t('welcome.text')],
     device: [t('welcome.deviceTitle'), t('welcome.deviceText')],
     start: [t('welcome.startTitle'), t('welcome.startText')],
-    notes: [t('welcome.notesTitle', { version: release.version }), t('welcome.notesText')],
+    notes: [t(upgrade ? 'welcome.upgradeTitle' : 'welcome.notesTitle', { version: release.version }), t('welcome.notesText')],
   };
   const added = release.notes?.filter((n) => n.kind === 'new').length ?? 0;
   const fixed = release.notes?.filter((n) => n.kind === 'fix').length ?? 0;
@@ -445,9 +466,16 @@ function Welcome({ info, onDone, entry, notes, demo }: {
             </ul>
           </div>
           <div className="wel-foot">
-            <button type="button" className="wel-btn primary" onClick={() => complete()} disabled={busy} data-testid="welcome-done">
-              {t('welcome.done')}
-            </button>
+            {upgrade ? (<>
+              <button type="button" className="wel-btn" onClick={keep} disabled={busy} data-testid="welcome-keep">{t('welcome.later')}</button>
+              <button type="button" className="wel-btn primary" onClick={upgradeNow} disabled={busy} data-testid="welcome-upgrade">
+                {spin('install-app', t('welcome.upgrade'))}
+              </button>
+            </>) : (
+              <button type="button" className="wel-btn primary" onClick={() => complete()} disabled={busy} data-testid="welcome-done">
+                {t('welcome.done')}
+              </button>
+            )}
           </div>
           </>)}
           </div>

@@ -36,11 +36,11 @@ func main() {
 		runDaemon()
 		return
 	}
-	waitAfter(os.Args[1:]) // the app that installed this one exits first
+	waitAfter(os.Args[1:]) // the app that installed (or handed over to) this one exits first
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dc := ipc.NewClient(ipc.DefaultPath())
-	sh := &shell{daemon: dc}
+	sh := &shell{daemon: dc, replaced: argValue(os.Args[1:], "--replaced")}
 	srv := &uiserver.Server{Addr: uiAddr(), Fallback: true, Assets: ui.FS(), Daemon: dc, Shell: sh, Logf: log.Printf}
 	if err := srv.Start(ctx); err != nil {
 		log.Fatalf("ui server: %v", err)
@@ -57,9 +57,10 @@ func main() {
 		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.xninets.hy2scale",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				sh.showWindow()
-			},
+			// a copy started while another runs tells it what it is; a
+			// newer one takes over (secondInstance)
+			OnSecondInstanceLaunch: sh.secondInstance,
+			AdditionalData:         instanceData(),
 		},
 		OnShutdown: cancel,
 	})
@@ -147,6 +148,9 @@ func main() {
 			go func() {
 				sh.mu.Lock()
 				defer sh.mu.Unlock()
+				if sh.replaced == "portable" {
+					sh.awaitOldDaemon(ctx)
+				}
 				if err := sh.startPortable(ctx); err != nil {
 					log.Printf("portable service: %v", err)
 				}
@@ -262,4 +266,24 @@ func uiAddr() string {
 	h := fnv.New32a()
 	h.Write([]byte("hy2scale-ui/" + id))
 	return fmt.Sprintf("127.0.0.1:%d", 21000+h.Sum32()%9000)
+}
+
+// instanceData is what this copy tells a running one (secondInstance).
+func instanceData() map[string]string {
+	exe, _ := os.Executable()
+	installed := ""
+	if runsInstalled() {
+		installed = "1"
+	}
+	return map[string]string{"version": Version, "exe": exe, "installed": installed}
+}
+
+// argValue is the value after name in args ("" when absent).
+func argValue(args []string, name string) string {
+	for i, a := range args {
+		if a == name && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
 }

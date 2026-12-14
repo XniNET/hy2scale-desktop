@@ -332,6 +332,8 @@ export interface ShellInfo {
   autostart: boolean;
   /** the installed app (Windows: Program Files), not a portable copy */
   installed?: boolean;
+  /** this newer copy took over from a running older one */
+  replaced?: 'installed' | 'portable';
   /** the daemon: installed as a service, reachable, or refusing this account;
    * portable: it runs for this run of the app only (Windows) */
   service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; portable?: boolean };
