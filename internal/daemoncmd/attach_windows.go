@@ -22,6 +22,11 @@ import (
 // the app exits, crashed or not, the daemon puts the system back and
 // exits. It refuses to run beside an installed service.
 func attach(parent uint32, operators []string) error {
+	// started without the rights (no UAC elevation took place): say so,
+	// rather than fail on the first protected folder
+	if !elevated() {
+		return errors.New("administrator rights are required")
+	}
 	if manager, err := mgr.Connect(); err == nil {
 		service, openErr := manager.OpenService(serviceName)
 		manager.Disconnect()

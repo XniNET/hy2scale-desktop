@@ -546,6 +546,8 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-notes-scroll[data-more-above][data-more-below]{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 32px),transparent)}
 .wel-notes{margin:0;padding:0 4px 0 22px;display:flex;flex-direction:column;gap:8px;color:var(--text-secondary);font-size:13.5px;line-height:1.6}
 .wel-foot:has(>:only-child){grid-template-columns:1fr}
+/* two ways to run, of equal weight */
+.wel-foot.even{grid-template-columns:1fr 1fr}
 .wel-title{margin:0 0 4px;font-size:20px;font-weight:700;color:var(--text)}
 .wel-text{margin:0;font-size:13px;color:var(--text-muted)}
 .wel-form{display:flex;flex-direction:column;gap:14px;width:100%;max-width:440px}

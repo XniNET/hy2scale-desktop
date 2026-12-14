@@ -402,7 +402,7 @@ function Welcome({ info, onDone, entry, notes, demo }: {
               <div className="wel-choices">{themePrefs.map(themeCard)}</div>
             </div>
           </div>
-          <div className="wel-foot">{basicsFoot}</div>
+          <div className={clsx('wel-foot', !ready && env.os === 'windows' && entry !== 'run' && 'even')}>{basicsFoot}</div>
           </>)}
           {step === 'device' && (<>
           <div className="wel-form">
