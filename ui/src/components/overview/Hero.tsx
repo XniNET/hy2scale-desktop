@@ -1,29 +1,34 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { HoverCard, HoverTip, IconCircleAlert, IconGlobe, IconPower, IconSplit } from '@hy2scale/ui';
+import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
-import type { NavSelect } from '@/hooks/useNavSelect';
-import { fmtRate } from '@/hooks/useFormat';
-import { LANS, SCOPES, useCaptureMode } from '@/shell/captureMode';
+import { useLayout } from '@/shell/area';
+import { LANS, SCOPES, useCaptureMode, type Mode } from '@/shell/captureMode';
 import { useHeroModes } from '@/store/layout';
 import { useLive } from '@/store/live';
-import { fmtSince } from '@/utils/time';
+
+function elapsed(since?: string) {
+  const start = Date.parse(since ?? '');
+  if (!Number.isFinite(start) || start <= 0) return '—';
+  const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((n) => String(n).padStart(2, '0')).join(':');
+}
 
 const REPAIR_WINDOW = 10 * 60 * 1000;
 
-interface Issue { level: 'red' | 'orange'; label: string; count?: number; to: string; state?: NavSelect; tip?: string }
+interface Issue { level: 'red' | 'orange'; label: string; count?: number; to: string; tip?: string }
 
-/** What needs attention: failed connect, offline gateways, full capture, repairs. */
+/** What needs attention: failed connect, full capture, repairs. */
 function useIssues(): Issue[] {
   const { t } = useTranslation();
   const st = useLive((s) => s.status);
   const issues: Issue[] = [];
   if (!st) return issues;
   if (st.state.error) issues.push({ level: 'red', label: t('overview.issue.connect'), to: '/activity/logs', tip: st.state.error });
-  const off = st.gateways.filter((g) => !g.connected);
-  if (off.length) issues.push({ level: 'red', label: t('overview.issue.gateways'), count: off.length, to: '/network', state: { select: off.map((g) => g.name) } });
   if (st.capture.mode === 'full' && st.capture.full_by?.length) {
     issues.push({ level: 'orange', label: t('overview.issue.fullCapture'), count: st.capture.full_by.length, to: '/rules' });
   }
@@ -36,16 +41,46 @@ function useIssues(): Issue[] {
   return issues;
 }
 
-/**
- * The client's main control: the power button (capture on / off), the
- * state, the mode with its ways and the global exit, the live rate and
- * what needs attention.
- */
+/** Fade the option rows independently of the height they need. The exiting
+ * row leaves the layout immediately, so only the new content is measured. */
+function ModeDetails({ mode, children }: { mode: Mode; children: ReactNode }) {
+  const layout = useLayout();
+  const reduced = useReducedMotion();
+  const animate = layout === 'tabs' && !reduced;
+  const frame = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const outer = frame.current;
+    const inner = body.current;
+    if (!outer || !inner) return;
+    const observer = new ResizeObserver(([entry]) => {
+      outer.style.height = `${entry.contentRect.height}px`;
+    });
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [animate]);
+
+  if (!animate) return <>{children}</>;
+  return (
+    <div className="ov-mode-frame" ref={frame}>
+      <div className="ov-mode-body" ref={body}>
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.div key={mode} className="ov-mode-panel"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            transition={{ duration: 0.17, delay: 0.08 }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.1 } }}>
+            {children}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
 export default function Hero() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const st = useLive((s) => s.status);
-  const samples = useLive((s) => s.traffic);
   const c = useCaptureMode();
   const issues = useIssues();
   // the top bar shows its capsule while these controls are scrolled away
@@ -54,7 +89,7 @@ export default function Hero() {
   useEffect(() => {
     const el = modesRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => setModes(e.isIntersecting), { threshold: 0.5 });
+    const io = new IntersectionObserver(([e]) => setModes(e.intersectionRatio >= 0.5), { threshold: 0.5 });
     io.observe(el);
     return () => { io.disconnect(); setModes(true); };
   }, [setModes]);
@@ -64,85 +99,87 @@ export default function Hero() {
   const raw = st?.state.state ?? 'off';
   const state = c.mode === 'off' ? (raw === 'error' ? 'error' : 'off') : raw === 'on' ? 'on' : 'connecting';
   const cls = state === 'connecting' ? 'busy' : state === 'on' ? c.mode : state;
-  const sub = state === 'on' ? `${t('conn.since')} ${fmtSince(st?.state.since)}`
-    : state === 'error' ? (st?.state.error || '') : state === 'off' ? t('conn.offSub') : '';
-  const last = samples[samples.length - 1];
-  const up = last ? last.exit_up + last.direct_up : 0;
-  const down = last ? last.exit_down + last.direct_down : 0;
-
-  const exitPicker = (
-    <div className="ov-exit-pick">
-      {c.paths.length === 0 && <span className="text-muted">{t('overview.noExits')}</span>}
-      {c.paths.map((p) => (
-        <button type="button" key={p} className={clsx('mode-chip', c.exit.includes(p) && 'on')}
-          onClick={() => c.choose({ mode: 'global', exit: [p], lan: c.lan })}><PathHops path={p} /></button>
-      ))}
-    </div>
-  );
+  const action = t(c.mode === 'off' ? 'overview.turnOn' : 'overview.turnOff');
+  const exits = c.exit.join(', ') || t('overview.noExits');
+  const sub = state === 'on' ? elapsed(st?.state.since)
+    : state === 'error' ? st?.state.error : state === 'off' ? t('conn.offSub') : t('conn.switching');
 
   return (
-    <section className="ov-hero" data-testid="ov-hero">
-      <HoverTip label={t(state === 'off' || state === 'error' ? 'overview.turnOn' : 'overview.turnOff')}>
-        <button type="button" className={clsx('ov-power', cls)} disabled={c.busy} onClick={c.toggle} data-testid="ov-power"
-          aria-label={t(state === 'off' ? 'overview.turnOn' : 'overview.turnOff')}>
-          <IconPower size={30} />
-        </button>
-      </HoverTip>
+    <section className={clsx('ov-hero', cls)} data-testid="ov-hero">
+      <div className="ov-dial">
+        <HoverTip label={action} side="top">
+          <button type="button" className="ov-power" disabled={c.busy} onClick={c.toggle}
+            data-testid="ov-power" aria-label={action}>
+            <IconPower size={42} />
+          </button>
+        </HoverTip>
+      </div>
+      <div className="ov-hero-state" role="status">{t(`conn.state.${state}`)}</div>
+      <div className="ov-hero-sub" title={state === 'on' ? `${t('conn.since')} ${sub}` : sub}>{sub}</div>
 
-      <div className="ov-hero-main">
-        <div className={clsx('ov-hero-state', cls)}>{t(`conn.state.${state}`)}</div>
-        {sub && <div className="ov-hero-sub">{sub}</div>}
-        <div className="ov-modes" ref={modesRef}>
-          <div className="ov-mode-seg">
-            <button type="button" className={clsx(c.mode === 'rule' && 'on rule')} disabled={c.busy} onClick={() => c.press('rule')}>
-              <IconSplit size={14} />{t('mode.rule')}
-            </button>
-            <button type="button" className={clsx(c.mode === 'global' && 'on global')} disabled={c.busy || !c.modes} onClick={() => c.press('global')}>
-              <IconGlobe size={14} />{t('mode.global')}
-            </button>
-          </div>
+      <div className="ov-modes" ref={modesRef}>
+        <div className="ov-mode-seg">
+          <button type="button" aria-pressed={c.mode === 'rule'} disabled={c.busy} onClick={() => c.press('rule')}>
+            <IconSplit size={15} />{t('mode.rule')}
+          </button>
+          <button type="button" aria-pressed={c.mode === 'global'} disabled={c.busy || !c.modes} onClick={() => c.press('global')}>
+            <IconGlobe size={15} />{t('mode.global')}
+          </button>
+        </div>
+        <ModeDetails mode={c.mode}>
           {c.mode === 'rule' && c.modes && (
-            <div className="ov-chips">
+            <div className="ov-options">
               {SCOPES.map((s) => (
                 <HoverTip key={s} label={t(`mode.scope.${s}Hint`)}>
-                  <button type="button" className={clsx('mode-chip', c.scope === s && 'on')} onClick={() => c.choose({ mode: 'rule', scope: s })}>{t(`mode.scope.${s}`)}</button>
+                  <button type="button" aria-pressed={c.scope === s} onClick={() => c.choose({ mode: 'rule', scope: s })}>
+                    {t(`mode.scope.${s}`)}
+                  </button>
                 </HoverTip>
               ))}
             </div>
           )}
           {c.mode === 'global' && (
-            <div className="ov-chips">
-              {LANS.map((l) => (
-                <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}>
-                  <button type="button" className={clsx('mode-chip', c.lan === l && 'on')} onClick={() => c.choose({ mode: 'global', lan: l, exit: c.exit })}>{t(`mode.lan.${l}`)}</button>
-                </HoverTip>
-              ))}
-              <HoverCard content={exitPicker} className="ov-exit-card">
-                <button type="button" className="mode-chip ov-exit-chip">
-                  {t('mode.exit')}: {c.exit.length ? <PathHops path={c.exit[0]} /> : '—'}
+            <>
+              <div className="ov-options">
+                {LANS.map((l) => (
+                  <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}>
+                    <button type="button" aria-pressed={c.lan === l} onClick={() => c.choose({ mode: 'global', lan: l })}>
+                      {t(`mode.lan.${l}`)}
+                    </button>
+                  </HoverTip>
+                ))}
+              </div>
+              <ClickCard className="ov-exit-card" label={exits} content={(close) => (
+                <>
+                  {!c.paths.length && <div className="ov-empty">{t('overview.noExits')}</div>}
+                  {c.paths.map((p) => (
+                    <button type="button" className="mbr-menu-row" key={p} aria-pressed={c.exit.includes(p)}
+                      onClick={() => { c.choose({ mode: 'global', exit: [p] }); close(); }}>
+                      <PathHops path={p} />{c.exit.includes(p) && <IconCheck size={14} />}
+                    </button>
+                  ))}
+                </>
+              )}>
+                <button type="button" className="ov-exit">
+                  {t('mode.exit')}<span>{exits}</span><IconChevronDown size={14} />
                 </button>
-              </HoverCard>
-            </div>
+              </ClickCard>
+            </>
           )}
-        </div>
+        </ModeDetails>
       </div>
 
-      <div className="ov-hero-side">
-        <div className="ov-rate"><span className="stat-up">↑ {fmtRate(up)}</span><span className="stat-down">↓ {fmtRate(down)}</span></div>
-        <div className="ov-hero-meta">{t('overview.active')} {st?.traffic.active ?? 0}</div>
-        {issues.length > 0 && (
-          <div className="ov-hero-issues">
-            {issues.map((it, i) => (
-              <HoverTip key={i} label={it.tip}>
-                <button type="button" className={clsx('ov-issue', it.level)} onClick={() => navigate(it.to, { state: it.state })}>
-                  <IconCircleAlert size={14} /><span className="ov-issue-label">{it.label}</span>
-                  {it.count != null && <span className="ov-issue-count">{it.count}</span>}
-                </button>
-              </HoverTip>
-            ))}
-          </div>
-        )}
-      </div>
+      {issues.length > 0 && (
+        <div className="ov-hero-issues">
+          {issues.map((it) => (
+            <HoverTip key={it.label} label={it.tip}>
+              <button type="button" className={clsx('ov-issue', it.level)} onClick={() => navigate(it.to)}>
+                <IconCircleAlert size={14} />{it.label}{it.count != null && <b>{it.count}</b>}
+              </button>
+            </HoverTip>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

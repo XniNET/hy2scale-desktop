@@ -1,54 +1,54 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  Card, HoverTip, IconChevronRight, IconPlus, IconRotateCw, IconSearch, IconTrash, IconZap, IconUsers, IconWaypoints, Toggle, toast, useConfirm,
+  Card, ClickCard, HoverTip, IconLink, IconPlus, IconRotateCw, IconUsers, IconWaypoints, Toggle, toast,
 } from '@hy2scale/ui';
-import { closeAllFlows, flushDNS, patchNetwork, retryGateway } from '@/api';
+import { retryGateway } from '@/api';
 import { useNetworks } from '@/hooks/useNetworks';
-import { memberCount, onlineCount } from '@/components/network/parts';
+import { can, memberCount, onlineCount, others, useNetworkActions } from '@/components/network/parts';
 import { useLive } from '@/store/live';
 import { latencyClass } from '@/utils/latency';
+import { TileHead } from './shared';
 
 const fail = (e: unknown) => toast.error(String((e as Error)?.message || e));
 
-/** A tile's title that opens its page. */
-function Head({ icon, label, meta, to }: { icon: React.ReactNode; label: string; meta?: React.ReactNode; to: string }) {
-  const navigate = useNavigate();
-  return (
-    <button type="button" className="ov-tile-head" onClick={() => navigate(to)}>
-      {icon}<span className="ov-tile-title">{label}</span>{meta && <span className="ov-tile-meta">{meta}</span>}
-      <IconChevronRight size={14} className="ov-tile-go" />
-    </button>
-  );
-}
-
 /** Gateways: online count, each with its latency; offline ones can be retried. */
-function GatewaysTile() {
+export function Gateways() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const list = useLive((s) => s.status?.gateways) ?? [];
-  const rows = [...list].sort((a, b) => Number(a.connected) - Number(b.connected) || a.name.localeCompare(b.name)).slice(0, 4);
   const online = list.filter((g) => g.connected).length;
+  const offline = list.filter((g) => !g.connected && g.phase !== 'disabled');
+  const show = (names: string[]) => navigate('/network', { state: { select: names } });
   return (
     <Card className="ov-tile">
-      <Head icon={<IconWaypoints size={16} />} label={t('nav.gateways')} meta={`${online}/${list.length}`} to="/network" />
+      <TileHead icon={<IconWaypoints size={16} />} label={t('nav.gateways')} meta={`${online}/${list.length}`} to="/network"
+        action={offline.length > 0 && (
+          <HoverTip label={t('overview.issue.gateways')}>
+            <button type="button" className="ov-offline" onClick={() => show(offline.map((g) => g.name))}>
+              {t('overview.offline')} {offline.length}
+            </button>
+          </HoverTip>
+        )} />
       {list.length === 0 && <div className="ov-empty">{t('overview.noGateways')}</div>}
-      {rows.map((g) => (
+      {list.slice(0, 4).map((g) => (
         <div key={g.name} className="ov-tile-row">
-          <span className={clsx('ov-dot', g.connected ? 'on' : 'off')} />
-          <span className="ov-tile-name">{g.name}</span>
-          {g.connected
-            ? <span className={clsx('ov-tile-val mono', g.latency_ms != null && latencyClass(g.latency_ms))}>{g.latency_ms != null ? `${g.latency_ms} ms` : '—'}</span>
-            : (
-              <HoverTip label={t('overview.retry')}>
-                <button type="button" className="ov-mini" aria-label={t('overview.retry')}
-                  onClick={() => retryGateway(g.name).then(() => toast.success(t('overview.retrying', { name: g.name }))).catch(fail)}>
-                  <IconRotateCw size={13} />
-                </button>
-              </HoverTip>
-            )}
+          <button type="button" className="ov-gateway" onClick={() => show([g.name])} title={g.last_error || g.name}>
+            <span className={clsx('ov-dot', g.connected ? 'on' : g.phase)} />
+            <span className="ov-tile-name">{g.name}</span>
+            {g.connected
+              ? <span className={clsx('ov-latency', g.latency_ms != null && latencyClass(g.latency_ms))}>{g.latency_ms != null ? `${g.latency_ms} ms` : '—'}</span>
+              : <span className="ov-tile-val">{t(`gateways.${g.phase}`)}</span>}
+          </button>
+          {!g.connected && g.phase !== 'disabled' && (
+            <HoverTip label={t('overview.retry')}>
+              <button type="button" className="ov-mini" aria-label={`${t('overview.retry')} ${g.name}`}
+                onClick={() => retryGateway(g.name).then(() => toast.success(t('overview.retrying', { name: g.name }))).catch(fail)}>
+                <IconRotateCw size={14} />
+              </button>
+            </HoverTip>
+          )}
         </div>
       ))}
     </Card>
@@ -56,65 +56,53 @@ function GatewaysTile() {
 }
 
 /** Client networks: on/off, address, members online. */
-function NetworksTile() {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const { data: nets = [] } = useNetworks();
-  const set = (id: string, on: boolean) => patchNetwork(id, { enabled: on }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(fail);
-  return (
-    <Card className="ov-tile">
-      <Head icon={<IconUsers size={16} />} label={t('nav.members')} meta={nets.length ? String(nets.length) : undefined} to="/members" />
-      {nets.length === 0 && <div className="ov-empty">{t('overview.noNetworks')}</div>}
-      {nets.slice(0, 4).map((n) => (
-        <div key={n.id} className="ov-tile-row">
-          <span className="ov-tile-name">{n.name}<small className="mono">{n.ipv4}</small></span>
-          <span className="ov-tile-val">{onlineCount(n)}/{memberCount(n)}</span>
-          <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => set(n.id, e.target.checked)} />
-        </div>
-      ))}
-    </Card>
-  );
-}
-
-/** Things done often, one click away. */
-function ActionsTile() {
+export function Networks() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const confirm = useConfirm();
-  const [busy, setBusy] = useState('');
-  const run = async (key: string, f: () => Promise<unknown>) => { setBusy(key); try { await f(); } catch (e) { fail(e); } finally { setBusy(''); } };
-  const search = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
-  const actions = [
-    { key: 'rule', icon: <IconPlus size={15} />, label: t('overview.act.newRule'), go: () => navigate('/rules') },
-    { key: 'invite', icon: <IconUsers size={15} />, label: t('overview.act.invite'), go: () => navigate('/members') },
-    { key: 'search', icon: <IconSearch size={15} />, label: t('overview.act.search'), go: search },
-    { key: 'dns', icon: <IconZap size={15} />, label: t('overview.act.flushDns'), go: () => run('dns', () => flushDNS().then(() => toast.success(t('overview.act.flushed')))) },
-    { key: 'close', icon: <IconTrash size={15} />, label: t('overview.act.closeAll'), danger: true, go: async () => {
-      if (await confirm({ title: t('overview.act.closeAll'), message: t('overview.act.closeAllConfirm'), danger: true, confirmText: t('overview.act.closeAll'), cancelText: t('app.cancel') })) {
-        run('close', () => closeAllFlows().then((r) => toast.success(t('flows.closed', { count: r.closed }))));
-      }
-    } },
-  ];
+  const { data: nets = [], isLoading } = useNetworks();
+  const room = nets.length === 1 && nets[0].enabled ? nets[0] : null;
+  const open = (net: string, member?: string) => navigate('/members', { state: { net, member } });
+  const actions = useNetworkActions(open);
+  const eligible = nets.filter((n) => can(n, 'invite') && n.state !== 'left' && n.state !== 'removed');
+  const invite = <><IconLink size={14} />{t('overview.act.invite')}</>;
+  const action = eligible.length > 1 ? (
+    <ClickCard className="ov-invite-menu" content={(close) => eligible.map((n) => (
+      <button key={n.id} type="button" className="mbr-menu-row" onClick={() => { close(); actions.invite(n); }}>
+        {n.name}
+      </button>
+    ))}>
+      <button type="button" className="ov-tile-action">{invite}</button>
+    </ClickCard>
+  ) : eligible.length === 1 ? (
+    <button type="button" className="ov-tile-action" onClick={() => actions.invite(eligible[0])}>{invite}</button>
+  ) : null;
   return (
     <Card className="ov-tile">
-      <div className="ov-tile-head static"><span className="ov-tile-title">{t('overview.actions')}</span></div>
-      <div className="ov-actions">
-        {actions.map((a) => (
-          <button type="button" key={a.key} className={clsx('ov-action', a.danger && 'danger')} disabled={busy === a.key} onClick={a.go}>
-            {a.icon}<span>{a.label}</span>
+      <TileHead icon={<IconUsers size={16} />} label={t('nav.members')} to="/members" action={action} />
+      {!isLoading && nets.length === 0 && (
+        <button type="button" className="ov-tile-action" onClick={actions.join}>
+          <IconPlus size={14} />{t('net.add')}
+        </button>
+      )}
+      {nets.slice(0, 4).map((n) => (
+        <div key={n.id} className="ov-tile-row">
+          <button type="button" className="ov-room" onClick={() => open(n.id)}>
+            <span className="ov-tile-name" title={n.name}>{n.name}<small>{n.ipv4}</small></span>
+            <span className="ov-tile-val">{t('net.onlineOf', { on: onlineCount(n), all: memberCount(n) })}</span>
           </button>
-        ))}
-      </div>
+          <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => actions.patch(n.id, { enabled: e.target.checked })} />
+        </div>
+      ))}
+      {room && others(room).slice(0, 3).map((m) => (
+        <button type="button" key={m.device} className="ov-peer" onClick={() => open(room.id, m.device)}>
+          <span className={clsx('ov-dot', m.online && 'on')} />
+          <span className="ov-tile-name">{m.name ? `@${m.name}` : m.device}</span>
+          <span className="ov-tile-val">
+            {!m.online ? t('net.offline') : m.latency_ms != null ? `${m.latency_ms} ms` : t('overview.online')}
+          </span>
+        </button>
+      ))}
+      {actions.dialogs}
     </Card>
-  );
-}
-
-export default function QuickTiles() {
-  return (
-    <div className="ov-tiles">
-      <GatewaysTile />
-      <NetworksTile />
-      <ActionsTile />
-    </div>
   );
 }

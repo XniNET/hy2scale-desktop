@@ -7,6 +7,7 @@ import { usePageViewStore } from '@/store/pageView';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
+import ClientScrollbar from '@/shell/ClientScrollbar';
 import BrandLogo from '@/components/BrandLogo';
 import clsx from 'clsx';
 import SearchPalette from '@/shell/SearchPalette';
@@ -79,6 +80,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <Icon /> }; };
   // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   useStaggerIn(pageRef, active, layout === 'tabs');
   // dialogs live outside the shell: the root says which layout dresses them
   useEffect(() => { document.documentElement.dataset.layout = layout; }, [layout]);
@@ -99,7 +101,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <div className={clsx('win-shell', `layout-${layout}`, mac && 'os-mac')}>
         {layout === 'tabs' ? (<>
           <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
-          <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+          <div ref={contentRef} className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+          {view !== 'topo' && <ClientScrollbar key={location.pathname} content={contentRef} />}
         </>
         ) : (
           // the console layout: the rail (logo on top), the page's directory

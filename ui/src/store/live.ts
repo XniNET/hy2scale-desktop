@@ -3,11 +3,11 @@
 // changes, log lines as they come and, while a page asks for them, the
 // flows. Pages read it with useLive(selector); nothing polls.
 import { create } from 'zustand';
-import type { Flows, LiveEvent, LogEntry, Status, Tree, TrafficSample } from '@/api';
+import type { Flows, LiveEvent, LogEntry, Status, Tree } from '@/api';
 import { getLogs, getTraffic } from '@/api';
+import { TrafficHistory } from './traffic';
 
 const LOG_MAX = 2000;
-const TRAFFIC_MAX = 300;
 
 export interface LiveState {
   /** the stream is open and the daemon answers */
@@ -19,7 +19,8 @@ export interface LiveState {
   tree: Tree;
   flows: Flows | null;
   logs: LogEntry[];
-  traffic: TrafficSample[];
+  /** Changes on startup and reconnect. Live samples are read at the chosen refresh interval. */
+  trafficSync: number;
   /** when the last status arrived (ms) */
   at: number;
 }
@@ -31,7 +32,7 @@ export const useLive = create<LiveState>(() => ({
   tree: {},
   flows: null,
   logs: [],
-  traffic: [],
+  trafficSync: 0,
   at: 0,
 }));
 
@@ -40,16 +41,7 @@ let flowSubs = 0;
 let lastLogSeq = 0;
 let primed = false;
 
-function sample(st: Status): TrafficSample {
-  const t = st.traffic;
-  return {
-    t: Math.floor(Date.now() / 1000),
-    exit_up: t.exit_up_rate,
-    exit_down: t.exit_down_rate,
-    direct_up: Math.max(0, t.up_rate - t.exit_up_rate),
-    direct_down: Math.max(0, t.down_rate - t.exit_down_rate),
-  };
-}
+export const trafficHistory = new TrafficHistory();
 
 function addLogs(entries: LogEntry[]) {
   const fresh = entries.filter((e) => e.seq > lastLogSeq);
@@ -66,7 +58,8 @@ async function prime() {
   try {
     const [logs, traffic] = await Promise.all([getLogs(lastLogSeq), getTraffic()]);
     addLogs(logs);
-    useLive.setState((s) => (s.traffic.length >= traffic.length ? {} : { traffic }));
+    trafficHistory.backfill(traffic);
+    useLive.setState((s) => ({ trafficSync: s.trafficSync + 1 }));
     primed = true;
   } catch { /* the stream will say why */ }
 }
@@ -75,17 +68,10 @@ function onEvent(ev: LiveEvent) {
   switch (ev.type) {
     case 'status': {
       const first = !useLive.getState().connected;
-      useLive.setState((s) => {
-        const traffic = s.traffic.concat(sample(ev.data));
-        return {
-          status: ev.data,
-          connected: true,
-          daemonDown: false,
-          daemonError: undefined,
-          at: Date.now(),
-          traffic: traffic.length > TRAFFIC_MAX ? traffic.slice(traffic.length - TRAFFIC_MAX) : traffic,
-        };
-      });
+      const at = Date.now();
+      const { up_rate, down_rate } = ev.data.traffic;
+      trafficHistory.add(Math.floor(at / 1000), up_rate, down_rate);
+      useLive.setState({ status: ev.data, connected: true, daemonDown: false, daemonError: undefined, at });
       if (first || !primed) prime();
       break;
     }

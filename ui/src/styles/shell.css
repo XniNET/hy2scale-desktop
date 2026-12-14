@@ -6,6 +6,15 @@
 .win-content>.page-enter{display:flex;flex-direction:column}
 .win-content.full{padding:0;overflow:hidden}
 .win-content.full>.page-enter{flex:1;min-height:0}
+/* Only replace the vertical bar on client pages. Tables and unwrapped
+   logs keep their native horizontal scrolling. */
+.layout-tabs .flow-apps-list{scrollbar-width:auto}
+.layout-tabs :is(.win-content:not(.full),.logs-view,.flow-apps-list,.hy-table-wrap)::-webkit-scrollbar{width:0}
+.client-scrollbar{position:fixed;z-index:50;width:12px;transform:translateX(-100%);opacity:0;pointer-events:none;touch-action:none;user-select:none;transition:opacity .18s}
+.client-scrollbar.visible{pointer-events:auto;opacity:1;transition-duration:.08s}
+.client-scrollbar>div{position:absolute;top:0;right:3px;width:5px;background:var(--text-muted);opacity:.65;border-radius:8px;transition:width .12s,opacity .12s}
+.client-scrollbar:is(:hover,:active)>div{width:8px;opacity:1}
+@media(prefers-reduced-motion:reduce){.client-scrollbar,.client-scrollbar>div{transition:none}}
 /* Pages sized from the viewport assumed the old 56px top bar. */
 .win-shell .logs-page{height:calc(100vh - 44px - 48px);height:calc(100dvh - 44px - 48px)}
 .win-shell .hy-topo-graph{height:calc(100vh - 318px);height:calc(100dvh - 318px)}
@@ -284,17 +293,9 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .layout-tabs .win-content .hy-card{background:transparent;border:none;box-shadow:none;border-radius:0;padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--border-light)}
 .layout-tabs .win-content .hy-card:last-child{border-bottom:none;margin-bottom:0}
 .layout-tabs .win-content .hy-card.no-pad .hy-card-header{padding:0 0 14px}
-/* overview: blocks edge to edge, a line on each block's left and top; the
-   outermost lines fall outside the page and are cut off */
+/* The overview draws its own edge-to-edge dividers. */
 .layout-tabs .win-content:has(>.page-enter>.ov-page){padding:0}
-.layout-tabs .ov-page{overflow:hidden}
-.layout-tabs .ov-grid{gap:0}
-/* home: the hero and tiles share the overview's lines */
-.layout-tabs .ov-hero{margin:0;border:none;border-radius:0;box-shadow:none;background:none;padding:22px 24px}
-.layout-tabs .ov-tiles{gap:0;margin:0 0 0 -1px}
-.layout-tabs .win-content .ov-tiles>.hy-card{border:none;border-radius:0;margin:0;padding:16px 24px 18px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
-.layout-tabs .ov-page>.ov-grid{margin:0 0 0 -1px}
-.layout-tabs .win-content .ov-grid>.hy-card{border:none;border-radius:0;margin:0;padding:22px 24px;box-shadow:inset 1px 0 0 var(--border-light),inset 0 1px 0 var(--border-light)}
+.win-content>.page-enter:has(>.ov-page){flex:1 0 auto}
 
 /* Members: rooms as a row of cards */
 .mbr-rooms{position:relative;display:flex;align-items:stretch;min-width:0}
@@ -362,7 +363,6 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 /* Client layout: a page comes in block by block (shell/stagger.ts), not
    as a whole sliding up */
 .layout-tabs .page-enter{animation:none}
-/* (above the overview's own card entry, which it replaces) */
 .layout-tabs .page-enter [data-enter]{animation:blockIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--enter-delay,0ms)}
 .layout-tabs .page-enter.page-fade{animation:blockFade .3s ease both}
 /* (a guide's tiles let go of the entry once in, so their hover lift works) */

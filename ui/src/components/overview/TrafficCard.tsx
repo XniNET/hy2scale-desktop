@@ -1,64 +1,107 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Card, SegmentedControl, useStoredState, type SegmentedItem } from '@hy2scale/ui';
-import { fmtBytes } from '@/hooks/useFormat';
-import { useLive } from '@/store/live';
-import TrafficChart, { type Point } from './TrafficChart';
-import { Metric, MiniSpark } from './shared';
+import { useNavigate } from 'react-router-dom';
+import {
+  Card, HoverTip, IconActivity, IconArrowDown, IconArrowUp, IconChevronRight, IconChevronsUpDown, useStoredState,
+} from '@hy2scale/ui';
+import { fmtBytes, fmtRate } from '@/hooks/useFormat';
+import { useLayout } from '@/shell/area';
+import { trafficHistory, useLive } from '@/store/live';
+import { HISTORY_SECONDS } from '@/store/traffic';
+import TrafficChart from './TrafficChart';
 
-type Scope = 'all' | 'exit' | 'direct';
+const REFRESH = [1, 5, 10, 30];
+const RANGES = [30, 300, 900, 3600, 21600, HISTORY_SECONDS];
 
-// Active connections per status tick. Kept at module level so the
-// sparkline survives a page switch.
-const ACTIVE_MAX = 300;
-const activeBuf: number[] = [];
-let activeAt = 0;
+function DurationButton({ label, choices, value, change }: {
+  label: string; choices: number[]; value: number; change: (seconds: number) => void;
+}) {
+  const { t } = useTranslation();
+  const duration = value >= 3600 ? t('overview.hours', { n: value / 3600 })
+    : value >= 60 ? t('overview.minutes', { n: value / 60 }) : t('overview.seconds', { n: value });
+  const cycle = (back: boolean) => {
+    const next = choices.indexOf(value) + (back ? -1 : 1);
+    change(choices[(next + choices.length) % choices.length]);
+  };
+  return (
+    <button type="button" className="ov-duration" onClick={(e) => cycle(e.shiftKey)}>
+      {label}
+      <span className="ov-duration-value" key={value}>{duration}</span>
+      <IconChevronsUpDown size={12} />
+    </button>
+  );
+}
 
-/** The live traffic chart and the totals under it. */
+function Rate({ down, rate, total, peak }: { down?: boolean; rate?: number; total?: number; peak: number }) {
+  const { t } = useTranslation();
+  const [value, unit] = rate == null ? ['—'] : fmtRate(rate).split(' ');
+  return (
+    <HoverTip label={`${t('overview.peak')} ${fmtRate(peak)}`}>
+      <div className="ov-metric">
+        <div className="ov-metric-label">
+          {down ? <IconArrowDown size={15} className="stat-down" /> : <IconArrowUp size={15} className="stat-up" />}
+          {t(down ? 'overview.download' : 'overview.upload')}
+        </div>
+        <div className="ov-metric-value">{value} <small>{unit}</small></div>
+        <div className="ov-total">{t('overview.total')} {total == null ? '—' : fmtBytes(total)}</div>
+      </div>
+    </HoverTip>
+  );
+}
+
+function snapshot(range: number, refresh: number) {
+  return { ...trafficHistory.read(range, refresh), tr: useLive.getState().status?.traffic };
+}
+
+/** The display clock is independent of the daemon's one-second sampling. */
+function useTraffic(range: number, refresh: number) {
+  const sync = useLive((s) => s.trafficSync);
+  const [view, setView] = useState(() => snapshot(range, refresh));
+  useLayoutEffect(() => {
+    const update = () => {
+      if (!document.hidden) setView(snapshot(range, refresh));
+    };
+    update();
+    const id = window.setInterval(update, refresh * 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [range, refresh, sync]);
+  return view;
+}
+
 export default function TrafficCard() {
   const { t } = useTranslation();
-  const samples = useLive((s) => s.traffic);
-  const status = useLive((s) => s.status);
-  const at = useLive((s) => s.at);
-  const [scope, setScope] = useStoredState<Scope>('hy-ov-scope', 'all');
-  const [, force] = useState(0);
-
-  useEffect(() => {
-    if (!status || at === activeAt) return;
-    activeAt = at;
-    activeBuf.push(status.traffic.active);
-    if (activeBuf.length > ACTIVE_MAX) activeBuf.splice(0, activeBuf.length - ACTIVE_MAX);
-    force((v) => v + 1);
-  }, [at, status]);
-
-  const points: Point[] = useMemo(() => samples.map((s) => ({
-    t: s.t,
-    tx: Math.round(scope === 'direct' ? s.direct_up : scope === 'exit' ? s.exit_up : s.exit_up + s.direct_up),
-    rx: Math.round(scope === 'direct' ? s.direct_down : scope === 'exit' ? s.exit_down : s.exit_down + s.direct_down),
-  })), [samples, scope]);
-
-  const tr = status?.traffic;
-  const spark = (pick: (s: (typeof samples)[number]) => number) => <MiniSpark data={samples.map(pick)} cls="ov-spark-pri" />;
-  const items: SegmentedItem<Scope>[] = [
-    { key: 'all', label: t('overview.scope.all') },
-    { key: 'exit', label: t('overview.scope.exit') },
-    { key: 'direct', label: t('overview.scope.direct') },
-  ];
-  const via = t('overview.scope.exit');
-  const direct = t('overview.scope.direct');
+  const navigate = useNavigate();
+  const layout = useLayout();
+  const reduced = useReducedMotion();
+  const animate = layout === 'tabs' && !reduced;
+  const [savedRefresh, setRefresh] = useStoredState('hy-traffic-refresh', 5);
+  const [savedRange, setRange] = useStoredState('hy-traffic-range', HISTORY_SECONDS);
+  const refresh = REFRESH.includes(savedRefresh) ? savedRefresh : 5;
+  const range = RANGES.includes(savedRange) ? savedRange : HISTORY_SECONDS;
+  const { points, step, rate, tr } = useTraffic(range, refresh);
 
   return (
-    <Card className="ov-span-7" title={t('overview.traffic')}
-      actions={<SegmentedControl items={items} value={scope} onChange={setScope} />}>
-      <TrafficChart data={points} />
-      <div className="ov-metrics six">
-        <Metric label={`${via} ↑`} value={<span className="stat-up">{tr ? fmtBytes(tr.exit_up) : '—'}</span>} spark={spark((s) => s.exit_up)} />
-        <Metric label={`${via} ↓`} value={<span className="stat-down">{tr ? fmtBytes(tr.exit_down) : '—'}</span>} spark={spark((s) => s.exit_down)} />
-        <Metric label={t('overview.active')} value={tr?.active ?? '—'} spark={<MiniSpark data={activeBuf.slice()} cls="ov-spark-pri" />} />
-        <Metric label={`${direct} ↑`} value={<span className="stat-up">{tr ? fmtBytes(tr.direct_up) : '—'}</span>} spark={spark((s) => s.direct_up)} />
-        <Metric label={`${direct} ↓`} value={<span className="stat-down">{tr ? fmtBytes(tr.direct_down) : '—'}</span>} spark={spark((s) => s.direct_down)} />
-        <Metric label={t('overview.denied')} value={tr?.denied_total ?? '—'} />
+    <Card className="ov-traffic"
+      title={<><IconActivity size={16} />{t('overview.traffic')}</>}
+      actions={<>
+        <DurationButton label={t('overview.refresh')} choices={REFRESH} value={refresh} change={setRefresh} />
+        <DurationButton label={t('overview.range')} choices={RANGES} value={range} change={setRange} />
+      </>}>
+      <div className="ov-metrics">
+        <Rate down rate={rate?.rx} total={tr && tr.exit_down + tr.direct_down} peak={Math.max(0, ...points.map((p) => p.rx))} />
+        <Rate rate={rate?.tx} total={tr && tr.exit_up + tr.direct_up} peak={Math.max(0, ...points.map((p) => p.tx))} />
+        <button type="button" className="ov-metric" onClick={() => navigate('/activity')}>
+          <span className="ov-metric-label">{t('overview.liveConnections')}<IconChevronRight size={13} /></span>
+          <span className="ov-metric-value">{tr?.active ?? '—'}</span>
+          <span className="ov-total">{t('overview.denied')} {tr?.denied_total ?? '—'}</span>
+        </button>
       </div>
+      <TrafficChart data={points} animate={animate} step={step} view={`${range}-${step}`} />
     </Card>
   );
 }
