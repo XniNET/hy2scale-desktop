@@ -64,6 +64,11 @@ func (rs *resolver) dial(ctx context.Context, network, _ string) (net.Conn, erro
 
 func (rs *resolver) dialUpstream(ctx context.Context, network string, cfg *Config) (net.Conn, error) {
 	ups := rs.upstreams()
+	if cfg != nil && cfg.Capture.Mode == CaptureGlobal {
+		// through the exit to resolvers out there; inside the tunnel,
+		// UDP too is out of reach of anything on the way
+		ups = rs.e.remoteDNS(cfg)
+	}
 	if len(ups) == 0 {
 		return nil, ErrNoUpstream
 	}

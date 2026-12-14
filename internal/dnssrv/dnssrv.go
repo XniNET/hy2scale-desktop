@@ -34,7 +34,15 @@ type Server struct {
 	// BlockName returns NXDOMAIN without forwarding the normalized name.
 	BlockName   func(name string) bool
 	LookupLocal func(name string) (addrs []netip.Addr, handled bool)
+	// Families (optional) reports the address families the way out
+	// carries: a query for one it does not carry gets an empty answer
+	// (so the application uses the other family rather than fail), and so
+	// does an HTTPS record, whose address hints would bring it back.
+	Families func() (v4, v6 bool)
 }
+
+// typeHTTPS is the HTTPS record (RFC 9460), which carries address hints.
+const typeHTTPS dnsmessage.Type = 65
 
 func (s *Server) timeout() time.Duration {
 	if s.Timeout > 0 {
@@ -71,6 +79,17 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 		}
 		if s.BlockName != nil && s.BlockName(name) {
 			return failure(q, dnsmessage.RCodeNameError), nil
+		}
+		if s.Families != nil {
+			v4, v6 := s.Families()
+			switch {
+			case question.Type == dnsmessage.TypeA && !v4,
+				question.Type == dnsmessage.TypeAAAA && !v6,
+				question.Type == typeHTTPS && (!v4 || !v6):
+				// no data, not "no such name": the other family's
+				// query for the same name must still be answered
+				return failure(q, dnsmessage.RCodeSuccess), nil
+			}
 		}
 	}
 	if limit < 0 {

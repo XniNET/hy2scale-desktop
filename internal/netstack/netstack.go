@@ -9,9 +9,11 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -46,15 +48,151 @@ type Handler interface {
 	HandleEcho(e *Echo)
 }
 
-// TCPConn is a terminated TCP connection.
+// TCPConn is a terminated TCP connection whose handshake waits for its
+// first use: until something reads, writes or sets a deadline, the SYN is
+// left unanswered, so a handler can dial the destination first and Reset
+// when it cannot (the application then sees a refused connection, and
+// tries its other addresses, rather than one that opened and broke).
 type TCPConn struct {
-	*gonet.TCPConn
-	ep tcpip.Endpoint
+	req              *tcp.ForwarderRequest
+	local, remote    net.Addr
+	once             sync.Once
+	conn             *gonet.TCPConn
+	ep               tcpip.Endpoint
+	err              error
+	mu               sync.Mutex
+	rdl, wdl         time.Time // deadlines set before the handshake
+	reset, completed bool
 }
 
-// Reset aborts the connection with a RST (a reject).
+// accept completes the handshake once (or not at all after a Reset).
+func (c *TCPConn) accept() error {
+	c.once.Do(func() {
+		c.mu.Lock()
+		reset := c.reset
+		c.completed = true
+		c.mu.Unlock()
+		if reset {
+			c.err = net.ErrClosed
+			return
+		}
+		var wq waiter.Queue
+		ep, err := c.req.CreateEndpoint(&wq)
+		if err != nil {
+			c.req.Complete(true)
+			c.err = fmt.Errorf("tcp handshake: %s", err)
+			return
+		}
+		c.req.Complete(false)
+		ep.SocketOptions().SetKeepAlive(true)
+		c.ep, c.conn = ep, gonet.NewTCPConn(&wq, ep)
+		c.mu.Lock()
+		if !c.rdl.IsZero() {
+			c.conn.SetReadDeadline(c.rdl)
+		}
+		if !c.wdl.IsZero() {
+			c.conn.SetWriteDeadline(c.wdl)
+		}
+		c.mu.Unlock()
+	})
+	return c.err
+}
+
+// Accept completes the handshake now (it is also done on first use).
+func (c *TCPConn) Accept() error { return c.accept() }
+
+// Reset rejects the connection: a RST to the SYN before the handshake, an
+// abort after it.
 func (c *TCPConn) Reset() {
-	c.ep.Abort()
+	c.mu.Lock()
+	done := c.completed
+	if !done {
+		c.reset, c.completed = true, true
+	}
+	c.mu.Unlock()
+	if !done {
+		c.once.Do(func() { c.err = net.ErrClosed })
+		c.req.Complete(true)
+		return
+	}
+	if c.ep != nil {
+		c.ep.Abort()
+	}
+}
+
+func (c *TCPConn) Read(b []byte) (int, error) {
+	if err := c.accept(); err != nil {
+		return 0, err
+	}
+	return c.conn.Read(b)
+}
+
+func (c *TCPConn) Write(b []byte) (int, error) {
+	if err := c.accept(); err != nil {
+		return 0, err
+	}
+	return c.conn.Write(b)
+}
+
+// Close ends the connection; before the handshake it is a reject.
+func (c *TCPConn) Close() error {
+	c.mu.Lock()
+	done := c.completed
+	c.mu.Unlock()
+	if !done {
+		c.Reset()
+		return nil
+	}
+	if c.conn == nil {
+		return nil
+	}
+	return c.conn.Close()
+}
+
+func (c *TCPConn) CloseRead() error {
+	if err := c.accept(); err != nil {
+		return err
+	}
+	return c.conn.CloseRead()
+}
+
+func (c *TCPConn) CloseWrite() error {
+	if err := c.accept(); err != nil {
+		return err
+	}
+	return c.conn.CloseWrite()
+}
+
+func (c *TCPConn) LocalAddr() net.Addr  { return c.local }
+func (c *TCPConn) RemoteAddr() net.Addr { return c.remote }
+
+func (c *TCPConn) SetDeadline(t time.Time) error {
+	if err := c.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return c.SetWriteDeadline(t)
+}
+
+func (c *TCPConn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.rdl = t
+	conn := c.conn
+	c.mu.Unlock()
+	if conn != nil {
+		return conn.SetReadDeadline(t)
+	}
+	return nil
+}
+
+func (c *TCPConn) SetWriteDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.wdl = t
+	conn := c.conn
+	c.mu.Unlock()
+	if conn != nil {
+		return conn.SetWriteDeadline(t)
+	}
+	return nil
 }
 
 // Stack is one running network stack on a device.
@@ -176,17 +314,10 @@ func addrPort(a tcpip.Address, port uint16) netip.AddrPort {
 
 func (ns *Stack) onTCP(r *tcp.ForwarderRequest) {
 	id := r.ID()
-	var wq waiter.Queue
-	ep, err := r.CreateEndpoint(&wq)
-	if err != nil {
-		r.Complete(true)
-		return
-	}
-	r.Complete(false)
-	ep.SocketOptions().SetKeepAlive(true)
-	c := &TCPConn{TCPConn: gonet.NewTCPConn(&wq, ep), ep: ep}
 	src := addrPort(id.RemoteAddress, id.RemotePort)
 	dst := addrPort(id.LocalAddress, id.LocalPort)
+	// the handshake waits for the handler (TCPConn)
+	c := &TCPConn{req: r, local: net.TCPAddrFromAddrPort(dst), remote: net.TCPAddrFromAddrPort(src)}
 	go ns.h.HandleTCP(src, dst, c)
 }
 

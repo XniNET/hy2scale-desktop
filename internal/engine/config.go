@@ -127,6 +127,9 @@ func (c *ProxyConfig) Address() string {
 // DNSConfig controls DNS interception while capture is on.
 type DNSConfig struct {
 	BlockDoH *bool `yaml:"block_doh,omitempty" json:"block_doh,omitempty"`
+	// Remote: resolvers queried through the exit in the exit mode
+	// ("ip[:port]", comma separated; "" = well-known public ones).
+	Remote string `yaml:"remote,omitempty" json:"remote,omitempty"`
 }
 
 // BlockDoHEnabled defaults to true, including for older configurations.

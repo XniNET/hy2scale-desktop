@@ -549,6 +549,10 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 		Dial:        c.dialRuleDNS,
 		LookupLocal: c.lookupLocal,
 		BlockName:   c.blockDNSName,
+		Families: func() (bool, bool) {
+			f := c.eng.GlobalFamilies()
+			return f.V4, f.V6
+		},
 		OnAnswer: func(name string, addrs []netip.Addr, ttl time.Duration) error {
 			return c.onAnswer(ctx, name, addrs, ttl)
 		},
