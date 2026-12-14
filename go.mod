@@ -3,7 +3,7 @@ module github.com/xninets/hy2scale-desktop
 go 1.27.0
 
 require (
-	github.com/FrankoonG/hy2scale/core v0.0.0-20261214000825-9389c25431a5
+	github.com/FrankoonG/hy2scale/core v0.0.0-20261214043324-d7a014ccc42c
 	github.com/apernet/hysteria/core/v2 v2.14.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/coder/websocket v1.8.14
@@ -41,4 +41,4 @@ require (
 
 // hysteria with hy2scale's BBR fix (no PROBE_RTT stalls on steady
 // app-limited links); drop once upstream has it. Same commit as the core pin.
-replace github.com/apernet/hysteria/core/v2 => github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261214000825-9389c25431a5
+replace github.com/apernet/hysteria/core/v2 => github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261214043324-d7a014ccc42c
