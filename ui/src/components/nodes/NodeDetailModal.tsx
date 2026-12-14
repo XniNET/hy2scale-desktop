@@ -17,11 +17,10 @@ interface Props {
   animateFrom?: { x: number; y: number };
   self: NodeEntry;
   roots: NodeEntry[];
-  syncing: (key: string) => boolean;
 }
 
 /** A node's details (hy2scale's NodeDetailModal): the path to it, then its fields. */
-export default function NodeDetailModal({ open, onClose, qpath, animateFrom, self, roots, syncing }: Props) {
+export default function NodeDetailModal({ open, onClose, qpath, animateFrom, self, roots }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const key = qpath || '';
@@ -44,7 +43,7 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
   const items: [string, ReactNode][] = [];
   if (n) {
     const g = n.gateway;
-    items.push([t('nodes.status'), latencyCell(t, n, syncing(key))]);
+    items.push([t('nodes.status'), latencyCell(t, n)]);
     if (g && g.actual && g.actual !== g.name) items.push([t('nodes.detail.gateway'), g.name]);
     if (n.version) items.push([t('nodes.detail.version'), <VersionBadge version={n.version} incompatible={n.incompatible} />]);
     if (n.native) items.push([t('nodes.detail.type'), <Badge variant="muted">{t('nodes.native')}</Badge>]);
@@ -55,7 +54,6 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
     } else if (n.restricted) {
       items.push([t('nodes.detail.access'), <span title={t('nodes.restrictedTitle')}><Badge variant="muted" className="badge-restricted">{t('nodes.restricted')}</Badge></span>]);
     }
-    if (!isSelf && !n.native) items.push([t('nodes.nested'), n.nested ? t('app.yes') : t('app.no')]);
     if (g?.addr) items.push([t('nodes.address'), g.addr]);
     if (n.via) items.push([t('nodes.detail.via'), n.via]);
     if (g?.punched) items.push([t('punch.route'), t('punch.state.connected')]);

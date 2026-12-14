@@ -36,7 +36,7 @@ func (e *Engine) punchPathAllowed(path []string) error {
 		if slices.Contains(cfg.DisabledPaths, prefix) {
 			return fmt.Errorf("path %q is disabled", prefix)
 		}
-		if index < len(path)-1 && !slices.Contains(cfg.Nested, prefix) {
+		if tc := e.treeConfig(); index < len(path)-1 && !tc.Nested(prefix) {
 			return fmt.Errorf("path %q is not nested-enabled", prefix)
 		}
 	}

@@ -39,7 +39,7 @@ interface Gw { hop: string; connected: boolean; conns: number; disabled: boolean
 const segsOf = (path: string) => path.split('/').map((s) => s.trim()).filter(Boolean);
 
 /** Builds the topology from the live data and the configuration (pure). */
-export function buildTopology(gws: Gw[], tree: Tree, nested: Set<string>, disabled: Set<string>, known: boolean): ExitTopology {
+export function buildTopology(gws: Gw[], tree: Tree, disabled: Set<string>, known: boolean): ExitTopology {
   const byHop = new Map(gws.map((g) => [g.hop, g]));
   const kidsOf = (p: string): TreePeer[] | undefined => tree[p];
   const peerAt = (segs: string[]): TreePeer | undefined => {
@@ -72,7 +72,7 @@ export function buildTopology(gws: Gw[], tree: Tree, nested: Set<string>, disabl
       const kids = kidsOf(pkey);
       const parentPeer = peerAt(parent);
       if (!kids) {
-        if (!nested.has(pkey) || (parentPeer && !parentPeer.nested)) return bad(i, 'nested');
+        if (parentPeer && !parentPeer.nested) return bad(i, 'nested');
         return bad(i, 'offline');
       }
       const child = kids.find((k) => k.name === segs[i]);
@@ -174,7 +174,7 @@ export function useExitTopology(): ExitTopology {
     for (const l of live) {
       if (!conf.some((c) => c.name === l[0])) gws.push({ hop: l[1] || l[0], connected: l[2], conns: l[3], disabled: false, addrs: 0, ifaces: l[4] ?? undefined });
     }
-    return buildTopology(gws, tree, new Set((cfg?.nested || []).map(norm)), new Set((cfg?.disabled_paths || []).map(norm)), known);
+    return buildTopology(gws, tree, new Set((cfg?.disabled_paths || []).map(norm)), known);
   }, [sig, tree, cfg, known]);
 }
 

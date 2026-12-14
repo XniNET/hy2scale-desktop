@@ -29,7 +29,6 @@ import { dropPaths, lastError, pathRoot, type GatewayRow } from '@/components/ga
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import { retryGateway, type Gateway } from '@/api';
 
-const SYNC_MS = 3000;
 
 interface EditTarget { editing: Gateway | null; prefill?: Partial<Gateway> | null }
 
@@ -56,29 +55,20 @@ export default function NodesPage() {
   const topology = useMemo(() => [self, ...roots], [self, roots]);
 
   // Nested toggles in flight: the row says "syncing" for a moment.
-  const [syncingKeys, setSyncingKeys] = useState<Set<string>>(new Set());
-  const timers = useRef(new Map<string, number>());
-  useEffect(() => () => { timers.current.forEach((id) => window.clearTimeout(id)); }, []);
-  const markSyncing = useCallback((keys: string[]) => {
-    setSyncingKeys((prev) => new Set([...prev, ...keys]));
-    for (const k of keys) {
-      window.clearTimeout(timers.current.get(k));
-      timers.current.set(k, window.setTimeout(() => {
-        timers.current.delete(k);
-        setSyncingKeys((prev) => { const n = new Set(prev); n.delete(k); return n; });
-      }, SYNC_MS));
-    }
-  }, []);
-  const isSyncing = useCallback((k: string) => syncingKeys.has(k), [syncingKeys]);
 
-  const setNested = useCallback(async (keys: string[], on: boolean) => {
-    markSyncing(keys);
-    await save((c) => {
-      const s = new Set(c.nested ?? []);
-      for (const k of keys) { if (on) s.add(k); else s.delete(k); }
-      c.nested = [...s];
+  // rows folded by the user (a view setting of this list, not the
+  // configuration: every subtree a gateway reports is shown)
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('hy-nodes-folded') || '[]') as string[]); } catch { return new Set(); }
+  });
+  const toggleFold = useCallback((key: string) => {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      try { localStorage.setItem('hy-nodes-folded', JSON.stringify([...next])); } catch { /* private mode */ }
+      return next;
     });
-  }, [save, markSyncing]);
+  }, []);
 
   const setDisabled = useCallback(async (keys: string[], off: boolean) => {
     await save((c) => {
@@ -92,12 +82,12 @@ export default function NodesPage() {
   const rowOf = useCallback((n: NodeEntry): TreeNode<NodeEntry> => ({
     key: n.key,
     data: n,
-    expanded: true,
+    expanded: !folded.has(n.key),
     pinned: n.is_self,
     className: n.is_self ? 'self-row'
-      : [n.depth > 0 ? 'sub-row' : '', syncingKeys.has(n.key) ? 'syncing' : '', n.disabled ? 'disabled-row' : ''].filter(Boolean).join(' ') || undefined,
+      : [n.depth > 0 ? 'sub-row' : '', n.disabled ? 'disabled-row' : ''].filter(Boolean).join(' ') || undefined,
     children: n.children?.length ? n.children.map(rowOf) : undefined,
-  }), [syncingKeys]);
+  }), [folded]);
   const treeNodes = useMemo(() => (roots.length ? [rowOf(self), ...roots.map(rowOf)] : []), [roots, self, rowOf]);
 
   const selectableKeys = useMemo(() => {
@@ -119,7 +109,7 @@ export default function NodesPage() {
   const listScopeRef = useRef<HTMLDivElement | null>(null);
   useDeselectOnBlankClick(selection, listScopeRef);
 
-  // Scroll-to-selection on a topology â†’ list switch only (hy2scale).
+  // Scroll-to-selection on a topology → list switch only (hy2scale).
   const prevView = useRef(view);
   useEffect(() => {
     const wasTopo = prevView.current === 'topo';
@@ -199,7 +189,7 @@ export default function NodesPage() {
         if (n.incompatible || n.disabled || !n.connected) return null;
         return n.latency_ms > 0 ? n.latency_ms : null;
       },
-      render: (n, meta) => latencyCell(t, n, syncingKeys.has(meta.nodeKey)),
+      render: (n) => latencyCell(t, n),
     },
     {
       key: 'node', title: t('nodes.node'), className: 'col-name',
@@ -212,10 +202,9 @@ export default function NodesPage() {
         ) : (
           <span className="peer-name-cell" style={n.is_self ? { color: 'var(--primary)' } : undefined}>{n.name}</span>
         );
-        // The chevron toggles nested discovery of the path (the client's
-        // own setting); this device, native and incompatible rows show a
-        // disabled one.
-        const canExpand = !n.is_self && !n.native && !n.incompatible && n.connected;
+        // The chevron folds the row's subtree (a view setting); rows
+        // without children show a still one.
+        const canExpand = !n.is_self && !!n.children?.length;
         const chevron = (rotated: boolean) => <IconChevronRight size={18} strokeWidth={2.5} className={rotated ? 'rot-90' : undefined} />;
         const triangle = canExpand ? (
           <button
@@ -224,12 +213,12 @@ export default function NodesPage() {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setNested([meta.nodeKey], !n.nested).catch((err: Error) => toast.error(String(err.message || err)));
+              toggleFold(meta.nodeKey);
             }}
-            aria-label={n.nested ? t('app.collapse') : t('app.expand')}
-            title={n.nested ? t('nodes.bulkDisableNested') : t('nodes.bulkEnableNested')}
+            aria-label={folded.has(meta.nodeKey) ? t('app.expand') : t('app.collapse')}
+            title={folded.has(meta.nodeKey) ? t('app.expand') : t('app.collapse')}
           >
-            {chevron(n.nested)}
+            {chevron(!folded.has(meta.nodeKey))}
           </button>
         ) : (
           <span className="hy-tree-toggle hy-tree-toggle-disabled" aria-hidden="true">{chevron(true)}</span>
@@ -263,14 +252,14 @@ export default function NodesPage() {
       },
       // this device: its own public addresses, as the status reports them
       render: (n) => (n.is_self
-        ? (ownEgress ? <EgressCell t={t} egress={ownEgress} /> : <span className="iface-muted">â€”</span>)
+        ? (ownEgress ? <EgressCell t={t} egress={ownEgress} /> : <span className="iface-muted">—</span>)
         : <EgressCell t={t} egress={n.egress} probed={n.egress_probed} />),
     },
     {
       key: 'traffic', title: t('nodes.traffic'), width: '160px', className: 'col-traffic',
       sortValue: (n) => (n.tx_rate || 0) + (n.rx_rate || 0),
       // below the gateways the rate is not reported: no 0 B/s
-      render: (n) => (rateUnknown(n) || !n.connected ? <span className="text-muted">â€”</span> : (
+      render: (n) => (rateUnknown(n) || !n.connected ? <span className="text-muted">—</span> : (
         <>
           <span className="stat-up">{fmtRate(n.tx_rate || 0)}</span>
           {' '}<span className="text-muted">/</span>{' '}
@@ -293,7 +282,6 @@ export default function NodesPage() {
   const sel = [...selection.selected];
   const items = sel.map((k) => findEntry(self, roots, k)).filter((n): n is NodeEntry => !!n && !n.is_self);
   const keys = items.map((n) => n.key);
-  const nestable = items.filter((n) => !n.native && !n.incompatible && n.connected);
   // gateways selected (roots only): their own actions; otherwise path actions
   const gwSel = items.map((n) => n.gw).filter((g): g is GatewayRow => !!g);
   const onlyGateways = gwSel.length > 0 && gwSel.length === items.length;
@@ -326,12 +314,6 @@ export default function NodesPage() {
           <Button size="sm" onClick={() => run(() => setDisabled(keys, true), t('app.bulkDisable'), keys.length)}>{t('app.bulkDisable')}</Button>
         )}
       </>}
-      {nestable.some((n) => !n.nested) && (
-        <Button size="sm" onClick={() => run(() => setNested(nestable.map((n) => n.key), true), t('nodes.bulkEnableNested'), nestable.length)}>{t('nodes.bulkEnableNested')}</Button>
-      )}
-      {nestable.some((n) => n.nested) && (
-        <Button size="sm" onClick={() => run(() => setNested(nestable.map((n) => n.key), false), t('nodes.bulkDisableNested'), nestable.length)}>{t('nodes.bulkDisableNested')}</Button>
-      )}
       {sel.length === 1 && items.length === 1 && (
         <Button size="sm" onClick={async () => {
           if (await copyToClipboard(items[0].key)) toast.success(t('app.copied'));
@@ -435,7 +417,6 @@ export default function NodesPage() {
         qpath={detail.data ?? null}
         self={self}
         roots={roots}
-        syncing={isSyncing}
       />
       {dialogs}
       <GatewayDetailModal

@@ -361,6 +361,8 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	f.Overlay = k.file.Overlay
 	f.Rendezvous = k.file.Rendezvous
 	f.Capture = f.Capture.Defaults()
+	// the client has no nesting of its own any more (the gateways decide)
+	f.Nested = nil
 	// database paths are installed into the store, not kept in the file
 	if k.geo != nil && len(f.GeoIP) > 0 {
 		k.installGeoPaths(f.GeoIP)

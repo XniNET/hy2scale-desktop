@@ -168,12 +168,9 @@ func (e *Engine) loadPolicy(cfg *Config) {
 // treeConfig is the node tree's view of the configuration.
 func (e *Engine) treeConfig() node.TreeConfig {
 	cfg := e.cfg.Load()
-	tc := node.TreeConfig{SelfID: cfg.Instance, Paths: map[string]node.PathConfig{}}
-	for _, p := range cfg.Nested {
-		pc := tc.Paths[p]
-		pc.Nested = true
-		tc.Paths[p] = pc
-	}
+	// every path is nested here: a gateway publishes only what it nests
+	// itself, so the gateways decide (invisible access has no say of its own)
+	tc := node.TreeConfig{SelfID: cfg.Instance, Paths: map[string]node.PathConfig{}, NestAll: true}
 	for _, p := range cfg.DisabledPaths {
 		pc := tc.Paths[p]
 		pc.Disabled = true

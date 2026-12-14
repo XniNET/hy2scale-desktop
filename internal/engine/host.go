@@ -14,7 +14,11 @@ func (h *host) e() *Engine { return (*Engine)(h) }
 
 func (h *host) SelfID() string { return h.e().cfg.Load().Instance }
 
-func (h *host) Nested(path string) bool { return slices.Contains(h.e().cfg.Load().Nested, path) }
+// Nested: the tree's own predicate (every path, with NestAll).
+func (h *host) Nested(path string) bool {
+	tc := h.e().treeConfig()
+	return tc.Nested(path)
+}
 
 func (h *host) Disabled(name string) bool {
 	cfg := h.e().cfg.Load()

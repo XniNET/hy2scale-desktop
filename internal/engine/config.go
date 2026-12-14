@@ -55,9 +55,9 @@ type Config struct {
 	Instance string        `yaml:"instance" json:"instance"`
 	Gateways []Gateway     `yaml:"gateways" json:"gateways"`
 	Capture  CaptureConfig `yaml:"capture" json:"capture"`
-	// Nested: peer paths whose children are discovered ("a", "a/b"); the
-	// nested rules of hy2scale apply (a path's children are shown and
-	// routed only when every hop down to it is nested-enabled).
+	// Nested: no longer used. The client takes what each gateway nests
+	// (every path is nested here, node.TreeConfig.NestAll); the field is
+	// still read so older configurations load, and dropped when saved.
 	Nested []string `yaml:"nested,omitempty" json:"nested,omitempty"`
 	// DisabledPaths: peer paths never used.
 	DisabledPaths []string `yaml:"disabled_paths,omitempty" json:"disabled_paths,omitempty"`

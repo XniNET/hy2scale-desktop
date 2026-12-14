@@ -60,28 +60,21 @@ export const gatewayNode = (g: GatewayStatus) => g.actual || g.name;
 
 /**
  * The tree: this device first, then every configured gateway (a connected
- * one with what it exposes). hy2scale's nested rules apply on this side too: this
- * device's identity never appears, no node repeats on a path, a path's
- * children show only when every hop down to it is nested, and children of
- * a disabled path are hidden.
+ * one with everything it reports: the gateway's own nesting decides what
+ * that is. This device's identity never appears, no node repeats on a
+ * path, and children of a disabled path are hidden.
  */
 export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | undefined): { self: NodeEntry; roots: NodeEntry[] } {
   const selfName = status?.name || cfg?.name || '';
   const selfIds = new Set([selfName, cfg?.instance || ''].filter(Boolean));
-  const nested = new Set(cfg?.nested ?? []);
   const disabledPaths = new Set(cfg?.disabled_paths ?? []);
   const cfgDisabled = new Set((cfg?.gateways ?? []).filter((g) => g.disabled).map((g) => g.name));
-  const authorised = (path: string) => {
-    const segs = path.split('/');
-    for (let i = 1; i <= segs.length; i++) if (!nested.has(segs.slice(0, i).join('/'))) return false;
-    return true;
-  };
 
   // Latencies in the tree are one hop each (parent to child, as core
   // reports them): a node's distance from this device is its parent's
   // plus its own hop.
   const kids = (path: string, ancestors: string[], depth: number, parentCum: number): NodeEntry[] | undefined => {
-    if (disabledPaths.has(path) || !authorised(path)) return undefined;
+    if (disabledPaths.has(path)) return undefined;
     const list = tree[path];
     if (!list?.length) return undefined;
     const out: NodeEntry[] = [];
@@ -98,7 +91,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
         direction: c.direction || '',
         connected,
         disabled: disabledPaths.has(key),
-        nested: nested.has(key),
+        nested: true,
         native: !!c.native,
         incompatible: !!c.incompatible,
         restricted: !!c.restricted,
@@ -158,7 +151,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       direction: 'outbound',
       connected: true,
       disabled: disabledPaths.has(name),
-      nested: nested.has(name),
+      nested: true,
       native: false,
       incompatible: false,
       restricted: g.mode === 'restricted',
