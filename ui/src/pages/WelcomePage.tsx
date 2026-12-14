@@ -12,6 +12,7 @@ import AnimatedLogo from '@/components/brand/AnimatedLogo';
 import { showServiceError } from '@/components/ServiceError';
 import { useLive } from '@/store/live';
 import { markSeen, notesOf } from '@/releases';
+import ClientScrollbar from '@/shell/ClientScrollbar';
 import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } from '@/theme';
 
 const KEY = 'hy-welcome-done';
@@ -83,6 +84,8 @@ export default function WelcomePage({ onDone, replay, entry, notes }: {
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
   const [run, setRun] = useState(0);
   const [scenario, setScenario] = useState<Scenario | null>(null);
+  // a long list (the notes) scrolls with the client's floating bar
+  const root = useRef<HTMLDivElement>(null);
   const play = (s: Scenario | null) => { setScenario(s); setRun((n) => n + 1); };
   const replayButton = (
     <button type="button" className="wel-replay" onClick={() => play(scenario)} data-testid="welcome-replay">
@@ -90,8 +93,11 @@ export default function WelcomePage({ onDone, replay, entry, notes }: {
     </button>
   );
   return (<>
-    <Welcome key={run} info={info} onDone={onDone} entry={entry} notes={notes}
-      demo={scenario ?? (entry === 'run' && info?.dev && sessionStorage.getItem(DEMO_PORTABLE) ? 'winPortable' : null)} />
+    <div ref={root}>
+      <Welcome key={run} info={info} onDone={onDone} entry={entry} notes={notes}
+        demo={scenario ?? (entry === 'run' && info?.dev && sessionStorage.getItem(DEMO_PORTABLE) ? 'winPortable' : null)} />
+    </div>
+    <ClientScrollbar content={root} panes=".wel-notes-scroll" />
     {replay && (info?.dev ? (
       <HoverCard className="wel-scenes" side="top" content={(
         <div className="wel-scene-list">

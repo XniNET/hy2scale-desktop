@@ -7,7 +7,11 @@ const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'
  * One floating vertical thumb follows the client page or its active pane.
  * The original scroll host retains keyboard navigation, inertia and sticky rows.
  */
-export default function ClientScrollbar({ content }: { content: RefObject<HTMLDivElement> }) {
+export default function ClientScrollbar({ content, panes = '.logs-view,.flow-apps-list' }: {
+  content: RefObject<HTMLDivElement>;
+  /** inner scrolling panes the bar may follow (besides the root) */
+  panes?: string;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
 
@@ -51,7 +55,7 @@ export default function ClientScrollbar({ content }: { content: RefObject<HTMLDi
     // Live rows can move the outer page while the user scrolls the app
     // list. Only the pane receiving input may reveal or keep the bar.
     const markInput = (e: Event, delta = 0) => {
-      const inner = e.target instanceof Element && e.target.closest<HTMLElement>('.logs-view,.flow-apps-list');
+      const inner = e.target instanceof Element && e.target.closest<HTMLElement>(panes);
       const canScroll = inner && (delta < 0 ? inner.scrollTop > 0 :
         delta > 0 ? inner.scrollTop + inner.clientHeight < inner.scrollHeight : inner.scrollHeight > inner.clientHeight);
       inputPane = inner && canScroll ? inner : root;
@@ -123,7 +127,7 @@ export default function ClientScrollbar({ content }: { content: RefObject<HTMLDi
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, [content]);
+  }, [content, panes]);
 
   return <div className="client-scrollbar" aria-hidden="true" ref={trackRef}><div ref={thumbRef} /></div>;
 }
