@@ -61,7 +61,7 @@ function Node({ value, onChange, onRemove, depth, ctx, root }: {
         <div className="cond-group-head">
           {!root && notBtn}
           {items.length > 1 && (
-            <SegmentedControl<'all' | 'any'>
+            <SegmentedControl<'all' | 'any'> size="sm"
               items={[{ key: 'all', label: t('policy.all') }, { key: 'any', label: t('policy.any') }]}
               value={inner.type}
               onChange={(k) => setInner({ type: k, items })}

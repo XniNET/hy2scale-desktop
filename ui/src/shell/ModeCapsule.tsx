@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { HoverCard, HoverTip, IconGlobe, IconPower, IconSplit, IconUsers, Toggle } from '@hy2scale/ui';
+import { HoverCard, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl, Toggle } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
 import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from './captureMode';
 
@@ -103,21 +103,15 @@ function ModePanel({ c }: { c: Capture }) {
       {/* the group's name: its ways below say the rest */}
       {rules ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(rules ? 'mode.rule' : 'mode.members')}</b>
         {rules ? (
-          <div className="mode-chips">
-            {SCOPES.map((s) => (
-              <HoverTip key={s} label={t(`mode.scope.${s}Hint`)}><button type="button" disabled={!modes && s === 'all'} className={clsx('mode-chip', mode === 'rule' && scope === s && 'on')} onClick={() => choose({ mode: 'rule', scope: s })}>{t(`mode.scope.${s}`)}</button></HoverTip>
-            ))}
-          </div>
+          <SegmentedControl size="sm" value={mode === 'rule' ? scope : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
+            items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`), disabled: !modes && s === 'all' }))} />
         ) : <span>{t('mode.membersHint')}</span>}</div>
     </div>
     <div className={clsx('mode-row', mode === 'global' && 'on', !exitable && 'disabled')}>
       <IconGlobe size={16} /><div className="mode-row-text"><b>{t('mode.global')}</b>
         {!exitable && <span>{t('mode.noExit')}</span>}
-        <div className="mode-chips">
-          {LANS.map((l) => (
-            <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}><button type="button" disabled={!exitable} className={clsx('mode-chip', mode === 'global' && lan === l && 'on')} onClick={() => choose({ mode: 'global', lan: l, exit })}>{t(`mode.lan.${l}`)}</button></HoverTip>
-          ))}
-        </div>
+        <SegmentedControl size="sm" value={mode === 'global' ? lan : ''} onChange={(l) => choose({ mode: 'global', lan: l as typeof lan, exit })}
+          items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`), disabled: !exitable }))} />
         <span className="mode-label">{t('mode.via')}</span>
         <div className="mode-chips">
           {/* a few node paths, then every member that allows exit */}

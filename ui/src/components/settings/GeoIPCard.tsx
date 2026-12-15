@@ -72,7 +72,7 @@ export function GeoIPCard() {
 
   return (
     <Card title={t('geo.title')} actions={
-      <SegmentedControl<GeoMode> value={mode} onChange={switchMode} items={[
+      <SegmentedControl<GeoMode> size="sm" value={mode} onChange={switchMode} items={[
         { key: 'manual', label: t('geo.manual'), testId: 'geo-mode-manual' },
         { key: 'auto', label: t('geo.auto'), testId: 'geo-mode-auto' },
       ]} />

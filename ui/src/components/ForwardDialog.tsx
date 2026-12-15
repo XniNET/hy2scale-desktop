@@ -56,7 +56,7 @@ export default function ForwardDialog() {
       footer={<><span className="spacer" /><Button onClick={() => show(null)}>{t('app.close')}</Button></>}>
       <FormStack>
         <FormGroup label={t('fwd.kind')} hint={kind === 'proxy' ? t('fwd.proxyHint') : undefined}>
-          <SegmentedControl<ForwardKind> value={kind} onChange={setKind}
+          <SegmentedControl<ForwardKind> full value={kind} onChange={setKind}
             items={[{ key: 'tcp', label: 'TCP' }, { key: 'udp', label: 'UDP' }, { key: 'proxy', label: t('fwd.proxy') }]} />
         </FormGroup>
         <div className="fwd-form">

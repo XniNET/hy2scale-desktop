@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotionConfig as useReducedMotion } f
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers } from '@hy2scale/ui';
+import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLayout } from '@/shell/area';
 import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from '@/shell/captureMode';
@@ -130,27 +130,13 @@ export default function Hero() {
         </div>
         <ModeDetails mode={c.mode}>
           {c.mode === 'rule' && c.modes && c.rules && (
-            <div className="ov-options">
-              {SCOPES.map((s) => (
-                <HoverTip key={s} label={t(`mode.scope.${s}Hint`)}>
-                  <button type="button" aria-pressed={c.scope === s} onClick={() => c.choose({ mode: 'rule', scope: s })}>
-                    {t(`mode.scope.${s}`)}
-                  </button>
-                </HoverTip>
-              ))}
-            </div>
+            <SegmentedControl className="ov-seg" value={c.scope} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
+              items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`) }))} />
           )}
           {c.mode === 'global' && (
             <>
-              <div className="ov-options">
-                {LANS.map((l) => (
-                  <HoverTip key={l} label={t(`mode.lan.${l}Hint`)}>
-                    <button type="button" aria-pressed={c.lan === l} onClick={() => c.choose({ mode: 'global', lan: l })}>
-                      {t(`mode.lan.${l}`)}
-                    </button>
-                  </HoverTip>
-                ))}
-              </div>
+              <SegmentedControl className="ov-seg" value={c.lan} onChange={(l) => c.choose({ mode: 'global', lan: l })}
+                items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`) }))} />
               <ClickCard className="ov-exit-card" label={exits} content={(close) => (
                 <>
                   {!c.paths.length && <div className="ov-empty">{t('overview.noExits')}</div>}

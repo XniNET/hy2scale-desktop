@@ -179,7 +179,7 @@ export default function LogsPage() {
           <ResponsiveActions
             more={<MenuCheck checked={wrap} onChange={setWrap} testId="logs-wrap">{t('logs.wrap')}</MenuCheck>}
           >
-            <SegmentedControl items={levelTabs} value={level} onChange={setLevel} />
+            <SegmentedControl size="sm" items={levelTabs} value={level} onChange={setLevel} />
             {!console_ && <Select
               className="logs-src-select"
               value={src}

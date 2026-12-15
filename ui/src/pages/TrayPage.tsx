@@ -2,9 +2,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import {
-  IconGlobe, IconPower, IconSplit, IconUsers, IconSettings, IconExternalLink, IconLogOut, Select, Toggle, toast,
-} from '@hy2scale/ui';
+import { IconGlobe, IconPower, IconSplit, IconUsers, IconSettings, IconExternalLink, IconLogOut, Select, Toggle, toast, SegmentedControl } from '@hy2scale/ui';
 import { patchNetwork, shellAction } from '@/api';
 import { useLive } from '@/store/live';
 import { useNetworks } from '@/hooks/useNetworks';
@@ -52,18 +50,14 @@ export default function TrayPage() {
         </div>
         {cm.mode === 'rule' && cm.modes && cm.rules && (
           <div className="tray-sub">
-            {SCOPES.map((s) => (
-              <button type="button" key={s} className={clsx('mode-chip', cm.scope === s && 'on')} title={t(`mode.scope.${s}Hint`)}
-                onClick={() => cm.choose({ mode: 'rule', scope: s })}>{t(`mode.scope.${s}`)}</button>
-            ))}
+            <SegmentedControl size="sm" value={cm.scope} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
+              items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`) }))} />
           </div>
         )}
         {cm.mode === 'global' && (
           <div className="tray-sub">
-            {LANS.map((l) => (
-              <button type="button" key={l} className={clsx('mode-chip', cm.lan === l && 'on')} title={t(`mode.lan.${l}Hint`)}
-                onClick={() => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}>{t(`mode.lan.${l}`)}</button>
-            ))}
+            <SegmentedControl size="sm" value={cm.lan} onChange={(l) => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}
+              items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`) }))} />
             <Select className="tray-exit" value={cm.exit[0] || ''} aria-label={t('mode.via')}
               onChange={(e) => cm.choose({ mode: 'global', exit: [e.target.value], lan: cm.lan })}
               options={cm.paths.map((p) => ({ value: p, label: p }))} />
