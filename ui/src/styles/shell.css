@@ -129,7 +129,14 @@
 .mode-seg.off.on{background:var(--text-muted)}
 .mode-seg.rule.on{background:var(--green)}
 .mode-seg.global.on{background:var(--primary)}
-.mode-sub{font-weight:500;opacity:.9;padding-left:6px;border-left:1px solid rgba(255,255,255,.45);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.mode-sub{display:flex;font-weight:500;opacity:.9;padding-left:6px;border-left:1px solid rgba(255,255,255,.45)}
+/* the path: at most this wide; a longer one pans to its end and back */
+.mode-sub-view{display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mode-sub-text{display:inline-block}
+.mode-sub-view.pans{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 6px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 6px),transparent)}
+.mode-sub-view.pans .mode-sub-text{animation:mode-sub-pan var(--pan-time,5s) ease-in-out infinite alternate}
+@keyframes mode-sub-pan{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--pan))}}
+@media (prefers-reduced-motion:reduce){.mode-sub-view.pans{text-overflow:ellipsis;-webkit-mask-image:none;mask-image:none}.mode-sub-view.pans .mode-sub-text{animation:none;display:inline}}
 /* the title bar is short of room: the capsule gives way to the tabs */
 .wb-capsule.no-sub .mode-sub,.wb-capsule.icons .mode-sub,.wb-capsule.icons .mode-name{display:none}
 .wb-capsule.icons .mode-seg.on{padding:0 7px}

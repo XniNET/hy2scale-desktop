@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { HoverCard, HoverTip, IconGlobe, IconPower, IconSplit, IconUsers, Toggle } from '@hy2scale/ui';
@@ -25,7 +26,7 @@ export default function ModeCapsule() {
         aria-label={t(modeKey(m, rules, scope))} data-testid={`mode-${m}`}>
         {icon}
         {on && <span className="mode-name">{t(modeKey(m, rules, scope))}</span>}
-        {on && sub && <span className="mode-sub">{sub}</span>}
+        {on && sub && <ModeSub text={sub} />}
       </button>
     );
   };
@@ -40,6 +41,33 @@ export default function ModeCapsule() {
         </div>
       </div>
     </HoverCard>
+  );
+}
+
+/**
+ * A segment's way of working (the exit's path): at most a set width; a
+ * longer one pans to its end and back, pausing at each.
+ */
+function ModeSub({ text }: { text: string }) {
+  const view = useRef<HTMLSpanElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  const [over, setOver] = useState(0);
+  useLayoutEffect(() => {
+    const v = view.current, i = inner.current;
+    if (!v || !i) return;
+    const measure = () => setOver(Math.max(0, Math.ceil(i.scrollWidth - v.clientWidth)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [text]);
+  return (
+    <span className="mode-sub" title={text}>
+      <span ref={view} className={clsx('mode-sub-view', over > 0 && 'pans')}
+        style={{ '--pan': `-${over}px`, '--pan-time': `${(4 + over / 30).toFixed(1)}s` } as React.CSSProperties}>
+        <span ref={inner} className="mode-sub-text">{text}</span>
+      </span>
+    </span>
   );
 }
 
