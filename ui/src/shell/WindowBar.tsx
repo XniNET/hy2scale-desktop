@@ -20,6 +20,7 @@ import { inAppWindow, searchKeys, windowClose, windowMaximise, windowMinimise } 
 import { endNav, mainNav, navIcons } from './nav';
 import { NavIcon, useNavBadges } from './navBadges';
 import type { Layout } from './area';
+import { reducedMotion } from '@/motion';
 
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
 // room after a name for the up/down mark of a page with items
@@ -172,7 +173,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     if (!nav || !nameW || !from || from === active) return;
     const slot = (k?: string) => nav.querySelector<HTMLElement>(`[data-nav="${k}"] .wb-tab-name`);
     const a = slot(from), b = slot(active);
-    if (!a || !b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!a || !b || reducedMotion()) return;
     const full = nameW + 7 + MARK;
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
     a.style.transition = b.style.transition = 'none';

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useReducedMotionConfig as useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {

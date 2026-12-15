@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 import { fmtRate } from '@/hooks/useFormat';
 import type { Point } from '@/store/traffic';
+import { reducedMotion } from '@/motion';
 
 // Round up to a 1/2/4/5/8/10 step within the binary unit fmtRate uses.
 function niceMax(v: number): number {
@@ -29,7 +30,7 @@ const DAMPING = 2 * 0.62 * Math.sqrt(STIFFNESS); // damping ratio 0.62: about 7%
 interface Marks { x: number; up: number; down: number }
 type Spring = { p: Marks; v: Marks };
 const KEYS = ['x', 'up', 'down'] as const;
-const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduceMotion = reducedMotion;
 
 interface Frame {
   data: Point[];

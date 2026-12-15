@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react';
+import { reducedMotion } from '@/motion';
 
 // The blocks a page is made of: cards and sections, room and member cards,
 // the overview's first block, the settings' parts, the app list.
@@ -27,7 +28,7 @@ const LATE = 1000;
 export function useStaggerIn(root: RefObject<HTMLElement>, key: string, on: boolean, only?: string) {
   useLayoutEffect(() => {
     const el = root.current;
-    if (!on || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!on || !el || reducedMotion()) return;
     let n = 0;
     const seen = new WeakSet<Element>();
     const lists = new WeakMap<Element, { at: number; count: number }>();

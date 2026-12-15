@@ -163,6 +163,8 @@
   "nav.activity": "活动",
   "settings.prefsMenu": "选项菜单",
   "settings.prefsMenuHint": "在右上角显示语言、主题和布局菜单。",
+  "settings.reduceMotion": "减少动画",
+  "settings.reduceMotionHint": "关闭时跟随系统设置。",
   "app.viewTable": "表格视图",
   "app.viewCards": "卡片视图",
   "search.inPage": "搜索{{page}}",

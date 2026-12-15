@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotionConfig as useReducedMotion } from 'framer-motion';
 import clsx from 'clsx';
 import { IconX } from '../icons';
 

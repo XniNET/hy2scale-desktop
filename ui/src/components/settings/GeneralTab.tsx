@@ -5,6 +5,7 @@ import i18n from '@/i18n';
 import { getShellInfo, shellAction } from '@/api';
 import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
+import { setReduceMotion, useMotion } from '@/motion';
 import { useLayoutStore } from '@/store/layout';
 import type { GeneralForm } from './forms';
 import { PartSave } from './PartSave';
@@ -13,6 +14,7 @@ export default function GeneralTab({ form, onSave, inline }: { form: GeneralForm
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { pref } = useTheme();
+  const motion = useMotion();
   const { layout, setLayout, prefsMenu, setPrefsMenu } = useLayoutStore();
   const lang = currentLanguage();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
@@ -49,6 +51,9 @@ export default function GeneralTab({ form, onSave, inline }: { form: GeneralForm
           <FormGroup label={t('app.theme')}>
             <Select value={pref} onChange={(e) => setThemePref(e.target.value as typeof pref)}
               options={themePrefs.map((p) => ({ value: p, label: t(themeLabelKey[p]) }))} />
+          </FormGroup>
+          <FormGroup label={t('settings.reduceMotion')} hint={t('settings.reduceMotionHint')}>
+            <Toggle checked={motion.pref} onChange={(e) => setReduceMotion(e.target.checked)} aria-label={t('settings.reduceMotion')} data-testid="settings-reduce-motion" />
           </FormGroup>
           <FormGroup label={t('settings.layout')}>
             <Select value={layout} onChange={(e) => setLayout(e.target.value === 'console' ? 'console' : 'tabs')} data-testid="settings-layout"

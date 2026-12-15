@@ -15,6 +15,7 @@ import { markSeen, notesOf, type Lang } from '@/releases';
 import ClientScrollbar from '@/shell/ClientScrollbar';
 import InstallButton from '@/components/InstallButton';
 import { setThemePref, themeLabelKey, themePrefs, useTheme, type ThemePref } from '@/theme';
+import { reducedMotion, setReduceMotion, useMotion } from '@/motion';
 
 const KEY = 'hy-welcome-done';
 // the opening: the logo alone, then the two lines, a pause, then the page
@@ -30,7 +31,7 @@ const NOTES_HOLD_MS = 3200;
 const SWAP_MS = 450;
 // a demo's stand-in for a UAC prompt or a password, and the service starting
 const DEMO_ACTION_MS = 1600;
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = reducedMotion;
 
 /** A demo's install: the steps a real one reports, at a readable pace. */
 async function demoInstall(withApp: boolean) {
@@ -140,6 +141,7 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
   const { data } = useConfig();
   const save = useSaveConfig();
   const { pref } = useTheme();
+  const motion = useMotion();
   const live = useLive((s) => s.connected);
   const [name, setName] = useState('');
   const seeded = useRef(false);
@@ -435,6 +437,10 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
             <div className="wel-row">
               <span className="wel-label">{t('app.theme')}</span>
               <div className="wel-choices">{themePrefs.map(themeCard)}</div>
+            </div>
+            <div className="wel-row inline">
+              <span className="wel-label">{t('settings.reduceMotion')}</span>
+              <Toggle checked={motion.pref} onChange={(e) => setReduceMotion(e.target.checked)} aria-label={t('settings.reduceMotion')} data-testid="welcome-reduce-motion" />
             </div>
           </div>
           <div className={clsx('wel-foot', !ready && env.os === 'windows' && entry !== 'run' && 'even')}>{basicsFoot}</div>

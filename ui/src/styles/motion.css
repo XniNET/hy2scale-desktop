@@ -1,0 +1,11 @@
+/* Reduced motion (motion.ts: the app's setting, or the system's): every
+   animation and transition ends at once, but the marks that something is
+   under way (spinners, the power button while busy) keep turning. The
+   style sheets' own prefers-reduced-motion rules still apply with the
+   system's setting; the few that do more than stop motion are repeated
+   here for the app's. */
+html[data-motion=reduce] :not(.hy-spinner),html[data-motion=reduce] ::before,html[data-motion=reduce] :not(.ov-hero.busy .ov-dial)::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+html[data-motion=reduce] .mode-sub-view.pans{text-overflow:ellipsis;-webkit-mask-image:none;mask-image:none}
+html[data-motion=reduce] .mode-sub-view.pans .mode-sub-text{animation:none;display:inline}
+html[data-motion=reduce] .mbr-room:hover .mbr-room-addr.scroll{text-overflow:ellipsis}
+html[data-motion=reduce] .mbr-room:hover .mbr-room-addr.scroll>span{display:inline;animation:none}

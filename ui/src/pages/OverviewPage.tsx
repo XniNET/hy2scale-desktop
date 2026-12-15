@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { IconDownload } from '@hy2scale/ui';
 import PortableBanner, { INSTALL_PATH, usePortable } from '@/components/overview/PortableBanner';
 import { usePageActions } from '@/store/barActions';
+import { reducedMotion } from '@/motion';
 
 export default function OverviewPage() {
   const { t } = useTranslation();
@@ -54,7 +55,7 @@ export default function OverviewPage() {
     // the blocks passed on the way do not take the focus
     if (going.current !== null) window.clearTimeout(going.current);
     going.current = window.setTimeout(() => { going.current = null; }, 600);
-    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    el.scrollIntoView({ behavior: reducedMotion() ? 'instant' : 'smooth', block: 'start' });
     el.classList.remove('ov-focus');
     void el.offsetWidth; // restart the flash
     el.classList.add('ov-focus');
