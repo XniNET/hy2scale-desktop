@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import {
   Card, Button, Badge, IconChevronRight, IconLink, IconList, IconNetwork, IconPlus, TreeTable, TreeCell,
-  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn, IconServer, IconExternalLink,
+  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn, IconServer,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
@@ -198,9 +198,13 @@ export default function NodesPage() {
       sortValue: (n) => n.name || null,
       render: (n, meta) => {
         const g = n.gateway;
-        // A gateway's name leads to its entry on the Gateways page.
-        const nameEl = n.gw ? (
-          <span className="peer-link peer-name-cell">{n.name}</span>
+        // A node's name opens its own panel (management), as in hy2scale;
+        // the row elsewhere opens its details. Not this device, a member
+        // path, restricted access or a node not connected.
+        const manageable = !n.is_self && n.connected && !n.restricted && !n.key.startsWith('@');
+        const nameEl = manageable ? (
+          <a href="#" className="peer-link peer-name-cell" title={t('nodes.manage')} data-testid={`row-manage-${n.key}`}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); manage(n.key); }}>{n.name}</a>
         ) : (
           <span className="peer-name-cell" style={n.is_self ? { color: 'var(--primary)' } : undefined}>{n.name}</span>
         );
@@ -234,12 +238,6 @@ export default function NodesPage() {
             <span className="sub-name-wrap">
               {nameEl}
               {n.version && <VersionBadge version={n.version} incompatible={n.incompatible} className="version-after-name" />}
-              {!n.is_self && n.connected && !n.restricted && !n.key.startsWith('@') && (
-                <button type="button" className="row-manage" title={t('nodes.manage')} aria-label={t('nodes.manage')}
-                  data-testid={`row-manage-${n.key}`} onClick={(e) => { e.stopPropagation(); manage(n.key); }}>
-                  <IconExternalLink size={13} />
-                </button>
-              )}
               {g?.node_only && n.connected && (
                 <> <span title={t('nodes.nodeOnlyTitle')} data-testid="node-only-badge"><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span></>
               )}

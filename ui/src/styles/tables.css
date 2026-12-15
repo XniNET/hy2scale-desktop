@@ -79,9 +79,5 @@ a.peer-link:hover{text-decoration:underline}
 .exit-hop.ok{color:var(--green)}
 .exit-hop.bad{color:var(--red)}
 
-/* a node row's panel: shown on the row's hover */
-.row-manage{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:6px;padding:0;border:none;border-radius:6px;background:none;color:var(--text-muted);cursor:pointer;opacity:0;transition:opacity .15s,color .15s,background .15s;vertical-align:middle}
-tr:hover .row-manage,.row-manage:focus-visible{opacity:1}
-.row-manage:hover{color:var(--primary);background:var(--surface-hover)}
 .hy-topo-pathinfo-hop-link{text-decoration:none;cursor:pointer}
 .hy-topo-pathinfo-hop-link:hover{text-decoration:underline}
