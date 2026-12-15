@@ -178,6 +178,18 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
   const [covered, setCovered] = useState(false);
   const sent = useRef('');
 
+  // a press on the app's own page takes the keyboard back from the view
+  // (on Windows the view is another process's window and keeps it)
+  useEffect(() => {
+    if (!active) return;
+    const take = (e: PointerEvent) => {
+      if (area.current && e.target instanceof Node && area.current.contains(e.target)) return;
+      shell.act('focus-app').catch(() => undefined);
+    };
+    document.addEventListener('pointerdown', take, true);
+    return () => document.removeEventListener('pointerdown', take, true);
+  }, [active]);
+
   // the app's dialogs and menus over the area
   useEffect(() => {
     const check = () => setCovered(!!document.querySelector(COVERS));

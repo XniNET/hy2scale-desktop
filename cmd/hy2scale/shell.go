@@ -312,6 +312,13 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 	case "quit":
 		go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
 		return nil, nil
+	case "focus-app":
+		// the keyboard back to the app's page (a site's native web view,
+		// another process on Windows, keeps it otherwise)
+		if s.win != nil {
+			s.win.Focus()
+		}
+		return nil, nil
 	}
 	if strings.HasPrefix(name, "web-view-") {
 		return s.webAction(name, args)
