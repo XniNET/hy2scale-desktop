@@ -226,13 +226,13 @@ func (f *forward) serveTCP(ctx context.Context, ln net.Listener, dial dialFunc) 
 	}
 }
 
-// splice joins client and up until both sides end, counting bytes.
+// splice joins client and up until both sides end, counting bytes as
+// they pass (a page's connection can stay open for minutes).
 func (f *forward) splice(client, up net.Conn) {
 	defer up.Close()
 	done := make(chan struct{})
 	go func() {
-		n, _ := io.Copy(client, up)
-		f.down.Add(n)
+		io.Copy(countWriter{client, &f.down}, up)
 		if cw, ok := client.(interface{ CloseWrite() error }); ok {
 			cw.CloseWrite()
 		} else {
@@ -240,8 +240,7 @@ func (f *forward) splice(client, up net.Conn) {
 		}
 		close(done)
 	}()
-	n, _ := io.Copy(up, client)
-	f.up.Add(n)
+	io.Copy(countWriter{up, &f.up}, client)
 	if cw, ok := up.(interface{ CloseWrite() error }); ok {
 		cw.CloseWrite()
 	} else {
@@ -379,4 +378,16 @@ func (f *forward) serveUDP(ctx context.Context, pc *net.UDPConn, dial dialFunc) 
 			f.up.Add(int64(n))
 		}
 	}
+}
+
+// countWriter adds what it writes to n as it goes.
+type countWriter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c countWriter) Write(b []byte) (int, error) {
+	k, err := c.w.Write(b)
+	c.n.Add(int64(k))
+	return k, err
 }
