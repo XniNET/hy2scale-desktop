@@ -34,6 +34,8 @@ type nativeWeb interface {
 	state(id string) (webState, bool)
 	close(id string)
 	closeAll()
+	// releaseFocus: the views give the keyboard back to the app's window
+	releaseFocus()
 }
 
 // webAction carries out a web-view-* action.

@@ -35,6 +35,7 @@ var (
 	wvDispatch        = wvUser32.NewProc("DispatchMessageW")
 	wvPostMessage     = wvUser32.NewProc("PostMessageW")
 	wvSetDpiAwareness = wvUser32.NewProc("SetProcessDpiAwarenessContext")
+	wvSetFocus        = wvUser32.NewProc("SetFocus")
 	wvOle32           = windows.NewLazySystemDLL("ole32.dll")
 	wvCoInit          = wvOle32.NewProc("CoInitializeEx")
 )
@@ -43,6 +44,7 @@ const (
 	wmSize    = 0x0005
 	wmShow    = 0x0018 // WM_SHOWWINDOW
 	wmApp     = 0x8000
+	wmRelease = wmApp + 1 // give the keyboard to the app's window
 	webClass  = "hy2scale.web"
 	webReport = `(()=>{let last='';const s=()=>{try{const v=JSON.stringify({u:location.href,t:document.title});if(v!==last){last=v;window.chrome.webview.postMessage(v)}}catch(e){}};addEventListener('DOMContentLoaded',s);addEventListener('load',s);setInterval(s,1500)})();`
 )
@@ -99,6 +101,9 @@ func runWebHelper(args []string) {
 					c.Hide()
 				}
 			}
+		case wmRelease:
+			wvSetFocus.Call(uintptr(*parent))
+			return 0
 		case wmApp:
 			for {
 				select {

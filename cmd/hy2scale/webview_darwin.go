@@ -213,6 +213,8 @@ func (m *macWeb) close(id string) {
 	})
 }
 
+func (m *macWeb) releaseFocus() {}
+
 func (m *macWeb) closeAll() {
 	m.mu.Lock()
 	ids := make([]string, 0, len(m.pages))

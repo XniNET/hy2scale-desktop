@@ -315,6 +315,9 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 	case "focus-app":
 		// the keyboard back to the app's page (a site's native web view,
 		// another process on Windows, keeps it otherwise)
+		if s.web != nil {
+			s.web.releaseFocus()
+		}
 		if s.win != nil {
 			s.win.Focus()
 		}

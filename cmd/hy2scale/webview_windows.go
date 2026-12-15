@@ -25,6 +25,7 @@ var (
 	wvShowWindow     = wvUser32.NewProc("ShowWindow")
 	wvGetClientRect  = wvUser32.NewProc("GetClientRect")
 	wvGetDpiForWnd   = wvUser32.NewProc("GetDpiForWindow")
+	wvSendMessage    = wvUser32.NewProc("SendMessageW")
 	wvComctl32       = windows.NewLazySystemDLL("comctl32.dll")
 	wvSetSubclass    = wvComctl32.NewProc("SetWindowSubclass")
 	wvDefSubclassPrc = wvComctl32.NewProc("DefSubclassProc")
@@ -247,6 +248,23 @@ func (w *winWeb) close(id string) {
 			time.Sleep(500 * time.Millisecond)
 		}
 	}()
+}
+
+// releaseFocus: the views' windows share the app's input state (child
+// windows of another process): each gives the keyboard to the app's
+// window, waited for, before the app moves it into its own web view.
+func (w *winWeb) releaseFocus() {
+	w.mu.Lock()
+	var hwnds []uintptr
+	for _, p := range w.pages {
+		if p.visible {
+			hwnds = append(hwnds, p.hwnd)
+		}
+	}
+	w.mu.Unlock()
+	for _, h := range hwnds {
+		wvSendMessage.Call(h, wmRelease, 0, 0)
+	}
 }
 
 func (w *winWeb) closeAll() {
