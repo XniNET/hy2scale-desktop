@@ -18,6 +18,7 @@ import { LayoutContext } from '@/shell/area';
 import { endNav, mainNav, navIcons, navPaths } from '@/shell/nav';
 import PagesHost from '@/components/PagesHost';
 import ForwardDialog from '@/components/ForwardDialog';
+import OpenWebDialog from '@/components/OpenWebDialog';
 
 export { navPaths };
 
@@ -162,6 +163,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         )}
         <AnimatePresence>{palette && <SearchPalette key="palette" onClose={() => setPalette(false)} />}</AnimatePresence>
         <ForwardDialog />
+        <OpenWebDialog />
       </div>
     </LayoutContext.Provider>
   );

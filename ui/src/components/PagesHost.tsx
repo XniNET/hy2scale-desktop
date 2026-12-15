@@ -14,17 +14,30 @@ import { AreaList } from '@/shell/area';
  * are kept); only the current one is visible.
  */
 export default function PagesHost({ shown }: { shown: boolean }) {
+  const { t } = useTranslation();
   const pages = usePages((s) => s.pages);
   const current = usePages((s) => s.current);
   const navigate = useNavigate();
   // the title bar's button lists the open pages while one is shown
-  useNavCycle('pages', pages.map((p) => ({ key: p.id, label: p.path })), current, (id) => navigate(pagePath(id)), true);
+  useNavCycle('pages', pages.map((p) => ({ key: p.id, label: pageLabel(p) })), current, (id) => navigate(pagePath(id)), true);
   return (
     <div className="pages-host" style={shown ? undefined : { display: 'none' }} data-testid="pages-host">
       {shown && current && <PageActions id={current} />}
       {shown && <PageList />}
       <PanelLogin />
-      {pages.map((p) => (
+      {pages.map((p) => p.kind === 'web' ? (
+        <div key={p.id} className={clsx('page-frame web', p.id === current && 'on')} data-testid={`page-web-${p.path}`}>
+          <div className="web-bar">
+            <button type="button" className="wb-icon" aria-label={t('pages.reload')} title={t('pages.reload')}
+              onClick={() => usePages.getState().reload(p.id)}><IconRotateCw size={14} /></button>
+            <span className="web-addr mono" title={p.site}>{p.site}</span>
+            <span className="web-via">{t('fwd.via')} {p.path}</span>
+          </div>
+          <iframe key={`${p.id}:${p.reload}`} src={p.url} title={p.site}
+            // a site framed through the node: its own origin, no say over the app's window
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads" />
+        </div>
+      ) : (
         <iframe key={`${p.id}:${p.reload}`} src={p.url} title={p.path}
           className={clsx('page-frame', p.id === current && 'on')}
           // the panel is its own origin; it may not steer the app's window
@@ -123,7 +136,7 @@ function PageList() {
     <AreaList page title={t('nav.pages')} count={pages.length} groups={[{
       key: 'pages',
       items: pages.map((p) => ({
-        key: p.id, label: p.path, active: p.id === current, testId: `page-item-${p.path}`,
+        key: p.id, label: pageLabel(p), active: p.id === current, testId: `page-item-${p.path}`,
         onClick: () => navigate(pagePath(p.id)),
         end: (
           <button type="button" className="wb-icon" aria-label={t('pages.close')} title={t('pages.close')}
@@ -136,4 +149,10 @@ function PageList() {
       })),
     }]} />
   );
+}
+
+/** A page's name: a panel by its node path, a site by its host and the node. */
+export function pageLabel(p: { kind?: string; path: string; site?: string }): string {
+  if (p.kind !== 'web' || !p.site) return p.path;
+  try { return `${new URL(p.site).host} · ${p.path}`; } catch { return `${p.site} · ${p.path}`; }
 }

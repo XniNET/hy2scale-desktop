@@ -12,6 +12,7 @@ import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
 import { usePages } from '@/store/pages';
+import { pageLabel } from '@/components/PagesHost';
 import { useSearchScope } from '@/store/searchScope';
 import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
@@ -67,6 +68,8 @@ interface Props {
  * (tabs layout) or the search field in the middle (console layout). Empty
  * parts of the bar move the window.
  */
+const PAGE_NAME_MAX = 180;
+
 export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
   const { mac, win } = usePlatform();
@@ -139,12 +142,20 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   const pageNow = usePages((s) => s.pages.find((p) => p.id === s.current));
   const pages = [...mainNav, ...(anyPage ? ['pages'] : []), ...endNav];
   // Activity shows its sub-page; pressing it again switches to the other.
-  const label = (k: string) => (k === 'pages' && pageNow ? pageNow.path : t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`));
+  const label = (k: string) => (k === 'pages' && pageNow ? pageLabel(pageNow) : t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`));
   const measure = [...pages.map((k) => t(`nav.${k}`)), t('nav.connections'), t('nav.logs')];
   useLayoutEffect(() => {
-    const spans = navRef.current?.querySelectorAll<HTMLElement>('.wb-tab-measure');
+    const spans = navRef.current?.querySelectorAll<HTMLElement>('.wb-tab-measure:not(.own)');
     if (spans) setNameW(Math.ceil(Math.max(0, ...Array.from(spans, (x) => x.offsetWidth))));
   }, [measure.join('|'), layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the pages tab names the page shown (a site's host and node): its own
+  // width, at most PAGE_NAME_MAX, not the areas' shared one
+  const pageName = pageNow ? pageLabel(pageNow) : '';
+  const [pageW, setPageW] = useState(0);
+  useLayoutEffect(() => {
+    const own = navRef.current?.querySelector<HTMLElement>('.wb-tab-measure.own');
+    setPageW(own ? Math.min(PAGE_NAME_MAX, Math.ceil(own.offsetWidth)) : 0);
+  }, [pageName, layout]);
   const prev = useRef(active);
   useLayoutEffect(() => {
     const from = prev.current;
@@ -198,7 +209,8 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     // only a page that asks for it shows the mark and the hover list
     const steps = on && cycle?.menu ? cycle : undefined;
     const button = (
-      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={(e) => press(k, e.shiftKey)} data-nav={k} aria-label={t(`nav.${k}`)}>
+      <button type="button" className={clsx('wb-tab', on && 'active')} onClick={(e) => press(k, e.shiftKey)} data-nav={k} aria-label={t(`nav.${k}`)}
+        style={k === 'pages' && pageW ? ({ '--wb-name-w': `${pageW}px` } as React.CSSProperties) : undefined}>
         {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
         <span className="wb-tab-name"><span>
           <span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span>
@@ -288,6 +300,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
               ))}
             </AnimatePresence>
             {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
+            {pageName && <span className="wb-tab-measure own" aria-hidden="true">{pageName}</span>}
           </nav>
           <span className="wb-fill" />
           {actionRow(filtering ? (

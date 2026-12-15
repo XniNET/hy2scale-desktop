@@ -6,6 +6,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { pathLatencyClass } from '@/utils/latency';
 import { useManage } from '@/hooks/useManage';
 import { useForwardDialog } from '@/store/forwardDialog';
+import { useOpenWeb } from '@/components/OpenWebDialog';
 import { fmtSince } from '@/utils/time';
 import { buildGraph, type GraphEdge } from '@/components/topo/graphModel';
 import { egressLines, latencyCell, VersionBadge } from './cells';
@@ -131,6 +132,9 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
           <span className="spacer" />
           {manageable && (
             <Button onClick={() => { onClose(); useForwardDialog.getState().show(key); }} data-testid="node-forward">{t('fwd.open')}</Button>
+          )}
+          {manageable && (
+            <Button onClick={() => { onClose(); useOpenWeb.getState().show(key); }} data-testid="node-web">{t('web.open')}</Button>
           )}
           {manageable && (
             <span title={n?.restricted ? t('nodes.manageRestricted') : undefined}>

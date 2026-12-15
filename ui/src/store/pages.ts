@@ -7,8 +7,12 @@ import { create } from 'zustand';
  */
 export interface OpenPage {
   id: string;
-  /** the node path, "G1" or "G1/X" */
+  /** a node's own panel, or a site opened through a node */
+  kind?: 'panel' | 'web';
+  /** the node path, "G1" or "G1/X" (a site: the node it leaves through) */
   path: string;
+  /** a site: the address asked for */
+  site?: string;
   /** the address the frame loads (the panel's own origin) */
   url: string;
   /** bumped to load the page again */
@@ -36,6 +40,8 @@ interface State {
   close: (id: string) => Promise<void>;
   select: (id: string | null) => void;
   reload: (id: string) => void;
+  /** opens a site through the node at path (framed where there is no native web view) */
+  openWeb: (path: string, site: string) => Promise<OpenPage>;
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -86,9 +92,16 @@ export const usePages = create<State>((set, get) => ({
     const { pages, current } = get();
     const i = pages.findIndex((p) => p.id === id);
     if (i < 0) return;
+    const page = pages[i];
     const rest = pages.filter((p) => p.id !== id);
     set({ pages: rest, current: current === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? null) : current });
-    await post('/panels/close', { id }).catch(() => undefined);
+    await post(page.kind === 'web' ? '/webpages/close' : '/panels/close', { id }).catch(() => undefined);
+  },
+  openWeb: async (path, site) => {
+    const p = await post<{ id: string; url: string; frame?: string }>('/webpages/open', { path, url: site, frame: true });
+    const page: OpenPage = { id: p.id, kind: 'web', path, site: p.url, url: p.frame ?? '', reload: 0 };
+    set({ pages: [...get().pages, page], current: page.id });
+    return page;
   },
   select: (id) => set({ current: id }),
   reload: (id) => set({ pages: get().pages.map((p) => (p.id === id ? { ...p, reload: p.reload + 1 } : p)) }),
@@ -100,7 +113,14 @@ fetch('/panels').then((r) => (r.ok ? r.json() : [])).then((list: { id: string; p
   const have = new Set(usePages.getState().pages.map((p) => p.id));
   const back = (list || []).filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, path: p.path, url: p.home, reload: 0 }));
   if (back.length) usePages.setState((s) => ({ pages: [...s.pages, ...back], current: s.current ?? back[0].id }));
-}).catch(() => undefined).finally(() => usePages.setState({ restored: true }));
+}).catch(() => undefined)
+  // and the sites it framed through a node
+  .then(() => fetch('/webpages')).then((r) => (r && r.ok ? r.json() : [])).then((list: { id: string; path: string; url: string; home?: string }[]) => {
+    const have = new Set(usePages.getState().pages.map((p) => p.id));
+    const back = (list || []).filter((p) => p.home && !have.has(p.id))
+      .map((p) => ({ id: p.id, kind: 'web' as const, path: p.path, site: p.url, url: p.home!, reload: 0 }));
+    if (back.length) usePages.setState((s) => ({ pages: [...s.pages, ...back], current: s.current ?? back[0].id }));
+  }).catch(() => undefined).finally(() => usePages.setState({ restored: true }));
 
 /** The address of the pages area for a page. */
 export const pagePath = (id: string) => `/page/${id}`;

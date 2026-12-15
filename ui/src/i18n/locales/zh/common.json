@@ -233,5 +233,8 @@
   "fwd.conns": "连接",
   "fwd.traffic": "流量",
   "fwd.none": "没有转发",
-  "fwd.close": "关闭"
+  "fwd.close": "关闭",
+  "web.open": "打开网页",
+  "web.title": "打开网页 · {{node}}",
+  "web.address": "网址"
 }

@@ -25,11 +25,14 @@ import (
 // there is none, the page frames the site through a loopback server of
 // its own (the frame), which fetches it through the same proxy.
 type webPage struct {
-	ID     string `json:"id"`
-	Path   string `json:"path"`
-	URL    string `json:"url"`   // the address asked for
-	Proxy  string `json:"proxy"` // 127.0.0.1:port
-	Frame  string `json:"frame,omitempty"`
+	ID    string `json:"id"`
+	Path  string `json:"path"`
+	URL   string `json:"url"`   // the address asked for
+	Proxy string `json:"proxy"` // 127.0.0.1:port
+	Frame string `json:"frame,omitempty"`
+	// Home: the frame's address once entered (its cookie admits the page):
+	// a page that reloads frames its sites again here
+	Home   string `json:"home,omitempty"`
 	Opened int64  `json:"opened"`
 
 	forward string // the daemon's forward id
@@ -264,6 +267,7 @@ func (s *Server) startFrame(p *webPage, u *url.URL) error {
 		to += "?" + u.RawQuery
 	}
 	p.Frame = "http://" + ln.Addr().String() + frameEnter + "?k=" + p.key + "&to=" + url.QueryEscape(to)
+	p.Home = "http://" + ln.Addr().String() + to
 	return nil
 }
 

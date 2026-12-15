@@ -233,5 +233,8 @@
   "fwd.conns": "연결",
   "fwd.traffic": "트래픽",
   "fwd.none": "포워딩 없음",
-  "fwd.close": "닫기"
+  "fwd.close": "닫기",
+  "web.open": "웹 열기",
+  "web.title": "웹 열기 · {{node}}",
+  "web.address": "주소"
 }

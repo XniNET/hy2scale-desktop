@@ -233,5 +233,8 @@
   "fwd.conns": "Connections",
   "fwd.traffic": "Traffic",
   "fwd.none": "No forwards",
-  "fwd.close": "Close"
+  "fwd.close": "Close",
+  "web.open": "Open site",
+  "web.title": "Open a site · {{node}}",
+  "web.address": "Address"
 }
