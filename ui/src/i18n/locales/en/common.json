@@ -216,5 +216,7 @@
   "pages.signIn": "Sign in",
   "pages.username": "Username",
   "pages.password": "Password",
-  "pages.badCredentials": "Wrong username or password."
+  "pages.badCredentials": "Wrong username or password.",
+  "nav.hideList": "Hide list",
+  "nav.showList": "Show list"
 }

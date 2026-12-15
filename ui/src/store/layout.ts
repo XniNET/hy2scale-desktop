@@ -28,3 +28,24 @@ export const useHeroModes = create<{ visible: boolean; set: (v: boolean) => void
   visible: true,
   set: (visible) => set({ visible }),
 }));
+
+// The console layout's directory column, hidden or shown per area. An
+// area the user has not set keeps its default: hidden for the pages area
+// (a node's panel brings its own navigation), shown elsewhere.
+const COL_KEY = 'hy-col-hidden';
+
+function readCols(): Record<string, boolean> {
+  try { return JSON.parse(readStored(COL_KEY) || '{}') || {}; } catch { return {}; }
+}
+
+export const useColumn = create<{ hidden: Record<string, boolean>; setHidden: (area: string, hidden: boolean) => void }>((set, get) => ({
+  hidden: readCols(),
+  setHidden: (area, hidden) => {
+    const next = { ...get().hidden, [area]: hidden };
+    writeStored(COL_KEY, JSON.stringify(next));
+    set({ hidden: next });
+  },
+}));
+
+/** Whether area's directory column is hidden. */
+export const useColumnHidden = (area: string) => useColumn((s) => s.hidden[area] ?? area === 'pages');

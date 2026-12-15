@@ -216,5 +216,7 @@
   "pages.signIn": "登录",
   "pages.username": "用户名",
   "pages.password": "密码",
-  "pages.badCredentials": "用户名或密码错误。"
+  "pages.badCredentials": "用户名或密码错误。",
+  "nav.hideList": "收起目录",
+  "nav.showList": "展开目录"
 }

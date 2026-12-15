@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
 import { pagePath, usePages } from '@/store/pages';
-import { useHeroModes, useLayoutStore } from '@/store/layout';
+import { useColumnHidden, useHeroModes, useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
 import ClientScrollbar from '@/shell/ClientScrollbar';
@@ -46,6 +46,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const active = keys.find((k) => location.pathname.startsWith(navPaths[k])) || 'overview';
   // the pages area: the open nodes' panels (PagesHost)
   const onPages = active === 'pages';
+  // the console layout's directory column, hidden or shown per area
+  const colHidden = useColumnHidden(active);
   const pageCurrent = usePages((s) => s.current);
   const go = (k: string) => {
     if (k === 'pages') { if (pageCurrent) navigate(pagePath(pageCurrent)); return; }
@@ -109,7 +111,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   return (
     <LayoutContext.Provider value={{ layout, panel }}>
-      <div className={clsx('win-shell', `layout-${layout}`, mac && 'os-mac')}>
+      <div className={clsx('win-shell', `layout-${layout}`, mac && 'os-mac', colHidden && 'col-hidden')}>
         {layout === 'tabs' ? (<>
           <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
           <div ref={contentRef} className={view === 'topo' ? 'win-content full' : 'win-content'} style={onPages ? { display: 'none' } : undefined}>{page}</div>

@@ -216,5 +216,7 @@
   "pages.signIn": "로그인",
   "pages.username": "사용자 이름",
   "pages.password": "비밀번호",
-  "pages.badCredentials": "사용자 이름 또는 비밀번호가 틀렸습니다."
+  "pages.badCredentials": "사용자 이름 또는 비밀번호가 틀렸습니다.",
+  "nav.hideList": "목록 숨기기",
+  "nav.showList": "목록 보기"
 }

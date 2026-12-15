@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconChevronRight, IconScrollText } from '@hy2scale/ui';
+import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconChevronRight, IconScrollText, IconPanelLeftClose, IconPanelLeftOpen } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -12,6 +12,7 @@ import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
 import { usePages } from '@/store/pages';
+import { useColumn, useColumnHidden } from '@/store/layout';
 import { useSearchScope } from '@/store/searchScope';
 import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
@@ -136,6 +137,8 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
   const anyPage = usePages((s) => s.pages.length > 0);
+  const colHidden = useColumnHidden(active ?? '');
+  const setColHidden = useColumn((s) => s.setHidden);
   const pageNow = usePages((s) => s.pages.find((p) => p.id === s.current));
   const pages = [...mainNav, ...(anyPage ? ['pages'] : []), ...endNav];
   // Activity shows its sub-page; pressing it again switches to the other.
@@ -298,6 +301,13 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
         </>
       ) : (
         <>
+          {/* hides or shows the directory column (when the area has one) */}
+          <HoverTip label={t(colHidden ? 'nav.showList' : 'nav.hideList')}>
+            <button type="button" className="wb-icon wb-col-toggle" data-nodrag aria-label={t(colHidden ? 'nav.showList' : 'nav.hideList')}
+              onClick={() => active && setColHidden(active, !colHidden)} data-testid="col-toggle">
+              {colHidden ? <IconPanelLeftOpen size={16} /> : <IconPanelLeftClose size={16} />}
+            </button>
+          </HoverTip>
           {/* the path: the page, then what its directory shows */}
           <nav className="wb-crumbs" data-testid="crumbs">
             <span className={clsx('wb-crumb', !crumbs.current && 'last')}>{t(`nav.${active}`)}</span>
