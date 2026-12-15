@@ -35,6 +35,8 @@ const INTERACTIVE = 'button, a, input, select, textarea, [role="button"], [data-
 export function installWindowDrag() {
   const post = poster();
   if (!post) return;
+  // the macOS window's web view (WKWebView): styles that differ there
+  if ((window as unknown as { webkit?: unknown }).webkit) document.documentElement.dataset.shell = 'mac';
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     const t = e.target as HTMLElement;

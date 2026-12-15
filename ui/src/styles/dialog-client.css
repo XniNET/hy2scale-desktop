@@ -3,6 +3,10 @@
    layout keeps the framework's dialog. */
 html[data-layout="tabs"] .hy-modal-backdrop,
 html[data-layout="tabs"] .hy-modal-overlay:not(.hy-modal-layer){background:rgba(15,18,28,.22);backdrop-filter:blur(4px)}
+/* the macOS app's web view draws a blurred backdrop over the whole window
+   as flat grey: a plain tint there */
+html[data-shell="mac"][data-layout="tabs"] .hy-modal-backdrop,
+html[data-shell="mac"][data-layout="tabs"] .hy-modal-overlay:not(.hy-modal-layer){background:rgba(15,18,28,.32);backdrop-filter:none;-webkit-backdrop-filter:none}
 html[data-layout="tabs"] .hy-modal{border-radius:18px;border:1px solid var(--border-light);box-shadow:0 24px 64px rgba(15,18,28,.16),0 2px 8px rgba(15,18,28,.06)}
 html[data-layout="tabs"] .hy-modal-header{border-bottom:none;padding:22px 26px 4px}
 html[data-layout="tabs"] .hy-modal-header h2{font-size:18px;font-weight:700}
