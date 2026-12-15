@@ -26,6 +26,10 @@ var (
 	wvGetClientRect  = wvUser32.NewProc("GetClientRect")
 	wvGetDpiForWnd   = wvUser32.NewProc("GetDpiForWindow")
 	wvClientToScreen = wvUser32.NewProc("ClientToScreen")
+	wvGetWindowRect  = wvUser32.NewProc("GetWindowRect")
+	wvIsZoomed       = wvUser32.NewProc("IsZoomed")
+	wvMetricsForDpi  = wvUser32.NewProc("GetSystemMetricsForDpi")
+	wvDwmGetAttr     = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
 	wvComctl32       = windows.NewLazySystemDLL("comctl32.dll")
 	wvSetSubclass    = wvComctl32.NewProc("SetWindowSubclass")
 	wvDefSubclassPrc = wvComctl32.NewProc("DefSubclassProc")
@@ -194,6 +198,14 @@ func (w *winWeb) applyLocked(p *winWebPage) {
 	// the view is a window of its own: screen coordinates
 	pt := struct{ X, Y int32 }{x, y}
 	wvClientToScreen.Call(parent, uintptr(unsafe.Pointer(&pt)))
+	// kept inside the window as drawn, and off its resizing band (left,
+	// right, bottom; the band is the app's, Wails' frameless hit test):
+	// the window keeps its edges and its rounded corners, whose radius is
+	// no wider than the band
+	l, t, r, b := pt.X, pt.Y, pt.X+wd, pt.Y+ht
+	in := frameInside(parent, uint32(dpi))
+	l, r, b = max(l, in.L), min(r, in.R), min(b, in.B)
+	pt.X, wd, ht = l, r-l, b-t
 	if wd < 1 || ht < 1 {
 		wvShowWindow.Call(p.hwnd, 0)
 		return
@@ -281,4 +293,27 @@ func (w *winWeb) closeAll() {
 	for _, id := range ids {
 		w.close(id)
 	}
+}
+
+// frameInside is the app window as drawn, less its resizing band unless it
+// is maximised (no band then), in screen pixels.
+func frameInside(hwnd uintptr, dpi uint32) winRect {
+	var wr winRect
+	wvGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+	var vf winRect
+	const dwmwaExtendedFrameBounds = 9
+	if hr, _, _ := wvDwmGetAttr.Call(hwnd, dwmwaExtendedFrameBounds, uintptr(unsafe.Pointer(&vf)), unsafe.Sizeof(vf)); hr == 0 && vf.R > vf.L {
+		wr = winRect{max(wr.L, vf.L), max(wr.T, vf.T), min(wr.R, vf.R), min(wr.B, vf.B)}
+	}
+	if z, _, _ := wvIsZoomed.Call(hwnd); z != 0 {
+		return wr
+	}
+	const smCxSizeFrame, smCySizeFrame, smCxPaddedBorder = 32, 33, 92
+	metric := func(i int) int32 {
+		v, _, _ := wvMetricsForDpi.Call(uintptr(i), uintptr(dpi))
+		return int32(v)
+	}
+	bx := metric(smCxSizeFrame) + metric(smCxPaddedBorder)
+	by := metric(smCySizeFrame) + metric(smCxPaddedBorder)
+	return winRect{wr.L + bx, wr.T, wr.R - bx, wr.B - by}
 }
