@@ -3,9 +3,11 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -231,5 +233,60 @@ func (m *macWeb) closeAll() {
 	m.mu.Unlock()
 	for _, id := range ids {
 		m.close(id)
+	}
+}
+
+// snap: WKWebView's own snapshot (the page is drawn in another process, so
+// the view's layer has nothing to copy), as JPEG.
+func (m *macWeb) snap(id string) (webSnap, error) {
+	m.mu.Lock()
+	p := m.pages[id]
+	m.mu.Unlock()
+	if p == nil {
+		return webSnap{}, fmt.Errorf("no web view %s", id)
+	}
+	type shot struct {
+		b    []byte
+		w, h float64
+	}
+	done := make(chan shot, 1)
+	var blk objc.Block
+	blk = objc.NewBlock(func(_ objc.Block, img objc.ID, _ objc.ID) {
+		defer blk.Release()
+		if img == 0 {
+			done <- shot{}
+			return
+		}
+		size := objc.Send[struct{ W, H float64 }](img, wsel("size"))
+		tiff := img.Send(wsel("TIFFRepresentation"))
+		rep := wcls("NSBitmapImageRep").Send(wsel("imageRepWithData:"), tiff)
+		if rep == 0 {
+			done <- shot{}
+			return
+		}
+		const jpegType = 3 // NSBitmapImageFileTypeJPEG
+		props := wcls("NSDictionary").Send(wsel("dictionaryWithObject:forKey:"),
+			wcls("NSNumber").Send(wsel("numberWithDouble:"), 0.85), nsStr("NSImageCompressionFactor"))
+		data := rep.Send(wsel("representationUsingType:properties:"), uint64(jpegType), props)
+		if data == 0 {
+			done <- shot{}
+			return
+		}
+		n := objc.Send[uint64](data, wsel("length"))
+		ptr := objc.Send[unsafe.Pointer](data, wsel("bytes"))
+		done <- shot{b: append([]byte(nil), unsafe.Slice((*byte)(ptr), n)...), w: size.W, h: size.H}
+	})
+	application.InvokeSync(func() {
+		p.wv.Send(wsel("takeSnapshotWithConfiguration:completionHandler:"), objc.ID(0), blk)
+	})
+	select {
+	case sh := <-done:
+		if sh.b == nil {
+			return webSnap{}, fmt.Errorf("no snapshot of %s", id)
+		}
+		// the view lies on the area exactly
+		return webSnap{W: sh.w, H: sh.h, Img: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(sh.b)}, nil
+	case <-time.After(2 * time.Second):
+		return webSnap{}, fmt.Errorf("snapshot of %s timed out", id)
 	}
 }

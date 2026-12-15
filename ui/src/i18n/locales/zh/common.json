@@ -300,5 +300,6 @@
   "web.title": "打开网页 · {{node}}",
   "web.address": "网址",
   "web.back": "后退",
-  "web.forward": "前进"
+  "web.forward": "前进",
+  "web.frameNote": "其他站点的资源不经节点加载。"
 }

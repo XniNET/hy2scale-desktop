@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Button, FormGroup, FormStack, Input, Modal, IconRotateCw, IconX, IconChevronLeft, IconChevronRight } from '@hy2scale/ui';
+import { Button, FormGroup, FormStack, HoverTip, Input, Modal, IconInfo, IconRotateCw, IconX, IconChevronLeft, IconChevronRight } from '@hy2scale/ui';
 import { shell } from '@/api/client';
 import clsx from 'clsx';
 import { PageError, pagePath, usePages } from '@/store/pages';
@@ -36,6 +36,9 @@ export default function PagesHost({ shown }: { shown: boolean }) {
               onClick={() => usePages.getState().reload(p.id)}><IconRotateCw size={14} /></button>
             <span className="web-addr mono" title={p.site}>{p.site}</span>
             <span className="web-via">{t('fwd.via')} {p.path}</span>
+            <HoverTip label={t('web.frameNote')} side="bottom">
+              <span className="web-note" data-testid="web-frame-note"><IconInfo size={14} /></span>
+            </HoverTip>
           </div>
           <iframe key={`${p.id}:${p.reload}`} src={p.url} title={p.site}
             // a site framed through the node: its own origin, no say over the app's window
@@ -160,7 +163,8 @@ export function pageLabel(p: { kind?: string; path: string; site?: string; now?:
 }
 
 // what covers the pages area from the app's own page: a native view hides
-// under it (it would be drawn over the page's dialogs and menus)
+// under it (it would be drawn over the page's dialogs and menus), a
+// picture of it in its place
 const COVERS = '.hy-modal, .palette-veil, .wb-action-menu, [role="dialog"]';
 
 /**
@@ -207,6 +211,9 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
   const [addr, setAddr] = useState(page.site ?? '');
   const [editing, setEditing] = useState(false);
   const [covered, setCovered] = useState(false);
+  // hidden under the app's dialogs, with its picture shown instead
+  const [hidden, setHidden] = useState(false);
+  const [snap, setSnap] = useState<{ x: number; y: number; w: number; h: number; img: string } | null>(null);
   const sent = useRef('');
 
   // the app's dialogs and menus over the area
@@ -218,13 +225,31 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
     return () => mo.disconnect();
   }, []);
 
+  // covered: pictured first, then hidden (the picture taken while it
+  // shows); uncovered: shown again, the picture gone once it is drawn
+  useEffect(() => {
+    if (!covered) {
+      setHidden(false);
+      const timer = window.setTimeout(() => setSnap(null), 250);
+      return () => window.clearTimeout(timer);
+    }
+    if (!active) { setHidden(true); return; }
+    let done = false;
+    const hide = () => { if (!done) { done = true; setHidden(true); } };
+    // a picture slower than this is not waited for
+    const timer = window.setTimeout(hide, 400);
+    shell.act<{ x: number; y: number; w: number; h: number; img: string }>('web-view-snap', { id: page.id })
+      .then((s) => { if (!done) setSnap(s); }).catch(() => undefined).finally(hide);
+    return () => { done = true; window.clearTimeout(timer); };
+  }, [covered, active, page.id]);
+
   // where the view goes, and whether it shows
   useEffect(() => {
     const el = area.current;
     if (!el) return;
     const send = () => {
       const r = el.getBoundingClientRect();
-      const visible = active && !covered && r.width > 0 && r.height > 0;
+      const visible = active && !hidden && r.width > 0 && r.height > 0;
       const insets = { l: r.left, t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom };
       const msg = JSON.stringify({ insets, visible });
       if (msg === sent.current) return;
@@ -236,7 +261,7 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
     ro.observe(el);
     window.addEventListener('resize', send);
     return () => { ro.disconnect(); window.removeEventListener('resize', send); };
-  }, [page.id, active, covered]);
+  }, [page.id, active, hidden]);
   // hidden when the page goes
   useEffect(() => () => { shell.act('web-view-place', { id: page.id, insets: { l: 0, t: 0, r: 0, b: 0 }, visible: false }).catch(() => undefined); }, [page.id]);
 
@@ -272,7 +297,10 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
           }} />
         <span className="web-via">{t('fwd.via')} {page.path}</span>
       </div>
-      <div className="web-native" ref={area} />
+      <div className="web-native" ref={area}>
+        {snap && <img className="web-snap" src={snap.img} alt="" draggable={false} data-testid="web-snap"
+          style={{ left: snap.x, top: snap.y, width: snap.w, height: snap.h }} />}
+      </div>
     </div>
   );
 }

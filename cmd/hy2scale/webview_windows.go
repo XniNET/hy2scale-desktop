@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"os/exec"
@@ -32,6 +33,15 @@ var (
 	wvDwmGetAttr      = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
 	wvComctl32        = windows.NewLazySystemDLL("comctl32.dll")
 	wvSetSubclass     = wvComctl32.NewProc("SetWindowSubclass")
+	wvPrintWindow     = wvUser32.NewProc("PrintWindow")
+	wvGetDC           = wvUser32.NewProc("GetDC")
+	wvReleaseDC       = wvUser32.NewProc("ReleaseDC")
+	wvGdi32           = windows.NewLazySystemDLL("gdi32.dll")
+	wvCreateCompatDC  = wvGdi32.NewProc("CreateCompatibleDC")
+	wvCreateDIBSect   = wvGdi32.NewProc("CreateDIBSection")
+	wvSelectObject    = wvGdi32.NewProc("SelectObject")
+	wvDeleteObject    = wvGdi32.NewProc("DeleteObject")
+	wvDeleteDC        = wvGdi32.NewProc("DeleteDC")
 	wvDefSubclassPrc  = wvComctl32.NewProc("DefSubclassProc")
 )
 
@@ -343,4 +353,85 @@ func frameInside(hwnd uintptr, dpi uint32) winRect {
 	bx := metric(smCxSizeFrame) + metric(smCxPaddedBorder)
 	by := metric(smCySizeFrame) + metric(smCxPaddedBorder)
 	return winRect{wr.L + bx, wr.T, wr.R - bx, wr.B - by}
+}
+
+// snap pictures a view's window with its full content (PW_RENDERFULLCONTENT
+// reaches the web view's composited surface), from this process: the
+// helper is not asked, so nothing waits on its thread.
+func (w *winWeb) snap(id string) (webSnap, error) {
+	w.mu.Lock()
+	p := w.pages[id]
+	var v viewPlace
+	if p != nil {
+		v = viewPlace{p.hwnd, p.in, p.visible, p.log}
+	}
+	w.mu.Unlock()
+	if p == nil {
+		return webSnap{}, fmt.Errorf("no web view %s", id)
+	}
+	if !v.visible {
+		return webSnap{}, fmt.Errorf("web view %s is hidden", id)
+	}
+	var wr winRect
+	wvGetWindowRect.Call(v.hwnd, uintptr(unsafe.Pointer(&wr)))
+	wd, ht := wr.R-wr.L, wr.B-wr.T
+	if wd < 1 || ht < 1 {
+		return webSnap{}, fmt.Errorf("web view %s has no size", id)
+	}
+	screen, _, _ := wvGetDC.Call(0)
+	defer wvReleaseDC.Call(0, screen)
+	dc, _, _ := wvCreateCompatDC.Call(screen)
+	if dc == 0 {
+		return webSnap{}, fmt.Errorf("no memory DC")
+	}
+	defer wvDeleteDC.Call(dc)
+	// a top-down 32-bit DIB whose bits are read in place
+	bmi := struct {
+		Size                 uint32
+		Width, Height        int32
+		Planes, BitCount     uint16
+		Compression, SizeImg uint32
+		XPels, YPels         int32
+		ClrUsed, ClrImp      uint32
+	}{Width: wd, Height: -ht, Planes: 1, BitCount: 32}
+	bmi.Size = uint32(unsafe.Sizeof(bmi))
+	var bits unsafe.Pointer
+	bmp, _, _ := wvCreateDIBSect.Call(dc, uintptr(unsafe.Pointer(&bmi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bmp == 0 || bits == nil {
+		return webSnap{}, fmt.Errorf("no bitmap")
+	}
+	defer wvDeleteObject.Call(bmp)
+	old, _, _ := wvSelectObject.Call(dc, bmp)
+	const pwRenderFullContent = 2
+	ok, _, err := wvPrintWindow.Call(v.hwnd, dc, pwRenderFullContent)
+	wvSelectObject.Call(dc, old)
+	if ok == 0 {
+		return webSnap{}, fmt.Errorf("PrintWindow: %v", err)
+	}
+	src := unsafe.Slice((*byte)(bits), int(wd)*int(ht)*4)
+	img := image.NewRGBA(image.Rect(0, 0, int(wd), int(ht)))
+	for i := 0; i < len(src); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = src[i+2], src[i+1], src[i], 255
+	}
+	u, err := jpegURL(img)
+	if err != nil {
+		return webSnap{}, err
+	}
+	// where it lies in the area: the area's top left is the client point
+	// of its margins
+	parent := w.parent()
+	dpi, _, _ := wvGetDpiForWnd.Call(parent)
+	if dpi == 0 {
+		dpi = 96
+	}
+	s := float64(dpi) / 96
+	pt := struct{ X, Y int32 }{0, 0}
+	wvClientToScreen.Call(parent, uintptr(unsafe.Pointer(&pt)))
+	return webSnap{
+		X:   float64(wr.L-pt.X)/s - v.in.L,
+		Y:   float64(wr.T-pt.Y)/s - v.in.T,
+		W:   float64(wd) / s,
+		H:   float64(ht) / s,
+		Img: u,
+	}, nil
 }

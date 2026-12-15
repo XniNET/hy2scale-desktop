@@ -300,5 +300,6 @@
   "web.title": "Open a site · {{node}}",
   "web.address": "Address",
   "web.back": "Back",
-  "web.forward": "Forward"
+  "web.forward": "Forward",
+  "web.frameNote": "Other sites' resources load without the node."
 }
