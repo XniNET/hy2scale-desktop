@@ -163,6 +163,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       egress: g.egress ?? null,
       conns: g.conns,
       conns_up: g.conns_up,
+      version: g.version,
       punched: g.punched && selfName ? [selfName] : undefined,
       gateway: g,
       gw: row,

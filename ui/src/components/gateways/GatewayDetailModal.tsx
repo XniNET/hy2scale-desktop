@@ -4,7 +4,7 @@ import { Modal, Button, Badge, DetailGrid } from '@hy2scale/ui';
 import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
 import { fmtSince } from '@/utils/time';
-import { egressLines } from '@/components/nodes/cells';
+import { egressLines, VersionBadge } from '@/components/nodes/cells';
 import { addressInUse, addressLines, gatewayStateCell, lastError, retryIn, type GatewayRow } from './rows';
 
 interface Props {
@@ -41,6 +41,12 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
     const wait = retryIn(row);
     if (wait !== undefined && wait > 0) items.push([t('gateways.nextRetry'), <span className="latency-sync">{t('gateways.retryIn', { n: wait })}</span>]);
     items.push([t('gateways.nodeName'), st?.actual || (up ? cfg.name : '—')]);
+    items.push([t('nodes.detail.version'), up && st?.version ? (
+      <span className="inline-flex gw-version" data-testid="gateway-version">
+        <VersionBadge version={st.version} />
+        {st.node_only && <span title={t('nodes.nodeOnlyTitle')}><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span>}
+      </span>
+    ) : '—']);
     items.push([t('gateways.addrInUse'), up ? addressInUse(row) || '—' : '—']);
     const addrs = addressLines(t, row, 'detail');
     items.push([t('nodes.addresses'), addrs.length ? <span className="detail-lines">{addrs}</span> : '—']);

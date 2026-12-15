@@ -69,6 +69,7 @@ a.peer-link:hover{text-decoration:underline}
 .reach-ok{color:var(--green)}
 .reach-bad{color:var(--red)}
 .inline-flex{display:inline-flex}
+.gw-version{align-items:center;gap:6px}
 /* Exit path cell (ExitViaCell) */
 .exit-cell{display:inline-flex;align-items:center;gap:4px}
 .exit-path{font-family:var(--mono);font-size:12px}

@@ -110,6 +110,11 @@ type GatewayStatus struct {
 	RxRate    uint64 `json:"rx_rate,omitempty"`
 	Conns     int    `json:"conns,omitempty"`
 	ConnsUp   int    `json:"conns_up,omitempty"`
+	// Version: the hy2scale version the gateway reported (while
+	// connected). NodeOnly: it is older than RoomMinVersion, so no member
+	// network is reached through it.
+	Version  string `json:"version,omitempty"`
+	NodeOnly bool   `json:"node_only,omitempty"`
 }
 
 type gatewayState struct {
@@ -128,6 +133,14 @@ type gatewayState struct {
 // than their minimum compatible version). Update it with the core
 // dependency.
 const CoreVersion = "1.5.0"
+
+// RoomMinVersion is the first hy2scale release that serves member rooms
+// (client networks). An older node takes a room stream for a plain target
+// and dials it: only nodes this new are asked for rooms.
+const RoomMinVersion = "1.5.0"
+
+// HasRooms: whether a node reporting version v serves member rooms.
+func HasRooms(v string) bool { return v != "" && node.VersionAtLeast(v, RoomMinVersion) }
 
 // New builds an engine; Run starts it.
 func New(cfg *Config, opts Options) (*Engine, error) {
@@ -288,6 +301,7 @@ func (e *Engine) Retry(name string) bool {
 // Gateways reports every configured gateway.
 func (e *Engine) Gateways() []GatewayStatus {
 	rates := e.node.PeerRates()
+	versions := e.peerVersions()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var out []GatewayStatus
@@ -324,6 +338,8 @@ func (e *Engine) Gateways() []GatewayStatus {
 					st.TxRate, st.RxRate = r.TxRate, r.RxRate
 				}
 				st.Conns, st.ConnsUp = e.node.PeerConns(peer)
+				st.Version = versions[peer]
+				st.NodeOnly = !HasRooms(st.Version)
 			}
 		}
 		switch {
@@ -338,6 +354,15 @@ func (e *Engine) Gateways() []GatewayStatus {
 		out = append(out, st)
 	}
 	return out
+}
+
+// peerVersions: the version each connected peer reported, by name.
+func (e *Engine) peerVersions() map[string]string {
+	versions := make(map[string]string)
+	for _, peer := range e.node.Peers() {
+		versions[peer.Name] = peer.Version
+	}
+	return versions
 }
 
 // setStatus updates gs's status while gs is still the gateway's current

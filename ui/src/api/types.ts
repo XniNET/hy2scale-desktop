@@ -81,6 +81,10 @@ export interface GatewayStatus {
   rx_rate?: number;
   conns?: number;
   conns_up?: number;
+  /** the hy2scale version the gateway reported (while connected) */
+  version?: string;
+  /** older than 1.5.0: no member networks through it */
+  node_only?: boolean;
 }
 
 export interface ReconcileStats {

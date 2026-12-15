@@ -286,6 +286,7 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		if k.overlay.offline {
 			k.showSavedSwitches(items)
 		}
+		k.explainNoRooms(items)
 		writeJSON(w, nonNil(items))
 	})
 	mux.HandleFunc("POST /v1/networks/create", func(w http.ResponseWriter, r *http.Request) {
@@ -594,6 +595,32 @@ func (k *Control) syncMemberProfile() {
 
 // showSavedSwitches shows the networks' own switches while the main switch
 // keeps them offline: an enabled network reads "offline", not disabled.
+// explainNoRooms: rooms are served by hy2scale 1.5.0 and later only (the
+// engine asks no older node); when every connected gateway is older, a
+// network waiting for its room says why.
+func (k *Control) explainNoRooms(items []overlay.NetworkView) {
+	if k.c == nil {
+		return
+	}
+	connected, old := 0, 0
+	for _, g := range k.c.Engine().Gateways() {
+		if g.Connected {
+			connected++
+			if g.NodeOnly {
+				old++
+			}
+		}
+	}
+	if connected == 0 || old < connected {
+		return
+	}
+	for i := range items {
+		if items[i].Enabled && items[i].State == "waiting_for_room" && items[i].Reason == "" {
+			items[i].Reason = "gateway_too_old"
+		}
+	}
+}
+
 func (k *Control) showSavedSwitches(items []overlay.NetworkView) {
 	k.mu.Lock()
 	saved := k.file.Overlay.Networks

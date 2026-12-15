@@ -232,6 +232,9 @@ export default function NodesPage() {
             <span className="sub-name-wrap">
               {nameEl}
               {n.version && <VersionBadge version={n.version} incompatible={n.incompatible} className="version-after-name" />}
+              {g?.node_only && n.connected && (
+                <> <span title={t('nodes.nodeOnlyTitle')} data-testid="node-only-badge"><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span></>
+              )}
               {n.native && <> <Badge variant="muted">{t('nodes.native')}</Badge></>}
               {n.restricted && (
                 <> <span title={t('nodes.restrictedTitle')} data-testid="restricted-badge"><Badge variant="muted" className="badge-restricted">{t('nodes.restricted')}</Badge></span></>

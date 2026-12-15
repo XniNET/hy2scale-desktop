@@ -54,8 +54,10 @@ func (r *NodeRooms) PunchReflectorCaller() punch.Caller {
 func (e *Engine) roomTargets() []overlay.RoomTarget {
 	config := e.treeConfig()
 	ids := make(map[string]string)
+	versions := make(map[string]string)
 	for _, peer := range e.node.Peers() {
 		ids[peer.Name] = peer.NodeID
+		versions[peer.Name] = peer.Version
 	}
 	var targets []overlay.RoomTarget
 	var walk func(string, int, time.Duration, map[string]bool)
@@ -66,8 +68,9 @@ func (e *Engine) roomTargets() []overlay.RoomTarget {
 		for _, peer := range e.tree.Cached(parent) {
 			path := parent + "/" + peer.Name
 			if peer.Name == "" || strings.HasPrefix(peer.Name, proto.ClientSegmentPrefix) || strings.Contains(peer.Name, "/") ||
-				ancestors[peer.Name] || !peer.Connected || peer.Disabled || config.Paths[path].Disabled {
-				continue
+				ancestors[peer.Name] || !peer.Connected || peer.Disabled || config.Paths[path].Disabled ||
+				!HasRooms(peer.Version) {
+				continue // an older node serves no rooms, nor carries room streams further
 			}
 			distance := time.Duration(max(peer.LatencyMs, 0)) * time.Millisecond
 			if distance > 0 && latency > 0 {
@@ -90,7 +93,8 @@ func (e *Engine) roomTargets() []overlay.RoomTarget {
 		if path == "" {
 			path = gateway.Name
 		}
-		if strings.HasPrefix(path, proto.ClientSegmentPrefix) || config.Paths[path].Disabled {
+		if strings.HasPrefix(path, proto.ClientSegmentPrefix) || config.Paths[path].Disabled ||
+			!HasRooms(versions[path]) {
 			continue
 		}
 		id := ids[path]
