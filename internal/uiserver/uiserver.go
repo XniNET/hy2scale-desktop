@@ -74,7 +74,8 @@ type Server struct {
 	subMu sync.Mutex
 	subs  map[chan []byte]struct{}
 
-	panels panels // nodes' own web panels open in the app (panels.go)
+	panels panels   // nodes' own web panels open in the app (panels.go)
+	webs   webPages // sites opened through a node (webpages.go)
 }
 
 func random() string {
@@ -117,6 +118,7 @@ func (s *Server) Start(ctx context.Context) error {
 		<-ctx.Done()
 		cancelBase()
 		s.panels.closeAll()
+		s.closeAllWeb()
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		if s.srv.Shutdown(c) != nil {
 			s.srv.Close()
@@ -188,6 +190,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("/api/v1/events", s.events)
 	mux.HandleFunc("/api/", s.proxy)
 	s.panelRoutes(mux)
+	s.webRoutes(mux)
 	mux.HandleFunc("GET /shell/info", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Shell.Info()) })
 	mux.HandleFunc("POST /shell/{action}", func(w http.ResponseWriter, r *http.Request) {
 		body, err := readBody(w, r, 1<<20)
