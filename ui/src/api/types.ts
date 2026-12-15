@@ -509,7 +509,10 @@ export interface RelayUsage {
   budget: RelayBudget;
   kbps: number;
   pairs: { a: string; b: string; kbps: number; limited: boolean }[];
+  /** how member relays carry traffic: forward (default) or terminate each hop */
+  mode: MemberRelayMode;
 }
+export type MemberRelayMode = 'forward' | 'terminate';
 
 /** A client network this device has joined. */
 export interface ClientNetwork {

@@ -3,7 +3,7 @@
 // mount (useServerFormInit) and re-seeded only after its own save.
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRelayUsage, setRelayBudget } from '@/api';
+import { getRelayUsage, setMemberRelayMode, setRelayBudget } from '@/api';
 import type { BBRProfile } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useServerFormInit } from '@/hooks/useFormInit';
@@ -122,25 +122,28 @@ export function useRelayForm() {
   const { data } = useQuery({ queryKey: ['relay-usage'], queryFn: getRelayUsage, refetchInterval: 5000 });
   const [total, setTotal] = useState('');
   const [pair, setPair] = useState('');
-  const saved = useRef<{ total: string; pair: string } | null>(null);
+  const [perHop, setPerHop] = useState(false);
+  const saved = useRef<{ total: string; pair: string; perHop: boolean } | null>(null);
   useEffect(() => {
     if (!data || saved.current) return;
-    saved.current = { total: toMbps(data.budget.total_kbps), pair: toMbps(data.budget.pair_kbps) };
+    saved.current = { total: toMbps(data.budget.total_kbps), pair: toMbps(data.budget.pair_kbps), perHop: data.mode === 'terminate' };
     setTotal(saved.current.total);
     setPair(saved.current.pair);
+    setPerHop(saved.current.perHop);
   }, [data]);
   const bad = (v: string) => v.trim() !== '' && !(parseFloat(v) >= 0);
   const dock: DockForm = {
-    dirty: !!saved.current && (total.trim() !== saved.current.total || pair.trim() !== saved.current.pair),
+    dirty: !!saved.current && (total.trim() !== saved.current.total || pair.trim() !== saved.current.pair || perHop !== saved.current.perHop),
     invalid: bad(total) || bad(pair),
     save: async () => {
       await setRelayBudget({ total_kbps: toKbps(total), pair_kbps: toKbps(pair) });
-      saved.current = { total: total.trim(), pair: pair.trim() };
+      if (perHop !== saved.current?.perHop) await setMemberRelayMode(perHop ? 'terminate' : 'forward');
+      saved.current = { total: total.trim(), pair: pair.trim(), perHop };
       qc.invalidateQueries({ queryKey: ['relay-usage'] });
     },
-    revert: () => { if (saved.current) { setTotal(saved.current.total); setPair(saved.current.pair); } },
+    revert: () => { if (saved.current) { setTotal(saved.current.total); setPair(saved.current.pair); setPerHop(saved.current.perHop); } },
   };
-  return { total, setTotal, pair, setPair, kbps: data?.kbps ?? 0, totalBad: bad(total), pairBad: bad(pair), dock };
+  return { total, setTotal, pair, setPair, perHop, setPerHop, kbps: data?.kbps ?? 0, totalBad: bad(total), pairBad: bad(pair), dock };
 }
 
 const toMbps = (kbps: number) => (kbps > 0 ? String(+(kbps / 1000).toFixed(2)) : '');

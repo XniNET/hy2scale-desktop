@@ -1,6 +1,6 @@
 import { daemon, shell } from './client';
 import type {
-  DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, RelayBudget, RelayUsage,
+  DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, MemberRelayMode, RelayBudget, RelayUsage,
   Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
@@ -56,6 +56,7 @@ export const uploadGeoDatabase = (file: File, onProgress?: (p: number) => void) 
 export const removeGeoDatabase = (kind: string) => daemon.del<void>(`/geoip/${encodeURIComponent(kind)}`);
 export const setDirectSettings = (d: DirectSettings) => daemon.put<void>('/direct', d);
 export const setRelayBudget = (b: RelayBudget) => daemon.put<void>('/relay/budget', b);
+export const setMemberRelayMode = (mode: MemberRelayMode) => daemon.put<void>('/relay/mode', { mode });
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);
 export const createNetworkInvite = (id: string, expires: InviteExpiry, requires_approval?: boolean) =>
   daemon.post<{ invite: string }>(`/networks/${encodeURIComponent(id)}/invites`, { expires, requires_approval });

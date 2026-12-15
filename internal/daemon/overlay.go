@@ -408,7 +408,20 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		defer k.overlay.mu.Unlock()
 		usage := k.overlay.controller.RelayUsage()
 		usage.Pairs = nonNil(usage.Pairs)
-		writeJSON(w, usage)
+		writeJSON(w, struct {
+			mesh.RelayUsage
+			Mode string `json:"mode"`
+		}{usage, k.overlay.controller.MemberRelay()})
+	})
+	mux.HandleFunc("PUT /v1/relay/mode", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Mode string `json:"mode"`
+		}
+		if readOverlayJSON(w, r, &req) {
+			k.withOverlayController(w, func(controller *mesh.Controller) error {
+				return controller.SetMemberRelay(req.Mode)
+			})
+		}
 	})
 	mux.HandleFunc("PUT /v1/relay/budget", func(w http.ResponseWriter, r *http.Request) {
 		var req mesh.RelayBudget
