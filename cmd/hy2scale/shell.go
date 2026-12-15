@@ -48,6 +48,9 @@ type shell struct {
 	// uninstalling: this is the uninstall window (runUninstaller); purged:
 	// its uninstall deleted the data too
 	uninstalling, purged bool
+	// web: native web views for sites opened through a node (webview.go);
+	// nil where there are none
+	web nativeWeb
 }
 
 // Info is the shell's state for the front end.
@@ -63,6 +66,8 @@ type Info struct {
 	Arch      string      `json:"arch"`
 	Autostart bool        `json:"autostart"`
 	Service   ServiceInfo `json:"service"`
+	// Webview: sites open in native web views (else the page frames them)
+	Webview bool `json:"webview"`
 }
 
 // ServiceInfo: the daemon is installed as a service, and answers; or it
@@ -82,7 +87,7 @@ type ServiceInfo struct {
 }
 
 func (s *shell) Info() any {
-	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled(), Replaced: s.replaced}
+	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled(), Replaced: s.replaced, Webview: s.web != nil}
 	if s.app != nil {
 		inf.Autostart, _ = autostartEnabled(s.app)
 	}
@@ -307,6 +312,9 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 	case "quit":
 		go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
 		return nil, nil
+	}
+	if strings.HasPrefix(name, "web-view-") {
+		return s.webAction(name, args)
 	}
 	return nil, fmt.Errorf("unknown action %q", name)
 }

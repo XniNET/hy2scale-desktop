@@ -236,5 +236,7 @@
   "fwd.close": "닫기",
   "web.open": "웹 열기",
   "web.title": "웹 열기 · {{node}}",
-  "web.address": "주소"
+  "web.address": "주소",
+  "web.back": "뒤로",
+  "web.forward": "앞으로"
 }

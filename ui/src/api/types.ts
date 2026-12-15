@@ -343,6 +343,8 @@ export interface ShellInfo {
   service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; portable?: boolean };
   /** dev harness: native actions are simulated */
   dev?: boolean;
+  /** sites open in native web views (else the page frames them) */
+  webview?: boolean;
 }
 
 /** One line of the event stream. */

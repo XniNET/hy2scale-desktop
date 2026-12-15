@@ -1,0 +1,249 @@
+//go:build windows
+
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	wvSetWindowPos   = wvUser32.NewProc("SetWindowPos")
+	wvShowWindow     = wvUser32.NewProc("ShowWindow")
+	wvGetClientRect  = wvUser32.NewProc("GetClientRect")
+	wvGetDpiForWnd   = wvUser32.NewProc("GetDpiForWindow")
+	wvComctl32       = windows.NewLazySystemDLL("comctl32.dll")
+	wvSetSubclass    = wvComctl32.NewProc("SetWindowSubclass")
+	wvDefSubclassPrc = wvComctl32.NewProc("DefSubclassProc")
+)
+
+type winWebPage struct {
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	hwnd    uintptr
+	data    string
+	st      webState
+	in      webInsets
+	visible bool
+}
+
+// winWeb: each page's web view is a helper process (webhelper_windows.go)
+// whose window is a child of the app's.
+type winWeb struct {
+	win        *application.WebviewWindow
+	mu         sync.Mutex
+	pages      map[string]*winWebPage
+	subclassed bool
+	subProc    uintptr
+}
+
+func newNativeWeb(win *application.WebviewWindow) nativeWeb {
+	return &winWeb{win: win, pages: map[string]*winWebPage{}}
+}
+
+func (w *winWeb) parent() uintptr { return uintptr(w.win.NativeWindow()) }
+
+func (w *winWeb) open(id, proxy, url string) error {
+	w.mu.Lock()
+	if _, ok := w.pages[id]; ok {
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	data := filepath.Join(os.TempDir(), "hy2scale-web", id)
+	cmd := exec.Command(exe, "--webview", "-parent", strconv.FormatUint(uint64(w.parent()), 10),
+		"-proxy", proxy, "-data", data, "-url", url)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	p := &winWebPage{cmd: cmd, stdin: stdin, data: data, st: webState{URL: url}}
+	ready := make(chan uintptr, 1)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		for sc.Scan() {
+			var ev struct {
+				Ev    string  `json:"ev"`
+				HWND  uintptr `json:"hwnd"`
+				URL   string  `json:"url"`
+				Title *string `json:"title"`
+			}
+			if json.Unmarshal(sc.Bytes(), &ev) != nil {
+				continue
+			}
+			switch ev.Ev {
+			case "ready":
+				ready <- ev.HWND
+			case "nav":
+				w.mu.Lock()
+				if ev.URL != "" {
+					p.st.URL = ev.URL
+				}
+				if ev.Title != nil {
+					p.st.Title = *ev.Title
+				}
+				w.mu.Unlock()
+			}
+		}
+		cmd.Wait()
+	}()
+	select {
+	case h := <-ready:
+		p.hwnd = h
+	case <-time.After(30 * time.Second):
+		cmd.Process.Kill()
+		return fmt.Errorf("the web view did not start")
+	}
+	w.mu.Lock()
+	w.pages[id] = p
+	need := !w.subclassed
+	w.subclassed = true
+	w.mu.Unlock()
+	if need {
+		application.InvokeSync(w.followSize)
+	}
+	return nil
+}
+
+// followSize keeps the shown views on their areas in the app window's own
+// WM_SIZE (no round trip through the page): a live resize does not leave
+// them behind.
+func (w *winWeb) followSize() {
+	w.subProc = windows.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) uintptr {
+		if msg == wmSize {
+			w.mu.Lock()
+			for _, p := range w.pages {
+				if p.visible {
+					w.applyLocked(p)
+				}
+			}
+			w.mu.Unlock()
+		}
+		r, _, _ := wvDefSubclassPrc.Call(hwnd, msg, wp, lp)
+		return r
+	})
+	wvSetSubclass.Call(w.parent(), w.subProc, 0x4857, 0)
+}
+
+type winRect struct{ L, T, R, B int32 }
+
+// applyLocked places and shows (or hides) p's window from its margins.
+func (w *winWeb) applyLocked(p *winWebPage) {
+	if !p.visible {
+		wvShowWindow.Call(p.hwnd, 0) // SW_HIDE
+		return
+	}
+	parent := w.parent()
+	var rc winRect
+	wvGetClientRect.Call(parent, uintptr(unsafe.Pointer(&rc)))
+	dpi, _, _ := wvGetDpiForWnd.Call(parent)
+	if dpi == 0 {
+		dpi = 96
+	}
+	s := float64(dpi) / 96
+	x, y := int32(p.in.L*s), int32(p.in.T*s)
+	cw, ch := rc.R-rc.L, rc.B-rc.T
+	wd, ht := cw-x-int32(p.in.R*s), ch-y-int32(p.in.B*s)
+	if wd < 1 || ht < 1 {
+		wvShowWindow.Call(p.hwnd, 0)
+		return
+	}
+	const swpNoActivate = 0x0010
+	wvSetWindowPos.Call(p.hwnd, 0 /* HWND_TOP */, uintptr(x), uintptr(y), uintptr(wd), uintptr(ht), swpNoActivate)
+	wvShowWindow.Call(p.hwnd, 8) // SW_SHOWNA
+}
+
+func (w *winWeb) place(id string, in webInsets, visible bool) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.pages[id]
+	if p == nil {
+		return fmt.Errorf("no web view %s", id)
+	}
+	p.in, p.visible = in, visible
+	w.applyLocked(p)
+	return nil
+}
+
+func (w *winWeb) nav(id, op, url string) error {
+	w.mu.Lock()
+	p := w.pages[id]
+	w.mu.Unlock()
+	if p == nil {
+		return fmt.Errorf("no web view %s", id)
+	}
+	b, _ := json.Marshal(webCmd{Op: op, URL: url})
+	_, err := p.stdin.Write(append(b, '\n'))
+	return err
+}
+
+func (w *winWeb) state(id string) (webState, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.pages[id]
+	if p == nil {
+		return webState{}, false
+	}
+	return p.st, true
+}
+
+func (w *winWeb) close(id string) {
+	w.mu.Lock()
+	p := w.pages[id]
+	delete(w.pages, id)
+	w.mu.Unlock()
+	if p == nil {
+		return
+	}
+	wvShowWindow.Call(p.hwnd, 0)
+	p.stdin.Close()
+	p.cmd.Process.Kill()
+	// the profile goes with the page, once its browser processes let go
+	go func() {
+		for i := 0; i < 20; i++ {
+			if os.RemoveAll(p.data) == nil {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	}()
+}
+
+func (w *winWeb) closeAll() {
+	w.mu.Lock()
+	ids := make([]string, 0, len(w.pages))
+	for id := range w.pages {
+		ids = append(ids, id)
+	}
+	w.mu.Unlock()
+	for _, id := range ids {
+		w.close(id)
+	}
+}

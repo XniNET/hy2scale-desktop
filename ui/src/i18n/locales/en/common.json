@@ -236,5 +236,7 @@
   "fwd.close": "Close",
   "web.open": "Open site",
   "web.title": "Open a site · {{node}}",
-  "web.address": "Address"
+  "web.address": "Address",
+  "web.back": "Back",
+  "web.forward": "Forward"
 }

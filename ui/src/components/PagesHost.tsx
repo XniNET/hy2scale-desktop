@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Button, FormGroup, FormStack, Input, Modal, IconRotateCw, IconX } from '@hy2scale/ui';
+import { Button, FormGroup, FormStack, Input, Modal, IconRotateCw, IconX, IconChevronLeft, IconChevronRight } from '@hy2scale/ui';
+import { shell } from '@/api/client';
 import clsx from 'clsx';
 import { PageError, pagePath, usePages } from '@/store/pages';
 import { useNavCycle } from '@/store/navCycle';
@@ -25,7 +26,9 @@ export default function PagesHost({ shown }: { shown: boolean }) {
       {shown && current && <PageActions id={current} />}
       {shown && <PageList />}
       <PanelLogin />
-      {pages.map((p) => p.kind === 'web' ? (
+      {pages.map((p) => p.kind === 'web' && p.native ? (
+        <NativeSite key={p.id} page={p} active={shown && p.id === current} />
+      ) : p.kind === 'web' ? (
         <div key={p.id} className={clsx('page-frame web', p.id === current && 'on')} data-testid={`page-web-${p.path}`}>
           <div className="web-bar">
             <button type="button" className="wb-icon" aria-label={t('pages.reload')} title={t('pages.reload')}
@@ -155,4 +158,88 @@ function PageList() {
 export function pageLabel(p: { kind?: string; path: string; site?: string }): string {
   if (p.kind !== 'web' || !p.site) return p.path;
   try { return `${new URL(p.site).host} · ${p.path}`; } catch { return `${p.site} · ${p.path}`; }
+}
+
+// what covers the pages area from the app's own page: a native view hides
+// under it (it would be drawn over the page's dialogs and menus)
+const COVERS = '.hy-modal, .palette-veil, .wb-action-menu, [role="dialog"]';
+
+/**
+ * A site in a native web view: the address bar here, the view itself the
+ * app's, placed over the area below the bar (its margins in the window)
+ * and shown only while it is the page shown with nothing over it.
+ */
+function NativeSite({ page, active }: { page: { id: string; path: string; site?: string; now?: { url: string; title: string } }; active: boolean }) {
+  const { t } = useTranslation();
+  const area = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState<{ url: string; title: string }>({ url: page.site ?? '', title: '' });
+  const [addr, setAddr] = useState(page.site ?? '');
+  const [editing, setEditing] = useState(false);
+  const [covered, setCovered] = useState(false);
+  const sent = useRef('');
+
+  // the app's dialogs and menus over the area
+  useEffect(() => {
+    const check = () => setCovered(!!document.querySelector(COVERS));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
+
+  // where the view goes, and whether it shows
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const send = () => {
+      const r = el.getBoundingClientRect();
+      const visible = active && !covered && r.width > 0 && r.height > 0;
+      const insets = { l: r.left, t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom };
+      const msg = JSON.stringify({ insets, visible });
+      if (msg === sent.current) return;
+      sent.current = msg;
+      shell.act('web-view-place', { id: page.id, insets, visible }).catch(() => undefined);
+    };
+    send();
+    const ro = new ResizeObserver(send);
+    ro.observe(el);
+    window.addEventListener('resize', send);
+    return () => { ro.disconnect(); window.removeEventListener('resize', send); };
+  }, [page.id, active, covered]);
+  // hidden when the page goes
+  useEffect(() => () => { shell.act('web-view-place', { id: page.id, insets: { l: 0, t: 0, r: 0, b: 0 }, visible: false }).catch(() => undefined); }, [page.id]);
+
+  // its address and title, while shown
+  useEffect(() => {
+    if (!active) return;
+    const poll = () => shell.act<{ url: string; title: string }>('web-view-state', { id: page.id })
+      .then((st) => { setNow(st); if (!editing) setAddr(st.url); }).catch(() => undefined);
+    poll();
+    const timer = window.setInterval(poll, 1000);
+    return () => window.clearInterval(timer);
+  }, [page.id, active, editing]);
+
+  const nav = (op: string, url?: string) => shell.act('web-view-nav', { id: page.id, op, url }).catch(() => undefined);
+  const go = () => {
+    let u = addr.trim();
+    if (!u) return;
+    if (!/^[a-z]+:\/\//i.test(u)) u = `https://${u}`;
+    setEditing(false);
+    nav('go', u);
+  };
+  return (
+    <div className={clsx('page-frame web', active && 'on')} data-testid={`page-native-${page.path}`}>
+      <div className="web-bar">
+        <button type="button" className="wb-icon" aria-label={t('web.back')} title={t('web.back')} onClick={() => nav('back')}><IconChevronLeft size={15} /></button>
+        <button type="button" className="wb-icon" aria-label={t('web.forward')} title={t('web.forward')} onClick={() => nav('forward')}><IconChevronRight size={15} /></button>
+        <button type="button" className="wb-icon" aria-label={t('pages.reload')} title={t('pages.reload')} onClick={() => nav('reload')}><IconRotateCw size={14} /></button>
+        <input className="web-addr mono" value={addr} title={now.title || now.url} data-testid="web-addr"
+          onChange={(e) => { setEditing(true); setAddr(e.target.value); }}
+          onBlur={() => { setEditing(false); setAddr(now.url); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); (e.target as HTMLInputElement).blur(); } }} />
+        <span className="web-via">{t('fwd.via')} {page.path}</span>
+      </div>
+      <div className="web-native" ref={area} />
+    </div>
+  );
 }

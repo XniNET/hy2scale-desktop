@@ -236,5 +236,7 @@
   "fwd.close": "关闭",
   "web.open": "打开网页",
   "web.title": "打开网页 · {{node}}",
-  "web.address": "网址"
+  "web.address": "网址",
+  "web.back": "后退",
+  "web.forward": "前进"
 }

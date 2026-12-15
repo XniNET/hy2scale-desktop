@@ -1,4 +1,10 @@
 import { create } from 'zustand';
+import { getShellInfo } from '@/api';
+import { shell } from '@/api/client';
+
+// whether sites open in native web views (the app's shell), asked once
+let nativeWeb: Promise<boolean> | null = null;
+export const webNative = () => (nativeWeb ??= getShellInfo().then((i) => !!i.webview).catch(() => false));
 
 /**
  * Pages open in the app beside its own areas: a node's own web panel
@@ -13,6 +19,10 @@ export interface OpenPage {
   path: string;
   /** a site: the address asked for */
   site?: string;
+  /** a site in a native web view (else framed) */
+  native?: boolean;
+  /** a native site's address and title now */
+  now?: { url: string; title: string };
   /** the address the frame loads (the panel's own origin) */
   url: string;
   /** bumped to load the page again */
@@ -95,11 +105,21 @@ export const usePages = create<State>((set, get) => ({
     const page = pages[i];
     const rest = pages.filter((p) => p.id !== id);
     set({ pages: rest, current: current === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? null) : current });
+    if (page.native) await shell.act('web-view-close', { id }).catch(() => undefined);
     await post(page.kind === 'web' ? '/webpages/close' : '/panels/close', { id }).catch(() => undefined);
   },
   openWeb: async (path, site) => {
-    const p = await post<{ id: string; url: string; frame?: string }>('/webpages/open', { path, url: site, frame: true });
-    const page: OpenPage = { id: p.id, kind: 'web', path, site: p.url, url: p.frame ?? '', reload: 0 };
+    const native = await webNative();
+    const p = await post<{ id: string; url: string; proxy: string; frame?: string }>('/webpages/open', { path, url: site, frame: !native });
+    if (native) {
+      try {
+        await shell.act('web-view-open', { id: p.id, proxy: p.proxy, url: p.url });
+      } catch (e) {
+        await post('/webpages/close', { id: p.id }).catch(() => undefined);
+        throw e;
+      }
+    }
+    const page: OpenPage = { id: p.id, kind: 'web', path, site: p.url, url: p.frame ?? '', reload: 0, native };
     set({ pages: [...get().pages, page], current: page.id });
     return page;
   },
@@ -117,8 +137,9 @@ fetch('/panels').then((r) => (r.ok ? r.json() : [])).then((list: { id: string; p
   // and the sites it framed through a node
   .then(() => fetch('/webpages')).then((r) => (r && r.ok ? r.json() : [])).then((list: { id: string; path: string; url: string; home?: string }[]) => {
     const have = new Set(usePages.getState().pages.map((p) => p.id));
-    const back = (list || []).filter((p) => p.home && !have.has(p.id))
-      .map((p) => ({ id: p.id, kind: 'web' as const, path: p.path, site: p.url, url: p.home!, reload: 0 }));
+    // a framed site comes back on its frame; a native one's view lives on in the app
+    const back = (list || []).filter((p) => !have.has(p.id))
+      .map((p) => ({ id: p.id, kind: 'web' as const, path: p.path, site: p.url, url: p.home ?? '', reload: 0, native: !p.home }));
     if (back.length) usePages.setState((s) => ({ pages: [...s.pages, ...back], current: s.current ?? back[0].id }));
   }).catch(() => undefined).finally(() => usePages.setState({ restored: true }));
 

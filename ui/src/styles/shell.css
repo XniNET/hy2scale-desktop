@@ -697,3 +697,6 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .web-addr{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--text);background:var(--bg);border-radius:6px;padding:4px 10px}
 .web-via{font-size:12px;color:var(--text-muted);white-space:nowrap}
 .page-frame.web iframe{flex:1;width:100%;border:0;background:#fff}
+.page-frame.web .web-native{flex:1;min-height:0;background:var(--surface)}
+input.web-addr{border:1px solid transparent;outline:none;font-family:inherit}
+input.web-addr:focus{border-color:var(--primary);background:var(--surface)}

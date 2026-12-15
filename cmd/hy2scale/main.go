@@ -32,6 +32,11 @@ import (
 var Version = daemon.Version
 
 func main() {
+	// a site's web view (Windows: a process of its own, webhelper_windows.go)
+	if len(os.Args) > 1 && os.Args[1] == "--webview" {
+		runWebHelper(os.Args[2:])
+		return
+	}
 	if daemonRole() {
 		runDaemon()
 		return
@@ -103,6 +108,10 @@ func main() {
 		},
 	})
 	sh.win = win
+	if w := newNativeWeb(win); w != nil {
+		sh.web = w
+		defer w.closeAll()
+	}
 	ownerWindow = func() uintptr { return uintptr(win.NativeWindow()) }
 	// the size it is left at is the size it opens at next time
 	keep := &sizeKeeper{path: sizePath}
