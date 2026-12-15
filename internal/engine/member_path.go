@@ -54,7 +54,7 @@ func (e *Engine) dialMemberPath(ctx context.Context, path, network, target strin
 	if err := e.MemberPathHealth(path); err != nil {
 		return nil, err
 	}
-	if _, echo := proto.ParseEcho(target); echo {
+	if _, echo := proto.ParseEcho(target); echo || proto.EchoFrom(ctx) {
 		return nil, fmt.Errorf("member exit does not support ICMP echo")
 	}
 	if network != "tcp" && network != "udp" {

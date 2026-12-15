@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"strconv"
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/exit"
@@ -294,15 +293,14 @@ func (e *Engine) DialEcho(ctx context.Context, src, dst netip.Addr) (net.Conn, p
 	case policy.TermDeny:
 		return nil, d, deny(d)
 	case policy.TermExit:
-		target := echoTarget(dst)
-		conn, _, err := e.dialExit(policy.WithDecided(ctx), d, "udp", target, 0)
+		// marked on ctx, not on the target: core tags the target only for an
+		// exit that answers echo flows, and fails the flow at an older one
+		// (which would take the tagged target for a plain one and dial it)
+		ctx = proto.ContextEcho(policy.WithDecided(ctx), true)
+		conn, _, err := e.dialExit(ctx, d, "udp", net.JoinHostPort(dst.String(), "0"), 0)
 		return conn, d, err
 	}
 	return nil, d, nil
-}
-
-func echoTarget(dst netip.Addr) string {
-	return proto.WithEcho(net.JoinHostPort(dst.String(), strconv.Itoa(0)), true)
 }
 
 // Explain decides a hypothetical flow without dialing it.
