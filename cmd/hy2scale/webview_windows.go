@@ -21,18 +21,18 @@ import (
 )
 
 var (
-	wvSetWindowPos   = wvUser32.NewProc("SetWindowPos")
-	wvShowWindow     = wvUser32.NewProc("ShowWindow")
-	wvGetClientRect  = wvUser32.NewProc("GetClientRect")
-	wvGetDpiForWnd   = wvUser32.NewProc("GetDpiForWindow")
-	wvClientToScreen = wvUser32.NewProc("ClientToScreen")
-	wvGetWindowRect  = wvUser32.NewProc("GetWindowRect")
-	wvIsZoomed       = wvUser32.NewProc("IsZoomed")
-	wvMetricsForDpi  = wvUser32.NewProc("GetSystemMetricsForDpi")
-	wvDwmGetAttr     = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
-	wvComctl32       = windows.NewLazySystemDLL("comctl32.dll")
-	wvSetSubclass    = wvComctl32.NewProc("SetWindowSubclass")
-	wvDefSubclassPrc = wvComctl32.NewProc("DefSubclassProc")
+	wvSetWindowPos    = wvUser32.NewProc("SetWindowPos")
+	wvShowWindowAsync = wvUser32.NewProc("ShowWindowAsync")
+	wvGetClientRect   = wvUser32.NewProc("GetClientRect")
+	wvGetDpiForWnd    = wvUser32.NewProc("GetDpiForWindow")
+	wvClientToScreen  = wvUser32.NewProc("ClientToScreen")
+	wvGetWindowRect   = wvUser32.NewProc("GetWindowRect")
+	wvIsZoomed        = wvUser32.NewProc("IsZoomed")
+	wvMetricsForDpi   = wvUser32.NewProc("GetSystemMetricsForDpi")
+	wvDwmGetAttr      = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
+	wvComctl32        = windows.NewLazySystemDLL("comctl32.dll")
+	wvSetSubclass     = wvComctl32.NewProc("SetWindowSubclass")
+	wvDefSubclassPrc  = wvComctl32.NewProc("DefSubclassProc")
 )
 
 type winWebPage struct {
@@ -146,29 +146,31 @@ func (w *winWeb) open(id, proxy, url string) error {
 // followSize keeps the shown views on their areas in the app window's own
 // WM_SIZE (no round trip through the page): a live resize does not leave
 // them behind.
+//
+// No window call is made under w.mu, and the views are moved and shown
+// asynchronously: a view is another process's window, and waiting on it
+// from the app's UI thread (or holding the lock that thread waits for)
+// deadlocks once that process waits on the app's window in turn.
 func (w *winWeb) followSize() {
 	w.subProc = windows.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) uintptr {
 		switch msg {
 		case wmSize, wmMove:
-			w.mu.Lock()
-			for _, p := range w.pages {
-				if p.visible {
-					w.applyLocked(p)
+			for _, v := range w.views() {
+				if v.visible {
+					w.apply(v)
 				}
 			}
-			w.mu.Unlock()
 		case wmShow:
 			// the window hidden (to the tray): its views too, which an
 			// owned window is not by itself; shown again: back as they were
-			w.mu.Lock()
-			for _, p := range w.pages {
+			for _, v := range w.views() {
 				if wp == 0 {
-					wvShowWindow.Call(p.hwnd, 0)
-				} else if p.visible {
-					w.applyLocked(p)
+					v.visible = false
+				}
+				if wp == 0 || v.visible {
+					w.apply(v)
 				}
 			}
-			w.mu.Unlock()
 		}
 		r, _, _ := wvDefSubclassPrc.Call(hwnd, msg, wp, lp)
 		return r
@@ -178,10 +180,35 @@ func (w *winWeb) followSize() {
 
 type winRect struct{ L, T, R, B int32 }
 
-// applyLocked places and shows (or hides) p's window from its margins.
-func (w *winWeb) applyLocked(p *winWebPage) {
-	if !p.visible {
-		wvShowWindow.Call(p.hwnd, 0) // SW_HIDE
+// viewPlace: what placing a view needs, copied out from under the lock.
+type viewPlace struct {
+	hwnd    uintptr
+	in      webInsets
+	visible bool
+	log     *os.File
+}
+
+func (w *winWeb) views() []viewPlace {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	vs := make([]viewPlace, 0, len(w.pages))
+	for _, p := range w.pages {
+		vs = append(vs, viewPlace{p.hwnd, p.in, p.visible, p.log})
+	}
+	return vs
+}
+
+const (
+	swHide, swShowNA = 0, 8
+	// SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS
+	swpPlace = 0x0004 | 0x0010 | 0x4000
+)
+
+// apply places and shows (or hides) a view from its margins, without
+// waiting on its process.
+func (w *winWeb) apply(v viewPlace) {
+	if !v.visible {
+		wvShowWindowAsync.Call(v.hwnd, swHide)
 		return
 	}
 	parent := w.parent()
@@ -192,9 +219,9 @@ func (w *winWeb) applyLocked(p *winWebPage) {
 		dpi = 96
 	}
 	s := float64(dpi) / 96
-	x, y := int32(p.in.L*s), int32(p.in.T*s)
+	x, y := int32(v.in.L*s), int32(v.in.T*s)
 	cw, ch := rc.R-rc.L, rc.B-rc.T
-	wd, ht := cw-x-int32(p.in.R*s), ch-y-int32(p.in.B*s)
+	wd, ht := cw-x-int32(v.in.R*s), ch-y-int32(v.in.B*s)
 	// the view is a window of its own: screen coordinates
 	pt := struct{ X, Y int32 }{x, y}
 	wvClientToScreen.Call(parent, uintptr(unsafe.Pointer(&pt)))
@@ -203,31 +230,31 @@ func (w *winWeb) applyLocked(p *winWebPage) {
 	// the window keeps its edges and its rounded corners, whose radius is
 	// no wider than the band
 	l, t, r, b := pt.X, pt.Y, pt.X+wd, pt.Y+ht
-	in := frameInside(parent, uint32(dpi))
-	l, r, b = max(l, in.L), min(r, in.R), min(b, in.B)
-	pt.X, wd, ht = l, r-l, b-t
-	if wd < 1 || ht < 1 {
-		wvShowWindow.Call(p.hwnd, 0)
+	fi := frameInside(parent, uint32(dpi))
+	l, r, b = max(l, fi.L), min(r, fi.R), min(b, fi.B)
+	if r-l < 1 || b-t < 1 {
+		wvShowWindowAsync.Call(v.hwnd, swHide)
 		return
 	}
 	// owned: above the app's window already, its z-order untouched
-	const swpNoZOrder, swpNoActivate = 0x0004, 0x0010
-	r1, _, e1 := wvSetWindowPos.Call(p.hwnd, 0, uintptr(pt.X), uintptr(pt.Y), uintptr(wd), uintptr(ht), swpNoZOrder|swpNoActivate)
-	wvShowWindow.Call(p.hwnd, 8) // SW_SHOWNA
-	if p.log != nil {
-		fmt.Fprintf(p.log, "place %d,%d %dx%d (dpi %d, client %dx%d): %v %v\n", x, y, wd, ht, dpi, cw, ch, r1, e1)
+	r1, _, e1 := wvSetWindowPos.Call(v.hwnd, 0, uintptr(l), uintptr(t), uintptr(r-l), uintptr(b-t), swpPlace)
+	wvShowWindowAsync.Call(v.hwnd, swShowNA)
+	if v.log != nil {
+		fmt.Fprintf(v.log, "place %d,%d %dx%d (dpi %d, client %dx%d): %v %v\n", l, t, r-l, b-t, dpi, cw, ch, r1, e1)
 	}
 }
 
 func (w *winWeb) place(id string, in webInsets, visible bool) error {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	p := w.pages[id]
 	if p == nil {
+		w.mu.Unlock()
 		return fmt.Errorf("no web view %s", id)
 	}
 	p.in, p.visible = in, visible
-	w.applyLocked(p)
+	v := viewPlace{p.hwnd, p.in, p.visible, p.log}
+	w.mu.Unlock()
+	w.apply(v)
 	return nil
 }
 
@@ -261,7 +288,7 @@ func (w *winWeb) close(id string) {
 	if p == nil {
 		return
 	}
-	wvShowWindow.Call(p.hwnd, 0)
+	wvShowWindowAsync.Call(p.hwnd, swHide)
 	if p.log != nil {
 		p.log.Close()
 	}
