@@ -91,7 +91,7 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
                 <IconButton icon={IconCopy} iconSize={12} className="mbr-sec-edit" label={t('nodes.graph.copyPath')}
                   onClick={() => copyValue(t, copyPath)} />
               </div>
-              <div className="fd-route" data-testid="detail-path">
+              <div className="nd-line nd-route" data-testid="detail-path">
                 <Hop name={t('net.thisDevice')} kind="app" />
                 {raw.map((k, i) => {
                   const qp = raw.slice(0, i + 1).join('/');

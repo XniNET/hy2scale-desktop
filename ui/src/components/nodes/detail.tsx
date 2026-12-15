@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import clsx from 'clsx';
-import { Badge, IconChevronRight, toast } from '@hy2scale/ui';
+import { toast } from '@hy2scale/ui';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PublicIP } from '@/components/geo/CountryFlag';
 import { fmtRate } from '@/hooks/useFormat';
@@ -41,54 +41,55 @@ export function MetaRow({ t, label, value, shown }: { t: TFunction; label: strin
   );
 }
 
-export const Arrow = () => <IconChevronRight size={14} className="fd-arrow" />;
+/** Between two hops. */
+export const Arrow = () => <span className="nd-sep" aria-hidden="true">›</span>;
 
 /**
- * A hop of the way: a node's name (with its own latency, if known), a link
- * to its panel when it has one (onOpen), marked when it cannot be reached.
+ * A hop of the way, as text: a node's name (with its own latency, if
+ * known, on the name's baseline), a link to its panel when it has one
+ * (onOpen), red when it cannot be reached.
  */
 export function Hop({ name, ms, bad, onOpen, title, testId, kind = 'node' }: {
   name: ReactNode; ms?: number; bad?: boolean; onOpen?: () => void; title?: string; testId?: string; kind?: 'node' | 'app';
 }) {
-  const body = <>{name}{ms !== undefined && ms > 0 && <small className={clsx('fd-hop-ms', latencyClass(ms))}>{Math.round(ms)}ms</small>}</>;
-  const cls = clsx('fd-hop', kind, bad && 'bad', onOpen && 'link');
+  const body = <><span className="nd-name">{name}</span>{ms !== undefined && ms > 0 && <small className={clsx('nd-ms', latencyClass(ms))}>{Math.round(ms)}ms</small>}</>;
+  const cls = clsx('nd-hop', kind, bad && 'bad', onOpen && 'link');
   return onOpen
     ? <button type="button" className={cls} title={title} onClick={onOpen} data-testid={testId}>{body}</button>
     : <span className={cls} data-testid={testId}>{body}</span>;
 }
 
-/** Where the node's traffic leaves: one chip per family, its flag and address. */
+/** Where the node's traffic leaves: its flag and address per family, as text. */
 export function EgressChips({ t, egress, probed }: { t: TFunction; egress?: Egress; probed?: boolean }) {
-  if (egress == null) return <span className="fd-hop muted">{t('nodes.egressUnknown')}</span>;
+  if (egress == null) return <div className="nd-line muted">{t('nodes.egressUnknown')}</div>;
   const fam = (f: EgressIP | null | undefined, k: string) => {
     if (f == null) return null;
-    if (!f.ok) return <span key={k} className="fd-hop bad">{k === 'ipv4' ? 'IPv4' : 'IPv6'} · {t('iface.unavailable')}</span>;
+    if (!f.ok) return <span key={k} className="nd-val bad">{k === 'ipv4' ? 'IPv4' : 'IPv6'} · {t('iface.unavailable')}</span>;
     if (!f.ip) return null;
     return (
-      <button key={k} type="button" className="fd-hop exit" onClick={() => copyValue(t, String(f.ip))}>
-        <PublicIP ip={String(f.ip)} className="mono" />
-        {probed && <small className="fd-hop-note">{t('nodes.egressProbed')}</small>}
+      <button key={k} type="button" className="nd-val" onClick={() => copyValue(t, String(f.ip))}>
+        <PublicIP ip={String(f.ip)} />
+        {probed && <small className="nd-note">{t('nodes.egressProbed')}</small>}
       </button>
     );
   };
-  const chips = [fam(egress.ipv4, 'ipv4'), fam(egress.ipv6, 'ipv6')].filter(Boolean);
-  return <div className="fd-route">{chips.length ? chips : <span className="fd-hop muted">—</span>}</div>;
+  const vals = [fam(egress.ipv4, 'ipv4'), fam(egress.ipv6, 'ipv6')].filter(Boolean);
+  return <div className="nd-line">{vals.length ? vals : <span className="nd-val muted">—</span>}</div>;
 }
 
-/** How this device reaches it, as badges beside the way's label. */
+/** How this device reaches it: words after the way's label, a dot between. */
 export function AccessBadges({ t, restricted, native, punched, nodeOnly }: {
   t: TFunction; restricted?: boolean; native?: boolean; punched?: boolean; nodeOnly?: boolean;
 }) {
+  const marks: { text: string; title?: string; cls?: string }[] = [];
+  if (restricted !== undefined) marks.push({ text: t(restricted ? 'nodes.restricted' : 'nodes.full'), title: t(restricted ? 'nodes.restrictedTitle' : 'nodes.invisibleTitle'), cls: restricted ? 'warn' : undefined });
+  if (native) marks.push({ text: t('nodes.native') });
+  if (punched) marks.push({ text: t('punch.state.connected'), cls: 'good' });
+  if (nodeOnly) marks.push({ text: t('nodes.nodeOnly'), title: t('nodes.nodeOnlyTitle') });
+  if (!marks.length) return null;
   return (
-    <>
-      {restricted !== undefined && (
-        <span title={t(restricted ? 'nodes.restrictedTitle' : 'nodes.invisibleTitle')}>
-          <Badge variant="muted" className={restricted ? 'badge-restricted' : undefined}>{t(restricted ? 'nodes.restricted' : 'nodes.full')}</Badge>
-        </span>
-      )}
-      {native && <Badge variant="muted">{t('nodes.native')}</Badge>}
-      {punched && <Badge variant="green">{t('punch.state.connected')}</Badge>}
-      {nodeOnly && <span title={t('nodes.nodeOnlyTitle')}><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span>}
-    </>
+    <span className="nd-marks">
+      {marks.map((m) => <span key={m.text} className={m.cls} title={m.title}>{m.text}</span>)}
+    </span>
   );
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { Modal, Button, Badge } from '@hy2scale/ui';
+import { Modal, Button } from '@hy2scale/ui';
 import { useManage } from '@/hooks/useManage';
 import { useForwardDialog } from '@/store/forwardDialog';
 import { useOpenWeb } from '@/components/OpenWebDialog';
@@ -102,7 +102,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
             {t('nodes.detail.path')}
             {up && <AccessBadges t={t} restricted={restricted} punched={!!st?.punched} nodeOnly={!!st?.node_only} />}
           </div>
-          <div className="fd-route" data-testid="detail-path">
+          <div className="nd-line nd-route" data-testid="detail-path">
             <Hop name={t('net.thisDevice')} kind="app" />
             <Arrow />
             <Hop name={root} ms={up ? st?.latency_ms : undefined} bad={!up && !cfg.disabled}
@@ -113,19 +113,21 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         {addrs.length > 0 && (
           <section className="fd-sec">
             <div className="fd-label">{t('nodes.addresses')}</div>
-            <div className="fd-route">
+            <div className="nd-list">
               {addrs.map((a) => {
                 const ms = addrLatency(row, a);
+                const used = up && a === inUse;
                 return (
-                  <button key={a} type="button" className={clsx('fd-hop', up && a === inUse && 'exit')} onClick={() => copyValue(t, a)}
-                    title={up && a === inUse ? t('gateways.addrInUse') : undefined}>
+                  <button key={a} type="button" className={clsx('nd-val', used && 'used')} onClick={() => copyValue(t, a)}
+                    title={used ? t('gateways.addrInUse') : undefined}>
+                    <span className={used ? 'net-dot on' : 'nd-dot-none'} />
                     <span className="mono">{a}</span>
-                    {ms !== undefined && <small className={clsx('fd-hop-ms', ms > 0 ? latencyClass(ms) : 'latency-off')}>{ms > 0 ? `${ms}ms` : t('nodes.timeout')}</small>}
+                    {ms !== undefined && <small className={clsx('nd-ms', ms > 0 ? latencyClass(ms) : 'latency-off')}>{ms > 0 ? `${ms}ms` : t('nodes.timeout')}</small>}
                   </button>
                 );
               })}
               {(cfg.punch?.signal ?? []).map((s) => (
-                <span key={`p:${s}`} className="fd-hop"><Badge variant="muted">{t('punch.route')}</Badge><span className="mono">{s}</span></span>
+                <span key={`p:${s}`} className="nd-val"><span className="nd-dot-none" /><span className="nd-note">{t('punch.route')}</span><span className="mono">{s}</span></span>
               ))}
             </div>
           </section>
