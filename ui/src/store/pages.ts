@@ -50,6 +50,8 @@ interface State {
   close: (id: string) => Promise<void>;
   select: (id: string | null) => void;
   reload: (id: string) => void;
+  /** where a native site is now (its tab follows it) */
+  setNow: (id: string, now: { url: string; title: string }) => void;
   /** opens a site through the node at path (framed where there is no native web view) */
   openWeb: (path: string, site: string) => Promise<OpenPage>;
 }
@@ -70,8 +72,9 @@ export const usePages = create<State>((set, get) => ({
   pending: null,
   restored: false,
   open: async (path) => {
-    // one page per node: opening it again shows the one open
-    const have = get().pages.find((p) => p.path === path);
+    // one panel per node: opening it again shows the one open (a site
+    // opened through the node is a page of its own)
+    const have = get().pages.find((p) => p.path === path && p.kind !== 'web');
     if (have) {
       set({ current: have.id });
       return have;
@@ -125,6 +128,11 @@ export const usePages = create<State>((set, get) => ({
   },
   select: (id) => set({ current: id }),
   reload: (id) => set({ pages: get().pages.map((p) => (p.id === id ? { ...p, reload: p.reload + 1 } : p)) }),
+  setNow: (id, now) => {
+    const page = get().pages.find((p) => p.id === id);
+    if (!page || (page.now?.url === now.url && page.now?.title === now.title)) return;
+    set({ pages: get().pages.map((p) => (p.id === id ? { ...p, now } : p)) });
+  },
 }));
 
 // A page that reloads (the window rebuilt) opens again the panels it had:

@@ -155,9 +155,11 @@ function PageList() {
 }
 
 /** A page's name: a panel by its node path, a site by its host and the node. */
-export function pageLabel(p: { kind?: string; path: string; site?: string }): string {
-  if (p.kind !== 'web' || !p.site) return p.path;
-  try { return `${new URL(p.site).host} · ${p.path}`; } catch { return `${p.site} · ${p.path}`; }
+export function pageLabel(p: { kind?: string; path: string; site?: string; now?: { url: string } }): string {
+  // a site is named by where it is now, once its view has said
+  const site = p.now?.url || p.site;
+  if (p.kind !== 'web' || !site) return p.path;
+  try { return `${new URL(site).host} · ${p.path}`; } catch { return `${site} · ${p.path}`; }
 }
 
 // what covers the pages area from the app's own page: a native view hides
@@ -173,6 +175,7 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
   const { t } = useTranslation();
   const area = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState<{ url: string; title: string }>({ url: page.site ?? '', title: '' });
+  const storeNow = usePages((s) => s.setNow);
   const [addr, setAddr] = useState(page.site ?? '');
   const [editing, setEditing] = useState(false);
   const [covered, setCovered] = useState(false);
@@ -213,11 +216,11 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
   useEffect(() => {
     if (!active) return;
     const poll = () => shell.act<{ url: string; title: string }>('web-view-state', { id: page.id })
-      .then((st) => { setNow(st); if (!editing) setAddr(st.url); }).catch(() => undefined);
+      .then((st) => { setNow(st); storeNow(page.id, st); if (!editing) setAddr(st.url); }).catch(() => undefined);
     poll();
     const timer = window.setInterval(poll, 1000);
     return () => window.clearInterval(timer);
-  }, [page.id, active, editing]);
+  }, [page.id, active, editing, storeNow]);
 
   const nav = (op: string, url?: string) => shell.act('web-view-nav', { id: page.id, op, url }).catch(() => undefined);
   const go = () => {
