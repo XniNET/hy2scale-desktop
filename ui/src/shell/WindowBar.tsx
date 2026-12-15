@@ -12,12 +12,13 @@ import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
 import { usePages } from '@/store/pages';
-import { pageLabel } from '@/components/PagesHost';
+import { pageLabel, useClosePage } from '@/components/PagesHost';
 import { useSearchScope } from '@/store/searchScope';
 import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import { inAppWindow, searchKeys, windowClose, windowMaximise, windowMinimise } from './native';
 import { endNav, mainNav, navIcons } from './nav';
+import { NavIcon, useNavBadges } from './navBadges';
 import type { Layout } from './area';
 
 // Windows caption glyphs: thin 10px strokes, as the system draws them.
@@ -69,6 +70,10 @@ interface Props {
  * parts of the bar move the window.
  */
 const PAGE_NAME_MAX = 180;
+// room right of the page's name, past what the areas' names keep for the
+// list mark: its close button, and the mark too once there are two pages
+const PAGE_CLOSE = 6;
+const PAGE_CLOSE_MARKED = 21;
 
 export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
@@ -138,8 +143,11 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   }, [layout, bare, active, heroModes, mac, win]);
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
-  const anyPage = usePages((s) => s.pages.length > 0);
+  const pageCount = usePages((s) => s.pages.length);
+  const anyPage = pageCount > 0;
   const pageNow = usePages((s) => s.pages.find((p) => p.id === s.current));
+  const closePage = useClosePage();
+  const badges = useNavBadges();
   const pages = [...mainNav, ...(anyPage ? ['pages'] : []), ...endNav];
   // Activity shows its sub-page; pressing it again switches to the other.
   const label = (k: string) => (k === 'pages' && pageNow ? pageLabel(pageNow) : t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`));
@@ -154,8 +162,8 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   const [pageW, setPageW] = useState(0);
   useLayoutEffect(() => {
     const own = navRef.current?.querySelector<HTMLElement>('.wb-tab-measure.own');
-    setPageW(own ? Math.min(PAGE_NAME_MAX, Math.ceil(own.offsetWidth)) : 0);
-  }, [pageName, layout]);
+    setPageW(own ? Math.min(PAGE_NAME_MAX, Math.ceil(own.offsetWidth)) + (pageCount > 1 ? PAGE_CLOSE_MARKED : PAGE_CLOSE) : 0);
+  }, [pageName, layout, pageCount]);
   const prev = useRef(active);
   useLayoutEffect(() => {
     const from = prev.current;
@@ -167,6 +175,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     if (!a || !b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const full = nameW + 7 + MARK;
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+    a.style.transition = b.style.transition = 'none';
     const t0 = performance.now();
     let raf = 0;
     const step = (now: number) => {
@@ -175,10 +184,10 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
       b.style.width = `${open}px`;
       a.style.width = `${full - open}px`;
       if (p < 1) raf = requestAnimationFrame(step);
-      else { a.style.width = ''; b.style.width = ''; }
+      else { a.style.width = ''; b.style.width = ''; a.style.transition = b.style.transition = ''; }
     };
     step(t0);
-    return () => { cancelAnimationFrame(raf); a.style.width = ''; b.style.width = ''; };
+    return () => { cancelAnimationFrame(raf); a.style.width = ''; b.style.width = ''; a.style.transition = b.style.transition = ''; };
   }, [active, nameW]);
   // Activity's two sub-pages: the hover menu picks one, and the selected
   // button shows the current one's icon and name.
@@ -211,10 +220,19 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     const button = (
       <button type="button" className={clsx('wb-tab', on && 'active')} onClick={(e) => press(k, e.shiftKey)} data-nav={k} aria-label={t(`nav.${k}`)}
         style={k === 'pages' && pageW ? ({ '--wb-name-w': `${pageW}px` } as React.CSSProperties) : undefined}>
-        {k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />}
+        <NavIcon badge={badges[k]} icon={k === 'activity' ? swap(sub?.key ?? 'activity', <Icon size={16} />) : <Icon size={16} />} />
         <span className="wb-tab-name"><span>
           <span>{k === 'activity' && on ? swap(sub!.key, label(k)) : label(k)}</span>
           {steps && <IconChevronsUpDown size={12} className="wb-tab-mark" />}
+          {k === 'pages' && pageNow && (
+            // a span: a button may not hold another
+            <span role="button" tabIndex={on ? 0 : -1} className="wb-tab-close" aria-label={t('pages.close')} title={t('pages.close')}
+              data-testid="page-close"
+              onClick={(e) => { e.stopPropagation(); closePage(pageNow.id); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); closePage(pageNow.id); } }}>
+              <IconX size={12} />
+            </span>
+          )}
         </span></span>
       </button>
     );

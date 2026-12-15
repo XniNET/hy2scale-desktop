@@ -66,6 +66,15 @@
 .wb-tab:hover{color:var(--text)}
 /* the name's slot opens and closes on one curve: the row's width stays the same */
 .wb-tab-name{display:flex;width:0;overflow:hidden}
+/* the pages tab's width follows the page shown: it grows and shrinks, and the
+   buttons beside it move along (the switch between tabs animates by script) */
+.wb-tab[data-nav=pages].active .wb-tab-name,.wb-tab[data-nav=pages] .wb-tab-name>span{transition:width .28s cubic-bezier(.65,0,.35,1),opacity .2s ease}
+.wb-tab-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:3px;border-radius:50%;color:inherit;opacity:.55;cursor:pointer;transition:opacity .15s ease,background .15s ease}
+.wb-tab-close:hover{opacity:1;background:color-mix(in srgb,currentColor 14%,transparent)}
+/* a navigation icon's small number (open pages, joins to approve) */
+.nav-ico{position:relative;display:inline-flex;flex:none}
+.nav-badge{position:absolute;right:-7px;bottom:-6px;min-width:13px;height:13px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:var(--primary);color:#fff;font-size:9px;font-weight:700;line-height:13px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px var(--surface);pointer-events:none}
+.nav-badge.alert{background:var(--red)}
 .wb-tab-name>span{flex-shrink:0;width:calc(var(--wb-name-w,0px) + 23px);padding-left:7px;display:flex;align-items:center;justify-content:center;gap:3px;opacity:0;transition:opacity .2s ease}
 .wb-tab-mark{flex:none;opacity:.6}
 .wb-tab.active{background:var(--primary-light);color:var(--primary)}

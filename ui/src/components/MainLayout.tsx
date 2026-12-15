@@ -19,6 +19,7 @@ import { endNav, mainNav, navIcons, navPaths } from '@/shell/nav';
 import PagesHost from '@/components/PagesHost';
 import ForwardDialog from '@/components/ForwardDialog';
 import OpenWebDialog from '@/components/OpenWebDialog';
+import { NavIcon, useNavBadges } from '@/shell/navBadges';
 
 export { navPaths };
 
@@ -92,8 +93,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   // nodes' panels open: their area joins the rail
   const anyPage = usePages((s) => s.pages.length > 0);
+  const badges = useNavBadges();
   const navGroups = anyPage ? [...baseGroups, { key: 'pages', items: ['pages'] }] : baseGroups;
-  const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <Icon /> }; };
+  const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <NavIcon icon={<Icon />} badge={badges[k]} /> }; };
   // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);

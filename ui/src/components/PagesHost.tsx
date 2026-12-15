@@ -48,22 +48,26 @@ export default function PagesHost({ shown }: { shown: boolean }) {
   );
 }
 
-/** The shown page's actions in the title bar: load again, close. */
+/** The shown page's action in the title bar: load again (its close is on
+ * the pages tab, useClosePage). */
+/** Closes a page and shows the next one, or the nodes once none is left. */
+export function useClosePage() {
+  const navigate = useNavigate();
+  const close = usePages((s) => s.close);
+  return async (id: string) => {
+    const was = usePages.getState().current;
+    await close(id);
+    if (was !== id) return;
+    const next = usePages.getState().current;
+    navigate(next ? pagePath(next) : '/network');
+  };
+}
+
 function PageActions({ id }: { id: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const reload = usePages((s) => s.reload);
-  const close = usePages((s) => s.close);
   usePageActions('pages', [
     { key: 'reload', icon: <IconRotateCw size={16} />, label: t('pages.reload'), onClick: () => reload(id), testId: 'page-reload' },
-    {
-      key: 'close', icon: <IconX size={16} />, label: t('pages.close'), testId: 'page-close',
-      onClick: async () => {
-        await close(id);
-        const next = usePages.getState().current;
-        navigate(next ? pagePath(next) : '/network');
-      },
-    },
   ]);
   return null;
 }
@@ -131,7 +135,7 @@ function PageList() {
   const navigate = useNavigate();
   const pages = usePages((s) => s.pages);
   const current = usePages((s) => s.current);
-  const close = usePages((s) => s.close);
+  const close = useClosePage();
   return (
     <AreaList page title={t('nav.pages')} count={pages.length} groups={[{
       key: 'pages',
@@ -140,11 +144,7 @@ function PageList() {
         onClick: () => navigate(pagePath(p.id)),
         end: (
           <button type="button" className="wb-icon" aria-label={t('pages.close')} title={t('pages.close')}
-            onClick={async () => {
-              await close(p.id);
-              const next = usePages.getState().current;
-              navigate(next ? pagePath(next) : '/network');
-            }}><IconX size={14} /></button>
+            onClick={() => close(p.id)}><IconX size={14} /></button>
         ),
       })),
     }]} />
