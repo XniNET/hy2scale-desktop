@@ -28,10 +28,12 @@ export function rulesActive(p?: PolicyConfig | null): boolean {
   return (!!set.default && set.default.type !== 'default') || set.rules.some((r) => r.enabled);
 }
 
-/** The name of a mode: the rule mode carrying the member networks only (no
- * rules, or the members way chosen) is the members mode. */
-export function modeKey(m: Mode, members: boolean): string {
-  return m === 'rule' && members ? 'mode.members' : `mode.${m}`;
+/** The name a mode shows: the rule mode by its way (members only, dynamic
+ * rules, full rules), each name saying what it is on its own; without rules
+ * it has no way to choose and is the members mode. */
+export function modeKey(m: Mode, rules: boolean, scope: string): string {
+  if (m !== 'rule') return `mode.${m}`;
+  return rules ? `mode.scope.${scope}` : 'mode.members';
 }
 
 /** Where the user wants the capture to be. */

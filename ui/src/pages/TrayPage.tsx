@@ -28,7 +28,7 @@ export default function TrayPage() {
     <button type="button" key={m} className={clsx('tray-mode', m, cm.mode === m && 'on')}
       disabled={cm.busy || (m === 'global' && !cm.exitable)} onClick={() => cm.press(m)} data-testid={`tray-mode-${m}`}
       title={m === 'global' && !cm.exitable ? t('mode.noExit') : undefined}>
-      {icon}<span>{t(modeKey(m, cm.members))}</span>
+      {icon}<span>{t(modeKey(m, cm.rules, cm.scope))}</span>
     </button>
   );
   const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled })

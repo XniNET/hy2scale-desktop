@@ -120,7 +120,7 @@ export default function Hero() {
       <div className="ov-modes" ref={modesRef}>
         <div className="ov-mode-seg">
           <button type="button" aria-pressed={c.mode === 'rule'} disabled={c.busy} onClick={() => c.press('rule')}>
-            {c.members ? <IconUsers size={15} /> : <IconSplit size={15} />}{t(modeKey('rule', c.members))}
+            {c.members ? <IconUsers size={15} /> : <IconSplit size={15} />}{t(modeKey('rule', c.rules, c.scope))}
           </button>
           <HoverTip label={c.exitable ? undefined : t('mode.noExit')}>
             <button type="button" aria-pressed={c.mode === 'global'} disabled={c.busy || !c.exitable} onClick={() => c.press('global')}>
