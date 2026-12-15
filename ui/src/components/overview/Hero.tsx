@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLayout } from '@/shell/area';
-import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from '@/shell/captureMode';
+import { LANS, SCOPES, modeKey, scopeItem, useCaptureMode, type Mode } from '@/shell/captureMode';
 import { useHeroModes } from '@/store/layout';
 import { useLive } from '@/store/live';
 
@@ -131,7 +131,7 @@ export default function Hero() {
         <ModeDetails mode={c.mode}>
           {c.mode === 'rule' && c.modes && c.rules && (
             <SegmentedControl className="ov-seg" value={c.scope} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
-              items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`) }))} />
+              items={SCOPES.map((s) => scopeItem(t, c, s))} />
           )}
           {c.mode === 'global' && (
             <>

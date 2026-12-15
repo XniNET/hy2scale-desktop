@@ -163,6 +163,7 @@
   "mode.scope.allHint": "Take over all traffic; rules decide where it goes.",
   "mode.scope.dynamic": "Dynamic rules",
   "mode.scope.dynamicHint": "Take over only what the rules can match.",
+  "mode.scope.dynamicFull": "Rules decide without the address ({{rules}}): everything is taken over.",
   "mode.scope.members": "Members only",
   "mode.scope.membersHint": "Take over member networks only.",
   "nav.connections": "Connections",

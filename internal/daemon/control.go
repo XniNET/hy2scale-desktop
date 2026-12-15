@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/netip"
 	"os"
@@ -489,27 +490,104 @@ func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
 	s.CaptureMode = mode.Mode
 	if mode.Mode == engine.CaptureRule {
 		s.Scope = cfg.EffectiveScope()
+		// what the dynamic way would take over, whichever is chosen
+		if dyn := set.Dynamic; dyn != nil {
+			s.DynamicFullBy = drawsAll(dyn, p)
+		} else if s.Scope == engine.ScopeDynamic {
+			s.DynamicFullBy = drawsAll(set, p)
+		}
 	}
 	if !set.Full4 && !set.Full6 {
 		return s
 	}
 	s.Mode = api.ModeFull
+	s.FullBy = fullBy(set, p)
+	return s
+}
+
+// drawsAll: the rules that make set take over all but the local and
+// reserved addresses (a rule ahead keeping the LAN direct leaves those
+// out; it is all the same), none when it does not. A rule that decides
+// without a range of the destination's address (by a country or an ASN,
+// which cannot be turned into ranges, or by nothing of the address) is
+// named.
+func drawsAll(set *capture.Set, p *policy.Config) []api.Cause {
+	if !set.Full4 && !set.Full6 && !mostOf(set.Prefixes) {
+		return nil
+	}
+	var out []api.Cause
+	for _, c := range set.Causes {
+		if r := findRule(p, c.Policy, c.Rule); c.Full || r != nil && !readsRange(r.When, 0) {
+			out = append(out, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
+		}
+	}
+	return out
+}
+
+// mostOf: prefixes cover 97% of IPv4 (all but the private and reserved
+// ranges), or the whole of IPv6's global unicast block.
+func mostOf(prefixes []netip.Prefix) bool {
+	var v4 float64
+	// the first address of IPv6's global unicast block (2 followed by zeros)
+	global := netip.AddrFrom16([16]byte{0x20})
+	for _, pf := range prefixes {
+		if pf.Addr().Is4() {
+			v4 += math.Ldexp(1, 32-pf.Bits())
+		} else if pf.Bits() <= 3 && pf.Contains(global) {
+			return true
+		}
+	}
+	return v4 >= 0.97*math.Ldexp(1, 32)
+}
+
+// readsRange: the condition reads a range of the destination's address
+// (dst_ip, dst_domain); a country or an ASN is no range.
+func readsRange(c *policy.Condition, depth int) bool {
+	if c == nil {
+		return false
+	}
+	if depth > 32 {
+		return true
+	}
+	switch c.Type {
+	case policy.CondMatch:
+		return c.Field == policy.FieldDstIP || c.Field == policy.FieldDstDomain
+	case policy.CondRef:
+		return true
+	}
+	if readsRange(c.Item, depth+1) {
+		return true
+	}
+	for i := range c.Items {
+		if readsRange(&c.Items[i], depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// fullBy: the rules that make set full (none when it is not).
+func fullBy(set *capture.Set, p *policy.Config) []api.Cause {
+	if !set.Full4 && !set.Full6 {
+		return nil
+	}
+	var out []api.Cause
 	add := func(c capture.Cause) {
-		s.FullBy = append(s.FullBy, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
+		out = append(out, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
 	}
 	for _, c := range set.Causes {
 		if c.Full {
 			add(c)
 		}
 	}
-	if len(s.FullBy) == 0 {
+	if len(out) == 0 {
 		for _, c := range set.Causes {
 			if r := findRule(p, c.Policy, c.Rule); r != nil && !readsDst(r.When, 0) {
 				add(c)
 			}
 		}
 	}
-	return s
+	return out
 }
 
 // findRule: rule id of policy set id, at any depth of its flows.

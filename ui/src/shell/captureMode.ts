@@ -36,6 +36,17 @@ export function modeKey(m: Mode, rules: boolean, scope: string): string {
   return rules ? `mode.scope.${scope}` : 'mode.members';
 }
 
+/** One of the rule mode's ways as a choice: the dynamic one greyed out, its
+ * reason told, when the rules make it take over everything. */
+export function scopeItem(t: (k: string, o?: Record<string, unknown>) => string, c: { modes: boolean; dynamicFull: boolean; dynamicWhy: string[] }, s: Scope) {
+  const off = s === 'dynamic' && c.dynamicFull;
+  return {
+    key: s, label: t(`mode.scope.${s}`),
+    tip: off ? t('mode.scope.dynamicFull', { rules: c.dynamicWhy.join('、') }) : t(`mode.scope.${s}Hint`),
+    disabled: off || (!c.modes && s === 'all'),
+  };
+}
+
 /** Where the user wants the capture to be. */
 interface Target { mode: Mode; scope: Scope; lan: Lan; exit: string[] }
 
@@ -165,6 +176,23 @@ export function useCaptureMode() {
     if (intent.settled) { const id = setTimeout(() => tick((v) => v + 1), HOLD); return () => clearTimeout(id); }
   }, [t, reached, expired, intent.settled]);
   const shown = t ?? actual;
+  // rules that decide without the address (a country, say) make the dynamic
+  // way take over everything: it is shown as the full way, and greyed out
+  const dynBy = st?.capture.dynamic_full_by ?? [];
+  const dynamicFull = rules && dynBy.length > 0;
+  const ruleName = (pid?: string, rid?: string) => {
+    const set = doc?.config.policy?.policies.find((s) => s.id === pid);
+    const find = (rs: typeof set extends undefined ? never : NonNullable<typeof set>['rules']): string | undefined => {
+      for (const r of rs ?? []) {
+        if (r.id === rid) return r.name || r.id;
+      }
+      return undefined;
+    };
+    return (set && rid && find(set.rules)) || set?.name || rid || '';
+  };
+  const dynamicWhy = [...new Set(dynBy.map((c) => ruleName(c.policy, c.rule)).filter(Boolean))];
+  const effScope: Scope = shown.scope === 'dynamic' && dynamicFull ? 'all' : shown.scope;
+  const ways = SCOPES.filter((s) => !(dynamicFull && s === 'dynamic'));
 
   const press = (m: Mode) => {
     if (m === 'off') return want({ ...shown, mode: 'off' });
@@ -172,7 +200,7 @@ export function useCaptureMode() {
       // pressing the selected one steps through its ways (without rules
       // the rule mode has none: it carries the members only)
       if (!modes || (m === 'rule' && !rules)) return;
-      const nextScope = SCOPES[(SCOPES.indexOf(shown.scope) + 1) % SCOPES.length];
+      const nextScope = ways[(ways.indexOf(effScope) + 1) % ways.length];
       return want(m === 'rule' ? { ...shown, scope: nextScope } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
     }
     if (m === 'global' && !exitable) return;
@@ -189,7 +217,10 @@ export function useCaptureMode() {
     .catch((e) => toast.error(String((e as Error).message || e)));
 
   return {
-    mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
+    // scope: the way as it works (the dynamic way taking over everything is the full one)
+    mode: shown.mode, scope: effScope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
+    /** the dynamic way takes over everything (rules by country and the like), and the rules that make it */
+    dynamicFull, dynamicWhy,
     /** the rule mode shows as the members mode: no rules, or the members way */
     members: !rules || shown.scope === 'members',
     /** kept for the controls' look; presses are never refused */

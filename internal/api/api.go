@@ -81,6 +81,10 @@ type CaptureSummary struct {
 	GuardInstalled bool   `json:"guard_installed"`
 	// FullBy: the rules that capture a whole family.
 	FullBy []Cause `json:"full_by,omitempty"`
+	// DynamicFullBy: the rules that make the rule mode's dynamic way take
+	// over everything (as full), whatever way is chosen now: a rule that
+	// decides without the destination's address (a country, say).
+	DynamicFullBy []Cause `json:"dynamic_full_by,omitempty"`
 }
 
 // Cause is a rule that adds to the capture set.

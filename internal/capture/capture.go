@@ -115,6 +115,9 @@ type Set struct {
 	Full4, Full6 bool
 	// Causes: the rules that contributed.
 	Causes []Cause
+	// Dynamic: the rule mode's dynamic analysis of the same rules, when
+	// this set is another (full, or members only); nil when this set is it.
+	Dynamic *Set
 }
 
 // Contains reports whether addr (unmapped) is captured.

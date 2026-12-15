@@ -62,7 +62,11 @@ export function SegmentedControl<K extends string = string>({ items, value, onCh
             </span>
           </button>
         );
-        return it.tip ? <HoverTip key={it.key} label={it.tip}>{button}</HoverTip> : button;
+        if (!it.tip) return button;
+        // a disabled button takes no pointer: its tip (why) is on a wrapper
+        return it.disabled
+          ? <HoverTip key={it.key} label={it.tip}><span className="hy-seg-wrap">{button}</span></HoverTip>
+          : <HoverTip key={it.key} label={it.tip}>{button}</HoverTip>;
       })}
     </div>
   );

@@ -163,6 +163,7 @@
   "mode.scope.allHint": "接管全部流量，由规则决定去向。",
   "mode.scope.dynamic": "动态规则",
   "mode.scope.dynamicHint": "只接管规则可能命中的流量。",
+  "mode.scope.dynamicFull": "规则不看目标地址就决定去向（{{rules}}），只能完整接管。",
   "mode.scope.members": "仅成员",
   "mode.scope.membersHint": "只接管成员网络。",
   "nav.connections": "连接",

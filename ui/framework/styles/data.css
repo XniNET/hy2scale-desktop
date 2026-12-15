@@ -34,7 +34,10 @@
 .hy-seg-full button{flex:1 1 0}
 .hy-seg button{position:relative;display:inline-flex;align-items:center;justify-content:center;height:var(--seg-h);padding:0 var(--seg-pad);border:none;border-radius:4px;background:none;color:var(--text-secondary);font:inherit;font-size:var(--seg-font);font-weight:600;white-space:nowrap;cursor:pointer;transition:color .18s ease;-webkit-tap-highlight-color:transparent}
 .hy-seg button:hover:not(:disabled):not(.on){color:var(--text)}
-.hy-seg button:disabled{opacity:.4;cursor:not-allowed}
+.hy-seg button:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
+.hy-seg-wrap{display:inline-flex;cursor:not-allowed}
+.hy-seg-full .hy-seg-wrap{flex:1 1 0}
+.hy-seg-wrap>button{flex:1}
 .hy-seg button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .hy-seg button.on{color:#fff}
 /* --seg-tone: a holder's own colour for the block (default the primary) */

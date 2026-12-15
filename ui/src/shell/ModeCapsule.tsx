@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { HoverCard, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl, Toggle } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
-import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from './captureMode';
+import { LANS, SCOPES, modeKey, scopeItem, useCaptureMode, type Mode } from './captureMode';
 
 type Capture = ReturnType<typeof useCaptureMode>;
 
@@ -104,7 +104,7 @@ function ModePanel({ c }: { c: Capture }) {
       {rules ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(rules ? 'mode.rule' : 'mode.members')}</b>
         {rules ? (
           <SegmentedControl size="sm" value={mode === 'rule' ? scope : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
-            items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`), disabled: !modes && s === 'all' }))} />
+            items={SCOPES.map((s) => scopeItem(t, c, s))} />
         ) : <span>{t('mode.membersHint')}</span>}</div>
     </div>
     <div className={clsx('mode-row', mode === 'global' && 'on', !exitable && 'disabled')}>

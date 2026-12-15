@@ -252,19 +252,39 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	for _, route := range cfg.PacketRoutes {
 		mandatory = append(mandatory, route.Prefix)
 	}
-	an, err := capture.New(p, policy.Direct, capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: mandatory,
-		GeoIP: geo, GeoPlace: place})
+	opts := capture.Options{MaxPrefixes: c.opts.MaxPrefixes, Always: mandatory, GeoIP: geo, GeoPlace: place}
+	an, err := capture.New(p, policy.Direct, opts)
 	if err != nil {
 		return nil, nil, err
+	}
+	// the rule mode's dynamic way of the same rules, when the set taken is
+	// another (the full or members-only way): told in the status, so the
+	// way can be shown as it would work
+	dynamic := func() *capture.Set {
+		if cfg.Capture.Defaults().Mode != engine.CaptureRule || !cfg.RulesActive() || cfg.Policy == nil {
+			return nil
+		}
+		da, err := capture.New(cfg.Policy, policy.Direct, opts)
+		if err != nil {
+			return nil
+		}
+		ds, err := da.Set()
+		if err != nil {
+			return nil
+		}
+		return ds
 	}
 	if cfg.FullCapture() {
 		return an, &capture.Set{Full4: true, Full6: true, Prefixes: []netip.Prefix{
 			netip.PrefixFrom(netip.IPv4Unspecified(), 0), netip.PrefixFrom(netip.IPv6Unspecified(), 0),
-		}}, nil
+		}, Dynamic: dynamic()}, nil
 	}
 	set, err := an.Set()
 	if err != nil {
 		return nil, nil, err
+	}
+	if cfg.MembersOnly() {
+		set.Dynamic = dynamic()
 	}
 	for _, k := range set.Causes {
 		if k.Full {

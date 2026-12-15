@@ -7,7 +7,7 @@ import { patchNetwork, shellAction } from '@/api';
 import { useLive } from '@/store/live';
 import { useNetworks } from '@/hooks/useNetworks';
 import BrandLogo from '@/components/BrandLogo';
-import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from '@/shell/captureMode';
+import { LANS, SCOPES, modeKey, scopeItem, useCaptureMode, type Mode } from '@/shell/captureMode';
 
 /**
  * The tray (menu bar) popover: the connection at a glance, the mode, the
@@ -51,7 +51,7 @@ export default function TrayPage() {
         {cm.mode === 'rule' && cm.modes && cm.rules && (
           <div className="tray-sub">
             <SegmentedControl size="sm" value={cm.scope} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
-              items={SCOPES.map((s) => ({ key: s, label: t(`mode.scope.${s}`), tip: t(`mode.scope.${s}Hint`) }))} />
+              items={SCOPES.map((s) => scopeItem(t, cm, s))} />
           </div>
         )}
         {cm.mode === 'global' && (

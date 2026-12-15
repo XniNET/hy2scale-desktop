@@ -29,6 +29,8 @@ export interface CaptureSummary {
   /** the block guard is in place (as last synced) */
   guard_installed?: boolean;
   full_by?: Cause[];
+  /** the rules that make the dynamic way take over everything, whatever way is chosen */
+  dynamic_full_by?: Cause[];
 }
 
 export interface Traffic {
