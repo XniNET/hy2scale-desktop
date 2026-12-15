@@ -180,14 +180,31 @@ function NativeSite({ page, active }: { page: { id: string; path: string; site?:
 
   // a press on the app's own page takes the keyboard back from the view
   // (on Windows the view is another process's window and keeps it)
+  // only once the page has lost the keyboard (the window's blur), and the
+  // element pressed gets it again afterwards
   useEffect(() => {
     if (!active) return;
+    let lost = !document.hasFocus();
+    const blur = () => { lost = true; };
+    const focus = () => { lost = false; };
     const take = (e: PointerEvent) => {
+      if (!lost) return;
       if (area.current && e.target instanceof Node && area.current.contains(e.target)) return;
-      shell.act('focus-app').catch(() => undefined);
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      shell.act('focus-app').then(() => {
+        lost = false;
+        const el = target?.closest<HTMLElement>('input, textarea, select, button, [tabindex]');
+        if (el && document.activeElement !== el) el.focus();
+      }).catch(() => undefined);
     };
+    window.addEventListener('blur', blur);
+    window.addEventListener('focus', focus);
     document.addEventListener('pointerdown', take, true);
-    return () => document.removeEventListener('pointerdown', take, true);
+    return () => {
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('focus', focus);
+      document.removeEventListener('pointerdown', take, true);
+    };
   }, [active]);
 
   // the app's dialogs and menus over the area
