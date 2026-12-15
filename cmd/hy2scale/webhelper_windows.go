@@ -41,6 +41,7 @@ var (
 
 const (
 	wmSize    = 0x0005
+	wmShow    = 0x0018 // WM_SHOWWINDOW
 	wmApp     = 0x8000
 	webClass  = "hy2scale.web"
 	webReport = `(()=>{let last='';const s=()=>{try{const v=JSON.stringify({u:location.href,t:document.title});if(v!==last){last=v;window.chrome.webview.postMessage(v)}}catch(e){}};addEventListener('DOMContentLoaded',s);addEventListener('load',s);setInterval(s,1500)})();`
@@ -87,6 +88,17 @@ func runWebHelper(args []string) {
 			if c != nil {
 				c.Resize()
 			}
+		case wmShow:
+			// the app shows or hides the window: so does the web view
+			// (it stays hidden otherwise once made in a hidden window)
+			if c != nil {
+				if wp != 0 {
+					c.Show()
+					c.Resize()
+				} else {
+					c.Hide()
+				}
+			}
 		case wmApp:
 			for {
 				select {
@@ -120,8 +132,10 @@ func runWebHelper(args []string) {
 	wc := wndClassEx{WndProc: proc, Instance: uintptr(inst), ClassName: cls}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	wvRegisterClass.Call(uintptr(unsafe.Pointer(&wc)))
-	const wsChild, wsClipChildren = 0x40000000, 0x02000000
-	hwnd, _, err := wvCreateWindow.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsChild|wsClipChildren,
+	// made visible (a web view made in a hidden window stays hidden), 1x1
+	// until the app places it
+	const wsChild, wsVisible, wsClipChildren = 0x40000000, 0x10000000, 0x02000000
+	hwnd, _, err := wvCreateWindow.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsChild|wsVisible|wsClipChildren,
 		0, 0, 1, 1, uintptr(*parent), 0, uintptr(inst), 0)
 	if hwnd == 0 {
 		fmt.Fprintln(os.Stderr, "webview: no window:", err)

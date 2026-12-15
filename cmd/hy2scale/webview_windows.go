@@ -35,6 +35,7 @@ type winWebPage struct {
 	stdin   io.WriteCloser
 	hwnd    uintptr
 	data    string
+	log     *os.File
 	st      webState
 	in      webInsets
 	visible bool
@@ -79,11 +80,16 @@ func (w *winWeb) open(id, proxy, url string) error {
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = os.Stderr
+	// what the view says goes to a log beside its profile
+	os.MkdirAll(filepath.Dir(data), 0o700)
+	logf, _ := os.Create(data + ".log")
+	if logf != nil {
+		cmd.Stderr = logf
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	p := &winWebPage{cmd: cmd, stdin: stdin, data: data, st: webState{URL: url}}
+	p := &winWebPage{cmd: cmd, stdin: stdin, data: data, st: webState{URL: url}, log: logf}
 	ready := make(chan uintptr, 1)
 	go func() {
 		sc := bufio.NewScanner(stdout)
@@ -176,8 +182,11 @@ func (w *winWeb) applyLocked(p *winWebPage) {
 		return
 	}
 	const swpNoActivate = 0x0010
-	wvSetWindowPos.Call(p.hwnd, 0 /* HWND_TOP */, uintptr(x), uintptr(y), uintptr(wd), uintptr(ht), swpNoActivate)
+	r1, _, e1 := wvSetWindowPos.Call(p.hwnd, 0 /* HWND_TOP */, uintptr(x), uintptr(y), uintptr(wd), uintptr(ht), swpNoActivate)
 	wvShowWindow.Call(p.hwnd, 8) // SW_SHOWNA
+	if p.log != nil {
+		fmt.Fprintf(p.log, "place %d,%d %dx%d (dpi %d, client %dx%d): %v %v\n", x, y, wd, ht, dpi, cw, ch, r1, e1)
+	}
 }
 
 func (w *winWeb) place(id string, in webInsets, visible bool) error {
@@ -223,11 +232,15 @@ func (w *winWeb) close(id string) {
 		return
 	}
 	wvShowWindow.Call(p.hwnd, 0)
+	if p.log != nil {
+		p.log.Close()
+	}
 	p.stdin.Close()
 	p.cmd.Process.Kill()
 	// the profile goes with the page, once its browser processes let go
 	go func() {
 		for i := 0; i < 20; i++ {
+			os.Remove(p.data + ".log")
 			if os.RemoveAll(p.data) == nil {
 				return
 			}
