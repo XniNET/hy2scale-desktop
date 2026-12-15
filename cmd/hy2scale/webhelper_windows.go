@@ -20,8 +20,10 @@ import (
 // The web view of a site opened through a node runs in a process of its
 // own (this executable with --webview): a WebView2 with its own profile
 // and its own proxy cannot share the app's process (a second WebView2
-// environment there never starts). The process makes a child window of
-// the app's window, which the app moves, sizes, shows and hides; it takes
+// environment there never starts). The process makes a borderless window
+// owned by the app's window (not a child: a child of another process
+// would share the app's input state and keep its keyboard), which the app
+// moves over its pages area, sizes, shows and hides; it takes
 // commands on stdin and tells the address and title on stdout, a JSON
 // object a line.
 
@@ -42,6 +44,7 @@ var (
 
 const (
 	wmSize    = 0x0005
+	wmMove    = 0x0003
 	wmShow    = 0x0018 // WM_SHOWWINDOW
 	wmApp     = 0x8000
 	wmRelease = wmApp + 1 // give the keyboard to the app's window
@@ -138,10 +141,11 @@ func runWebHelper(args []string) {
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	wvRegisterClass.Call(uintptr(unsafe.Pointer(&wc)))
 	// made visible (a web view made in a hidden window stays hidden), 1x1
-	// until the app places it
-	const wsChild, wsVisible, wsClipChildren = 0x40000000, 0x10000000, 0x02000000
-	hwnd, _, err := wvCreateWindow.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsChild|wsVisible|wsClipChildren,
-		0, 0, 1, 1, uintptr(*parent), 0, uintptr(inst), 0)
+	// off screen until the app places it; owned by the app's window (above
+	// it, minimised with it), no taskbar entry
+	const wsPopup, wsVisible, wsClipChildren, wsExToolWindow = 0x80000000, 0x10000000, 0x02000000, 0x00000080
+	hwnd, _, err := wvCreateWindow.Call(wsExToolWindow, uintptr(unsafe.Pointer(cls)), 0, wsPopup|wsVisible|wsClipChildren,
+		^uintptr(31999), ^uintptr(31999), 1, 1, uintptr(*parent), 0, uintptr(inst), 0)
 	if hwnd == 0 {
 		fmt.Fprintln(os.Stderr, "webview: no window:", err)
 		os.Exit(1)

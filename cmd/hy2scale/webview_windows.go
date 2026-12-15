@@ -25,7 +25,7 @@ var (
 	wvShowWindow     = wvUser32.NewProc("ShowWindow")
 	wvGetClientRect  = wvUser32.NewProc("GetClientRect")
 	wvGetDpiForWnd   = wvUser32.NewProc("GetDpiForWindow")
-	wvSendMessage    = wvUser32.NewProc("SendMessageW")
+	wvClientToScreen = wvUser32.NewProc("ClientToScreen")
 	wvComctl32       = windows.NewLazySystemDLL("comctl32.dll")
 	wvSetSubclass    = wvComctl32.NewProc("SetWindowSubclass")
 	wvDefSubclassPrc = wvComctl32.NewProc("DefSubclassProc")
@@ -144,10 +144,23 @@ func (w *winWeb) open(id, proxy, url string) error {
 // them behind.
 func (w *winWeb) followSize() {
 	w.subProc = windows.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) uintptr {
-		if msg == wmSize {
+		switch msg {
+		case wmSize, wmMove:
 			w.mu.Lock()
 			for _, p := range w.pages {
 				if p.visible {
+					w.applyLocked(p)
+				}
+			}
+			w.mu.Unlock()
+		case wmShow:
+			// the window hidden (to the tray): its views too, which an
+			// owned window is not by itself; shown again: back as they were
+			w.mu.Lock()
+			for _, p := range w.pages {
+				if wp == 0 {
+					wvShowWindow.Call(p.hwnd, 0)
+				} else if p.visible {
 					w.applyLocked(p)
 				}
 			}
@@ -178,12 +191,16 @@ func (w *winWeb) applyLocked(p *winWebPage) {
 	x, y := int32(p.in.L*s), int32(p.in.T*s)
 	cw, ch := rc.R-rc.L, rc.B-rc.T
 	wd, ht := cw-x-int32(p.in.R*s), ch-y-int32(p.in.B*s)
+	// the view is a window of its own: screen coordinates
+	pt := struct{ X, Y int32 }{x, y}
+	wvClientToScreen.Call(parent, uintptr(unsafe.Pointer(&pt)))
 	if wd < 1 || ht < 1 {
 		wvShowWindow.Call(p.hwnd, 0)
 		return
 	}
-	const swpNoActivate = 0x0010
-	r1, _, e1 := wvSetWindowPos.Call(p.hwnd, 0 /* HWND_TOP */, uintptr(x), uintptr(y), uintptr(wd), uintptr(ht), swpNoActivate)
+	// owned: above the app's window already, its z-order untouched
+	const swpNoZOrder, swpNoActivate = 0x0004, 0x0010
+	r1, _, e1 := wvSetWindowPos.Call(p.hwnd, 0, uintptr(pt.X), uintptr(pt.Y), uintptr(wd), uintptr(ht), swpNoZOrder|swpNoActivate)
 	wvShowWindow.Call(p.hwnd, 8) // SW_SHOWNA
 	if p.log != nil {
 		fmt.Fprintf(p.log, "place %d,%d %dx%d (dpi %d, client %dx%d): %v %v\n", x, y, wd, ht, dpi, cw, ch, r1, e1)
@@ -250,22 +267,9 @@ func (w *winWeb) close(id string) {
 	}()
 }
 
-// releaseFocus: the views' windows share the app's input state (child
-// windows of another process): each gives the keyboard to the app's
-// window, waited for, before the app moves it into its own web view.
-func (w *winWeb) releaseFocus() {
-	w.mu.Lock()
-	var hwnds []uintptr
-	for _, p := range w.pages {
-		if p.visible {
-			hwnds = append(hwnds, p.hwnd)
-		}
-	}
-	w.mu.Unlock()
-	for _, h := range hwnds {
-		wvSendMessage.Call(h, wmRelease, 0, 0)
-	}
-}
+// releaseFocus: nothing to give back (the views are windows of their own,
+// with their own input state; a press on the app's window activates it).
+func (w *winWeb) releaseFocus() {}
 
 func (w *winWeb) closeAll() {
 	w.mu.Lock()
