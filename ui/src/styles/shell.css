@@ -404,8 +404,12 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .con-col .win-panel{flex:1;width:auto;border-right:0}
 .con-col:has(.win-panel:empty){display:none}
 .layout-console:not(.col-hidden):has(.win-panel:not(:empty)) .wb-search-bar{display:none}
-/* the column switch: only for an area with a directory */
-.layout-console:not(:has(.win-panel:not(:empty))) .wb-col-toggle{display:none}
+/* the column switch: a tab across the directory's edge, half on each
+   side (on the rail's edge while hidden); only for an area with one */
+.con-main{position:relative}
+.con-col-toggle{position:absolute;top:50%;left:0;z-index:5;width:20px;height:40px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-muted);box-shadow:var(--shadow-tip);cursor:pointer;transition:color .15s,border-color .15s}
+.con-col-toggle:hover{color:var(--primary);border-color:var(--primary)}
+.layout-console:not(:has(.win-panel:not(:empty))) .con-col-toggle{display:none}
 .con-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .layout-console .wb{padding-left:20px}
 .wb-crumbs{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;font-weight:600}

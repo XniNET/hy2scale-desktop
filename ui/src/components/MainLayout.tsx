@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sidebar } from '@hy2scale/ui';
+import { HoverTip, IconChevronLeft, IconChevronRight, Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
 import { pagePath, usePages } from '@/store/pages';
-import { useColumnHidden, useHeroModes, useLayoutStore } from '@/store/layout';
+import { useColumn, useColumnHidden, useHeroModes, useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
 import ClientScrollbar from '@/shell/ClientScrollbar';
@@ -48,6 +48,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const onPages = active === 'pages';
   // the console layout's directory column, hidden or shown per area
   const colHidden = useColumnHidden(active);
+  const setColHidden = useColumn((s) => s.setHidden);
   const pageCurrent = usePages((s) => s.current);
   const go = (k: string) => {
     if (k === 'pages') { if (pageCurrent) navigate(pagePath(pageCurrent)); return; }
@@ -145,6 +146,13 @@ export default function MainLayout({ children }: { children: ReactNode }) {
               <aside className="win-panel" ref={setPanel} data-testid="area-panel" />
             </div>
             <div className="con-main">
+              {/* hides or shows the directory column: a tab on its edge (only for an area with one) */}
+              <HoverTip label={t(colHidden ? "nav.showList" : "nav.hideList")}>
+                <button type="button" className="con-col-toggle" aria-label={t(colHidden ? 'nav.showList' : 'nav.hideList')}
+                  aria-expanded={!colHidden} onClick={() => setColHidden(active, !colHidden)} data-testid="col-toggle">
+                  {colHidden ? <IconChevronRight size={14} /> : <IconChevronLeft size={14} />}
+                </button>
+              </HoverTip>
               <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
               <div className={view === 'topo' ? 'win-content full' : 'win-content'} style={onPages ? { display: 'none' } : undefined}>{page}</div>
               <PagesHost shown={onPages} />
