@@ -39,9 +39,6 @@ export function validRemoteDNS(entry: string): boolean {
   return !!m && HOST.test(m[1]) && (m[2] === undefined || validPort(m[2]));
 }
 
-/** The resolvers the exit mode asks when none are set. */
-export const REMOTE_DNS_DEFAULT = 'one.one.one.one, dns.google';
-
 export const MTU_MIN = 1280;
 export const MTU_MAX = 9000;
 export const MTU_DEFAULT = 1400;

@@ -49,6 +49,11 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	k.openGeoStore() // before the public-services list is restored: it supplies the sources
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
 	manager.SetMembershipSaver(k.saveOverlayMembership)
+	if c != nil {
+		// as an exit, members' DNS is answered with this device's own resolvers
+		// (core has none to fall back to on Windows)
+		manager.SetExitResolvers(c.Engine().OwnResolvers)
+	}
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
 	k.startGeoStore()

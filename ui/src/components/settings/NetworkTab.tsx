@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, FormGroup, FormStack, Input, SegmentedControl, Select, SortableList, Toggle } from '@hy2scale/ui';
 import type { BBRProfile } from '@/api';
 import { getSystem } from '@/api';
-import { MTU_MAX, MTU_MIN, REMOTE_DNS_DEFAULT, validDNS, validRemoteDNS } from './validate';
+import { MTU_MAX, MTU_MIN, validDNS, validRemoteDNS } from './validate';
 import type { NetworkForm, RelayForm } from './forms';
 import { RelayLimit } from './RelayLimit';
 import { DirectPaths } from './DirectPaths';
@@ -38,7 +38,7 @@ export default function NetworkTab({ form, relay, inline }: { form: NetworkForm;
           />
         </FormGroup>
         <FormGroup label={t('settings.dnsRemote')} hint={t('settings.dnsRemoteHint')} error={form.remoteBad ? t('settings.dnsInvalid') : undefined}>
-          {remote.rows.length === 0 && <div className="sys-placeholder mono">{REMOTE_DNS_DEFAULT}</div>}
+          {remote.rows.length === 0 && <div className="sys-placeholder">{t('settings.dnsRemoteDefault')}</div>}
           <SortableList
             items={remote.rows}
             onReorder={remote.set}
