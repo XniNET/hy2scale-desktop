@@ -497,11 +497,13 @@ func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
 			s.DynamicFullBy = drawsAll(set, p)
 		}
 	}
-	if !set.Full4 && !set.Full6 {
+	// full: the whole family, or all but the local and reserved addresses
+	// (a rule ahead keeping the LAN direct leaves those out)
+	if !set.Full4 && !set.Full6 && !mostOf(set.Prefixes) {
 		return s
 	}
 	s.Mode = api.ModeFull
-	s.FullBy = fullBy(set, p)
+	s.FullBy = drawsAll(set, p)
 	return s
 }
 
@@ -566,30 +568,6 @@ func readsRange(c *policy.Condition, depth int) bool {
 	return false
 }
 
-// fullBy: the rules that make set full (none when it is not).
-func fullBy(set *capture.Set, p *policy.Config) []api.Cause {
-	if !set.Full4 && !set.Full6 {
-		return nil
-	}
-	var out []api.Cause
-	add := func(c capture.Cause) {
-		out = append(out, api.Cause{Policy: c.Policy, Path: c.Path, Rule: c.Rule, Reason: c.Reason, Full: true})
-	}
-	for _, c := range set.Causes {
-		if c.Full {
-			add(c)
-		}
-	}
-	if len(out) == 0 {
-		for _, c := range set.Causes {
-			if r := findRule(p, c.Policy, c.Rule); r != nil && !readsDst(r.When, 0) {
-				add(c)
-			}
-		}
-	}
-	return out
-}
-
 // findRule: rule id of policy set id, at any depth of its flows.
 func findRule(p *policy.Config, set, id string) *policy.Rule {
 	if p == nil || id == "" {
@@ -613,36 +591,6 @@ func findRule(p *policy.Config, set, id string) *policy.Rule {
 		}
 	}
 	return nil
-}
-
-// readsDst: the condition looks at the destination address or name (a
-// condition set reference counts as looking: its content is not followed).
-func readsDst(c *policy.Condition, depth int) bool {
-	if c == nil {
-		return false
-	}
-	if depth > 32 {
-		return true
-	}
-	switch c.Type {
-	case policy.CondMatch:
-		switch c.Field {
-		case policy.FieldDstIP, policy.FieldDstDomain, policy.FieldDstGeo, policy.FieldDstASN:
-			return true
-		}
-		return false
-	case policy.CondRef:
-		return true
-	}
-	if readsDst(c.Item, depth+1) {
-		return true
-	}
-	for i := range c.Items {
-		if readsDst(&c.Items[i], depth+1) {
-			return true
-		}
-	}
-	return false
 }
 
 // previewCapture: what a configuration (the File shape, as PUT takes it)
