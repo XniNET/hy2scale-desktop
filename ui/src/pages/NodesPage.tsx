@@ -20,7 +20,7 @@ import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { NodesArt } from '@/components/guide/art';
 import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } from '@/components/nodes/model';
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
-import { useManage } from '@/hooks/useManage';
+import { useRemote } from '@/store/remoteDialog';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
 import GatewayModal from '@/components/gateways/GatewayModal';
@@ -41,7 +41,9 @@ interface EditTarget { editing: Gateway | null; prefill?: Partial<Gateway> | nul
 export default function NodesPage() {
   const { t } = useTranslation();
   const toast = useToast();
-  const { manage } = useManage();
+  const showRemote = useRemote((s) => s.show);
+  // a node's remote dialog; restricted access has no management: what it reaches
+  const remote = (key: string, restricted?: boolean) => showRemote(key, restricted ? 'access' : 'manage');
   const status = useLive((s) => s.status);
   const tree = useLive((s) => s.tree);
   const { data: cfgDoc } = useConfig();
@@ -198,13 +200,13 @@ export default function NodesPage() {
       sortValue: (n) => n.name || null,
       render: (n, meta) => {
         const g = n.gateway;
-        // A node's name opens its own panel (management), as in hy2scale;
-        // the row elsewhere opens its details. Not this device, a member
-        // path, restricted access or a node not connected.
-        const manageable = !n.is_self && n.connected && !n.restricted && !n.key.startsWith('@');
-        const nameEl = manageable ? (
-          <a href="#" className="peer-link peer-name-cell" title={t('nodes.manage')} data-testid={`row-manage-${n.key}`}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); manage(n.key); }}>{n.name}</a>
+        // A node's name opens its remote dialog, as in hy2scale; the row
+        // elsewhere opens its details. Not this device, a member path or a
+        // node not connected.
+        const reachable = !n.is_self && n.connected && !n.key.startsWith('@');
+        const nameEl = reachable ? (
+          <a href="#" className="peer-link peer-name-cell" title={t('remote.open')} data-testid={`row-manage-${n.key}`}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); remote(n.key, n.restricted); }}>{n.name}</a>
         ) : (
           <span className="peer-name-cell" style={n.is_self ? { color: 'var(--primary)' } : undefined}>{n.name}</span>
         );
@@ -401,7 +403,7 @@ export default function NodesPage() {
               if (qpath) selection.toggle(qpath);
             }}
             onOpenDetails={(qpath, anchor) => open(qpath, anchor)}
-            onOpenRemote={(qpath) => manage(qpath)}
+            onOpenRemote={(qpath) => remote(qpath)}
             isReachableAt={reach}
             actions={actionsFor(true)}
             empty={roots.length ? undefined : empty}

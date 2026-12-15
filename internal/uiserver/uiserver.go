@@ -76,6 +76,7 @@ type Server struct {
 
 	panels panels   // nodes' own web panels open in the app (panels.go)
 	webs   webPages // sites opened through a node (webpages.go)
+	remote remotes  // sign-ins to nodes (remote.go)
 }
 
 func random() string {
@@ -190,6 +191,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("/api/v1/events", s.events)
 	mux.HandleFunc("/api/", s.proxy)
 	s.panelRoutes(mux)
+	s.remoteRoutes(mux)
 	s.webRoutes(mux)
 	mux.HandleFunc("GET /shell/info", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Shell.Info()) })
 	mux.HandleFunc("POST /shell/{action}", func(w http.ResponseWriter, r *http.Request) {

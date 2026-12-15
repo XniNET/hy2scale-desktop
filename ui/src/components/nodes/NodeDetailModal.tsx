@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Button, IconButton, IconCopy } from '@hy2scale/ui';
-import { useManage } from '@/hooks/useManage';
-import { useForwardDialog } from '@/store/forwardDialog';
-import { useOpenWeb } from '@/components/OpenWebDialog';
+import { useRemote } from '@/store/remoteDialog';
 import { buildGraph, type GraphEdge } from '@/components/topo/graphModel';
 import { VersionBadge } from './cells';
 import { findEntry, rateUnknown, reachableAt, SELF_KEY, type NodeEntry } from './model';
@@ -41,9 +39,9 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
   for (let i = 1; i < fullPath.length; i++) perHop.push(edgeOf(fullPath[i - 1], fullPath[i])?.segmentLatencyMs ?? -1);
   const totalLat = perHop.some((ms) => ms < 0) ? -1 : perHop.reduce((a, b) => a + b, 0);
   const copyPath = raw.join('/');
-  // a node's own panel (management): not this device, not a member path
+  // a node's remote dialog: not this device, not a member path
   const manageable = !!n && !isSelf && n.connected && !raw[0]?.startsWith('@');
-  const { manage, busy } = useManage(onClose);
+  const remote = (qp: string, restricted?: boolean) => { onClose(); useRemote.getState().show(qp, restricted ? 'access' : 'manage'); };
   const offline = !!n && !isSelf && (!n.connected || totalLat < 0);
 
   const name = n ? n.name : (raw[raw.length - 1] || '');
@@ -60,13 +58,7 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
         {n?.version && <VersionBadge version={n.version} incompatible={n.incompatible} />}
       </span>}
       footer={<>
-        {manageable && (
-          <span title={n?.restricted ? t('nodes.manageRestricted') : undefined}>
-            <Button variant="primary" onClick={() => manage(key)} disabled={!!n?.restricted || busy} data-testid="node-manage">{t('nodes.manage')}</Button>
-          </span>
-        )}
-        {manageable && <Button onClick={() => { onClose(); useOpenWeb.getState().show(key); }} data-testid="node-web">{t('web.open')}</Button>}
-        {manageable && <Button onClick={() => { onClose(); useForwardDialog.getState().show(key); }} data-testid="node-forward">{t('fwd.open')}</Button>}
+        {manageable && <Button variant="primary" onClick={() => remote(key, n?.restricted)} data-testid="node-manage">{t('remote.open')}</Button>}
         <span className="spacer" />
         <Button onClick={onClose}>{t('app.close')}</Button>
       </>}
@@ -101,7 +93,7 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
                   return [
                     <Arrow key={`a${i}`} />,
                     <Hop key={qp} name={gNodes.get(k)?.name || k} ms={perHop[i]} bad={!reach}
-                      onOpen={linked ? () => manage(qp) : undefined} title={linked ? t('nodes.manage') : undefined}
+                      onOpen={linked ? () => remote(qp) : undefined} title={linked ? t('remote.open') : undefined}
                       testId={`detail-hop-${qp}`} />,
                   ];
                 })}

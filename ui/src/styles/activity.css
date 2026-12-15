@@ -106,3 +106,33 @@
 .flow-kind{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:var(--radius-sm);font-size:13px;color:var(--text-secondary);cursor:pointer;flex:none}
 .flow-kind:hover{background:var(--surface-hover);color:var(--text)}
 .flow-kind input{margin:0;flex:none}
+/* a node's remote dialog (components/remote): its two tabs */
+.rd{display:flex;flex-direction:column;gap:16px}
+.rd-manage,.rd-access{display:flex;flex-direction:column;gap:18px}
+.rd-muted{font-size:12.5px;color:var(--text-muted)}
+.rd-ok{font-size:12.5px;color:var(--green)}
+.rd-warn{font-size:12.5px;color:var(--c-orange)}
+.rd-row{display:flex;gap:8px;align-items:center}
+.rd-row .hy-input,.rd-row input{flex:1;min-width:0}
+.rd-signed{display:flex;align-items:center;gap:10px;font-size:13px}
+.rd-signed .spacer{flex:1}
+.rd-signin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.rd-auth-error{grid-column:1/-1;font-size:12.5px;color:var(--red)}
+.rd-locked{display:flex;flex-direction:column;gap:18px;transition:opacity .2s ease}
+.rd-locked.off{opacity:.45;pointer-events:none}
+.rd-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rd-upg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.rd-upg-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:13px}
+.rd-upg-item .rd-muted{min-height:18px;overflow-wrap:anywhere}
+.rd-progress{display:flex;flex-direction:column;gap:6px}
+.rd-open{display:flex;flex-direction:column}
+.rd-open-row{display:flex;align-items:center;gap:10px;min-height:32px;font-size:12.5px;border-bottom:1px solid var(--border-light)}
+.rd-open-row:last-child{border-bottom:none}
+.rd-open-row .spacer{flex:1}
+.rd-kind{width:44px;flex:none;font-size:11.5px;font-weight:600;color:var(--text-muted)}
+.rd-open-main{font:inherit;background:none;border:none;padding:0;color:var(--text);cursor:pointer}
+.rd-open-main:hover{color:var(--primary)}
+.rd-open-to{color:var(--text-secondary)}
+.rd-open-stat{color:var(--text-muted);font-size:11.5px}
+@media(max-width:640px){.rd-signin{grid-template-columns:1fr 1fr}.rd-upg{grid-template-columns:1fr}}
+.rd-word{font-weight:500;font-size:12.5px;color:var(--text-secondary)}

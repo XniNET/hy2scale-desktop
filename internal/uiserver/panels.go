@@ -3,9 +3,7 @@ package uiserver
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +43,8 @@ type panel struct {
 	ln     net.Listener
 	srv    *http.Server
 	secret string
+
+	touch func() // a request through the panel: the node's session goes on
 
 	mu      sync.Mutex
 	key     string // one-time key of URL ("" once used)
@@ -124,10 +124,8 @@ func (s *Server) panelRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusNotFound, errors.New("no such panel"))
 			return
 		}
-		// hy2scale's sign-in takes the password's SHA-256, as its page sends it
-		sum := sha256.Sum256([]byte(req.Password))
-		in, _ := json.Marshal(map[string]string{"username": req.Username, "password": hex.EncodeToString(sum[:])})
-		tok, err := p.token(r.Context(), "/scale/api/login", in)
+		// the sign-in is this device's to the node (remote.go): the dialog shares it
+		rs, err := s.passwordSession(r.Context(), p.Path, req.Username, req.Password)
 		var se *statusError
 		if errors.As(err, &se) {
 			writeErr(w, se.code, errors.New(se.msg))
@@ -137,7 +135,7 @@ func (s *Server) panelRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
-		writeJSON(w, map[string]string{"url": p.entry + "#tok=" + url.QueryEscape(tok)})
+		writeJSON(w, map[string]string{"url": p.entry + "#tok=" + url.QueryEscape(rs.token)})
 	})
 	mux.HandleFunc("POST /panels/close", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -189,13 +187,20 @@ func (s *Server) openPanel(ctx context.Context, path string) (*panel, error) {
 	p.Home = "http://" + ln.Addr().String() + p.base + "/"
 	p.srv = &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second}
 	go p.srv.Serve(ln)
-	// signed in already when the node trusts this device; the token is
-	// handed to the panel in the address's fragment (never sent)
-	if tok, err := p.token(ctx, "/scale/api/relay-passthrough-token", nil); err == nil {
-		p.URL = p.entry + "#tok=" + url.QueryEscape(tok)
+	// signed in already: this device's session with the node (remote.go),
+	// else the node's trust in this device; the token is handed to the
+	// panel in the address's fragment (never sent)
+	rs := s.remote.get(path)
+	if rs == nil {
+		rs, _ = s.trustSession(ctx, path)
+	}
+	if rs != nil {
+		p.URL = p.entry + "#tok=" + url.QueryEscape(rs.token)
 	} else {
 		p.URL, p.Login = p.entry, true
 	}
+	// the panel in use keeps the session alive
+	p.touch = func() { s.remote.touch(path) }
 	s.panels.mu.Lock()
 	if s.panels.open == nil {
 		s.panels.open = map[string]*panel{}
@@ -246,45 +251,6 @@ type statusError struct {
 
 func (e *statusError) Error() string { return fmt.Sprintf("%d %s", e.code, e.msg) }
 
-// token POSTs body to the node's remotePath over one management stream
-// and returns the "token" of its answer; a refusal is a *statusError.
-func (p *panel) token(ctx context.Context, remotePath string, body []byte) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	conn, err := p.daemon.Upgrade(ctx, "/v1/manage?path="+url.QueryEscape(p.Path), manageUpgrade)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(dl)
-	}
-	req, _ := http.NewRequest(http.MethodPost, "http://"+panelHost+remotePath, strings.NewReader(string(body)))
-	req.Host = panelHost
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Hy2scale-Proxy", "true")
-	req.Close = true
-	if err := req.Write(conn); err != nil {
-		return "", err
-	}
-	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode != http.StatusOK {
-		return "", &statusError{resp.StatusCode, strings.TrimSpace(string(b))}
-	}
-	var out struct {
-		Token string `json:"token"`
-	}
-	if json.Unmarshal(b, &out) != nil || out.Token == "" {
-		return "", errors.New("no token in the node's answer")
-	}
-	return out.Token, nil
-}
-
 // remotePath: where a request to the panel's server goes on the node
 // (the panel's base is the node's /scale).
 func (p *panel) remotePath(escaped string) string {
@@ -334,6 +300,9 @@ var hopHeaders = map[string]bool{"connection": true, "proxy-connection": true, "
 func ownCookie(name string) bool { return name == cookieName || strings.HasPrefix(name, panelCookie) }
 
 func (p *panel) forward(w http.ResponseWriter, r *http.Request) {
+	if p.touch != nil {
+		p.touch()
+	}
 	dial, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	conn, err := p.daemon.Upgrade(dial, "/v1/manage?path="+url.QueryEscape(p.Path), manageUpgrade)
 	cancel()

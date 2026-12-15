@@ -1,9 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { Modal, Button } from '@hy2scale/ui';
-import { useManage } from '@/hooks/useManage';
-import { useForwardDialog } from '@/store/forwardDialog';
-import { useOpenWeb } from '@/components/OpenWebDialog';
+import { useRemote } from '@/store/remoteDialog';
 import { fmtSince } from '@/utils/time';
 import { latencyClass } from '@/utils/latency';
 import { VersionBadge } from '@/components/nodes/cells';
@@ -40,7 +38,7 @@ function sendLabel(t: (k: string) => string, send: string): string {
  */
 export default function GatewayDetailModal({ open, onClose, animateFrom, row, onRetry, onEdit }: Props) {
   const { t } = useTranslation();
-  const { manage, busy } = useManage(onClose);
+  const remote = (p: string, restr?: boolean) => { onClose(); useRemote.getState().show(p, restr ? 'access' : 'manage'); };
   if (!row) return <Modal open={open} onClose={onClose} title="">{null}</Modal>;
   const { cfg, st } = row;
   const up = isConnected(row);
@@ -67,13 +65,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
       </span>}
       footer={<>
         {canRetry && <Button variant="primary" onClick={() => onRetry(row)} data-testid="gateway-retry">{t('gateways.retry')}</Button>}
-        {up && (
-          <span title={restricted ? t('nodes.manageRestricted') : undefined}>
-            <Button variant="primary" onClick={() => manage(root)} disabled={restricted || busy} data-testid="gateway-manage">{t('nodes.manage')}</Button>
-          </span>
-        )}
-        {up && <Button onClick={() => { onClose(); useOpenWeb.getState().show(root); }} data-testid="gateway-web">{t('web.open')}</Button>}
-        {up && <Button onClick={() => { onClose(); useForwardDialog.getState().show(root); }} data-testid="gateway-forward">{t('fwd.open')}</Button>}
+        {up && <Button variant="primary" onClick={() => remote(root, restricted)} data-testid="gateway-manage">{t('remote.open')}</Button>}
         <Button data-testid="gateway-edit" onClick={(ev) => {
           const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
           onEdit(row, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -106,7 +98,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
             <Hop name={t('net.thisDevice')} kind="app" />
             <Arrow />
             <Hop name={root} ms={up ? st?.latency_ms : undefined} bad={!up && !cfg.disabled}
-              onOpen={up && !restricted ? () => manage(root) : undefined} title={up && !restricted ? t('nodes.manage') : undefined} />
+              onOpen={up ? () => remote(root, restricted) : undefined} title={up ? t('remote.open') : undefined} />
           </div>
         </section>
 
