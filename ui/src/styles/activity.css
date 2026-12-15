@@ -52,15 +52,15 @@
 .fd-hop.dest{border-style:dashed}
 /* a node's details: the way, its addresses and exits as text, no boxes;
    a latency on its name's baseline */
-.nd-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-size:13px}
-.nd-route{gap:4px 8px}
-.nd-line.muted,.nd-val.muted{color:var(--text-muted)}
-.nd-hop{display:inline-flex;align-items:baseline;gap:5px;font-weight:600;color:var(--text)}
-.nd-hop.app{font-weight:500;color:var(--text-secondary)}
-.nd-hop.bad{color:var(--red)}
-.fd button.nd-hop.link .nd-name{text-decoration:underline dotted color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
-.fd button.nd-hop.link:hover .nd-name{color:var(--primary);text-decoration-color:currentColor}
-.nd-sep{color:var(--text-muted);font-weight:400}
+.nd-val.muted{color:var(--text-muted)}
+/* an exit's line: its family, a flag's place (kept when there is none), the address */
+.nd-fam{width:32px;flex:none;font-size:11.5px;color:var(--text-muted)}
+.nd-flag{display:inline-flex;width:18px;flex:none}
+/* a hop's box: its name and latency one group, on one baseline */
+.nd-hop-in{display:inline-flex;align-items:baseline;gap:5px}
+.fd-hop.app{color:var(--text-secondary)}
+.fd-hop.link{transition:border-color .15s ease,color .15s ease}
+.fd button.fd-hop.link:hover{border-color:var(--primary);color:var(--primary)}
 .nd-ms{font-family:var(--mono);font-size:11px;font-weight:600}
 .nd-note{font-size:11px;color:var(--text-muted)}
 .nd-list{display:flex;flex-direction:column;gap:3px}

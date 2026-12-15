@@ -102,7 +102,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
             {t('nodes.detail.path')}
             {up && <AccessBadges t={t} restricted={restricted} punched={!!st?.punched} nodeOnly={!!st?.node_only} />}
           </div>
-          <div className="nd-line nd-route" data-testid="detail-path">
+          <div className="fd-route" data-testid="detail-path">
             <Hop name={t('net.thisDevice')} kind="app" />
             <Arrow />
             <Hop name={root} ms={up ? st?.latency_ms : undefined} bad={!up && !cfg.disabled}

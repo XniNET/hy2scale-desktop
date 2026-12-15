@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import clsx from 'clsx';
-import { toast } from '@hy2scale/ui';
+import { IconChevronRight, toast } from '@hy2scale/ui';
 import { copyToClipboard } from '@/utils/clipboard';
-import { PublicIP } from '@/components/geo/CountryFlag';
+import { IPFlag } from '@/components/geo/CountryFlag';
 import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
 import type { EgressIP } from '@/api';
@@ -42,7 +42,7 @@ export function MetaRow({ t, label, value, shown }: { t: TFunction; label: strin
 }
 
 /** Between two hops. */
-export const Arrow = () => <span className="nd-sep" aria-hidden="true">›</span>;
+export const Arrow = () => <IconChevronRight size={14} className="fd-arrow" />;
 
 /**
  * A hop of the way, as text: a node's name (with its own latency, if
@@ -52,8 +52,9 @@ export const Arrow = () => <span className="nd-sep" aria-hidden="true">›</span
 export function Hop({ name, ms, bad, onOpen, title, testId, kind = 'node' }: {
   name: ReactNode; ms?: number; bad?: boolean; onOpen?: () => void; title?: string; testId?: string; kind?: 'node' | 'app';
 }) {
-  const body = <><span className="nd-name">{name}</span>{ms !== undefined && ms > 0 && <small className={clsx('nd-ms', latencyClass(ms))}>{Math.round(ms)}ms</small>}</>;
-  const cls = clsx('nd-hop', kind, bad && 'bad', onOpen && 'link');
+  // the name and its latency as one group in the box, on one baseline
+  const body = <span className="nd-hop-in"><span className="nd-name">{name}</span>{ms !== undefined && ms > 0 && <small className={clsx('nd-ms', latencyClass(ms))}>{Math.round(ms)}ms</small>}</span>;
+  const cls = clsx('fd-hop', kind, bad && 'bad', onOpen && 'link');
   return onOpen
     ? <button type="button" className={cls} title={title} onClick={onOpen} data-testid={testId}>{body}</button>
     : <span className={cls} data-testid={testId}>{body}</span>;
@@ -61,20 +62,23 @@ export function Hop({ name, ms, bad, onOpen, title, testId, kind = 'node' }: {
 
 /** Where the node's traffic leaves: its flag and address per family, as text. */
 export function EgressChips({ t, egress, probed }: { t: TFunction; egress?: Egress; probed?: boolean }) {
-  if (egress == null) return <div className="nd-line muted">{t('nodes.egressUnknown')}</div>;
+  if (egress == null) return <div className="nd-list"><span className="nd-val muted">{t('nodes.egressUnknown')}</span></div>;
   const fam = (f: EgressIP | null | undefined, k: string) => {
     if (f == null) return null;
     if (!f.ok) return <span key={k} className="nd-val bad">{k === 'ipv4' ? 'IPv4' : 'IPv6'} · {t('iface.unavailable')}</span>;
     if (!f.ip) return null;
     return (
       <button key={k} type="button" className="nd-val" onClick={() => copyValue(t, String(f.ip))}>
-        <PublicIP ip={String(f.ip)} />
+        <span className="nd-fam">{k === 'ipv4' ? 'IPv4' : 'IPv6'}</span>
+        <span className="nd-flag"><IPFlag addr={String(f.ip)} /></span>
+        <span className="mono">{String(f.ip)}</span>
         {probed && <small className="nd-note">{t('nodes.egressProbed')}</small>}
       </button>
     );
   };
   const vals = [fam(egress.ipv4, 'ipv4'), fam(egress.ipv6, 'ipv6')].filter(Boolean);
-  return <div className="nd-line">{vals.length ? vals : <span className="nd-val muted">—</span>}</div>;
+  // one family a line
+  return <div className="nd-list">{vals.length ? vals : <span className="nd-val muted">—</span>}</div>;
 }
 
 /** How this device reaches it: words after the way's label, a dot between. */

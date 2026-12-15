@@ -113,7 +113,9 @@
 .wb-search>svg,.wb-search>kbd{flex-shrink:0}
 .wb-search kbd,.palette-q kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text-muted)}
 .wb .hy-prefs-btn,.wb .prefs-btn{height:30px}
-.wb-caps{display:flex;align-self:stretch;margin:0 -10px 0 4px}
+/* the window's buttons close to the bar's last action (their glyph sits
+   in the middle of a 46px button) */
+.wb-caps{display:flex;align-self:stretch;margin:0 -10px 0 -8px}
 .wb-caps button{width:46px;border:none;background:none;color:var(--text-secondary);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .wb-caps button:hover{background:var(--surface-hover);color:var(--text)}
 .wb-caps button.close:hover{background:#e81123;color:#fff}
