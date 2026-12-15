@@ -106,6 +106,8 @@
   "mode.scope.allHint": "Take over all traffic; rules decide where it goes.",
   "mode.scope.dynamic": "Dynamic",
   "mode.scope.dynamicHint": "Take over only what the rules can match.",
+  "mode.scope.members": "Members",
+  "mode.scope.membersHint": "Take over member networks only.",
   "nav.connections": "Connections",
   "nav.gateways": "Gateways",
   "nav.groupNetwork": "Routing",

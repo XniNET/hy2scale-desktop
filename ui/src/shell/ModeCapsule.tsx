@@ -18,16 +18,16 @@ type Capture = ReturnType<typeof useCaptureMode>;
 export default function ModeCapsule() {
   const { t } = useTranslation();
   const c = useCaptureMode();
-  const { mode, scope, exit, modes, rules, exitable, busy, press } = c;
+  const { mode, scope, exit, modes, members, exitable, busy, press } = c;
 
   const seg = (m: Mode, icon: React.ReactNode, sub?: string) => {
     const on = mode === m;
     const disabled = m === 'global' && !exitable;
     return (
       <button type="button" className={clsx('mode-seg', m, on && 'on')} disabled={disabled || busy} onClick={() => press(m)}
-        aria-label={t(modeKey(m, rules))} data-testid={`mode-${m}`}>
+        aria-label={t(modeKey(m, members))} data-testid={`mode-${m}`}>
         {icon}
-        {on && <span className="mode-name">{t(modeKey(m, rules))}</span>}
+        {on && <span className="mode-name">{t(modeKey(m, members))}</span>}
         {on && sub && <span className="mode-sub">{sub}</span>}
       </button>
     );
@@ -38,7 +38,7 @@ export default function ModeCapsule() {
       <div className="mode-wrap" data-nodrag>
         <div className={clsx('mode-capsule', busy && 'busy')} data-testid="mode-capsule">
           {seg('off', <IconPower size={14} />)}
-          {seg('rule', rules ? <IconSplit size={14} /> : <IconUsers size={14} />, modes && rules ? t(`mode.scope.${scope}`) : undefined)}
+          {seg('rule', members ? <IconUsers size={14} /> : <IconSplit size={14} />, modes && !members ? t(`mode.scope.${scope}`) : undefined)}
           {seg('global', <IconGlobe size={14} />, mode === 'global' ? exit.join(', ') : undefined)}
         </div>
       </div>
@@ -53,11 +53,11 @@ export default function ModeCapsule() {
 export function ModeButton() {
   const { t } = useTranslation();
   const c = useCaptureMode();
-  const Icon = c.mode === 'global' ? IconGlobe : c.mode === 'rule' ? (c.rules ? IconSplit : IconUsers) : IconPower;
+  const Icon = c.mode === 'global' ? IconGlobe : c.mode === 'rule' ? (c.members ? IconUsers : IconSplit) : IconPower;
   return (
     <HoverCard className="mode-card" side="right" content={<ModePanel c={c} />}>
       <button type="button" className={clsx('mode-orb', c.mode, c.busy && 'busy')} disabled={c.busy} onClick={c.toggle}
-        aria-label={t(modeKey(c.mode, c.rules))} data-testid="mode-orb">
+        aria-label={t(modeKey(c.mode, c.members))} data-testid="mode-orb">
         <Icon size={17} />
       </button>
     </HoverCard>
@@ -67,7 +67,7 @@ export function ModeButton() {
 /** The precise choices: mode and its ways, the global exit, networks, loss behaviour. */
 function ModePanel({ c }: { c: Capture }) {
   const { t } = useTranslation();
-  const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss } = c;
+  const { mode, scope, lan, exit, modes, rules, members, exitable, paths, onLoss, press, choose, setOnLoss } = c;
   const qc = useQueryClient();
   const { data: nets = [] } = useNetworks();
   const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {});
@@ -77,7 +77,7 @@ function ModePanel({ c }: { c: Capture }) {
       <IconPower size={16} /><div className="mode-row-text"><b>{t('mode.off')}</b><span>{t('mode.offHint')}</span></div>
     </div>
     <div className={clsx('mode-row', mode === 'rule' && 'on')} onClick={rules ? undefined : () => choose({ mode: 'rule' })}>
-      {rules ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(modeKey('rule', rules))}</b>
+      {members ? <IconUsers size={16} /> : <IconSplit size={16} />}<div className="mode-row-text"><b>{t(modeKey('rule', members))}</b>
         {rules ? (
           <div className="mode-chips">
             {SCOPES.map((s) => (

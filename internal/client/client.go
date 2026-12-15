@@ -236,7 +236,8 @@ func (c *Client) PreviewCapture(cfg *engine.Config) (*capture.Set, error) {
 // analyze computes the capture analysis of cfg's policy.
 func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, error) {
 	p := cfg.Policy
-	if p == nil {
+	if p == nil || cfg.MembersOnly() {
+		// nothing drawn in by the rules: no prefixes, no names' hosts
 		p = policy.NewConfig()
 	}
 	geo, place := c.eng.GeoIP(), c.eng.GeoPlace()
@@ -845,6 +846,10 @@ func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error 
 	swapped = true
 	c.an.Store(an)
 	c.extra = nil
+	if cfg.MembersOnly() {
+		// the names' routes the rules wanted go with them, not at their TTL
+		c.hosts.clear()
+	}
 	if active {
 		if err := c.applyLocked("reload", false); err != nil {
 			return rollback(fmt.Errorf("reload: finalize capture routes: %w", err))

@@ -88,3 +88,11 @@ func (h *hostRoutes) expire() bool {
 	}
 	return gone
 }
+
+// clear drops every route (nothing the rules send elsewhere is taken over
+// any more).
+func (h *hostRoutes) clear() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clear(h.m)
+}

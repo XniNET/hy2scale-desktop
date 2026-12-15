@@ -16,6 +16,7 @@ const (
 	CaptureGlobal = "global"
 	ScopeDynamic  = "dynamic"
 	ScopeAll      = "all"
+	ScopeMembers  = "members"
 	LANDirect     = "direct"
 	LANExit       = "exit"
 )
@@ -48,12 +49,21 @@ func (c *Config) FullCapture() bool {
 	return capture.Mode == CaptureGlobal || capture.Scope == ScopeAll && c.RulesActive()
 }
 
-// EffectiveScope is the rule mode's scope in effect: dynamic without rules.
+// EffectiveScope is the rule mode's scope in effect: the member networks
+// only without rules, whatever the scope chosen.
 func (c *Config) EffectiveScope() string {
 	if !c.RulesActive() {
-		return ScopeDynamic
+		return ScopeMembers
 	}
 	return c.Capture.Defaults().Scope
+}
+
+// MembersOnly reports whether the rule mode takes over nothing but the
+// member networks: no rules in effect, or the members scope chosen while
+// there are (the rules still decide what comes in, nothing more is drawn).
+func (c *Config) MembersOnly() bool {
+	capture := c.Capture.Defaults()
+	return capture.Mode == CaptureRule && (capture.Scope == ScopeMembers || !c.RulesActive())
 }
 
 // RulesActive reports whether the rules can send a flow anywhere but the
@@ -85,7 +95,7 @@ func (capture CaptureConfig) Validate() error {
 	switch {
 	case capture.Mode != CaptureRule && capture.Mode != CaptureGlobal:
 		return fmt.Errorf("capture.mode: unknown mode %q", capture.Mode)
-	case capture.Scope != ScopeDynamic && capture.Scope != ScopeAll:
+	case capture.Scope != ScopeDynamic && capture.Scope != ScopeAll && capture.Scope != ScopeMembers:
 		return fmt.Errorf("capture.scope: unknown scope %q", capture.Scope)
 	case capture.LAN != LANDirect && capture.LAN != LANExit:
 		return fmt.Errorf("capture.lan: unknown mode %q", capture.LAN)

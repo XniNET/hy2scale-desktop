@@ -220,7 +220,7 @@ export interface Config {
  */
 export interface CaptureMode {
   mode?: 'rule' | 'global';
-  scope?: 'dynamic' | 'all';
+  scope?: 'members' | 'dynamic' | 'all';
   exit?: string[];
   lan?: 'direct' | 'exit';
 }

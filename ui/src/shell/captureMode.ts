@@ -10,7 +10,8 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { memberExits } from '@/components/network/members';
 
 export type Mode = 'off' | 'rule' | 'global';
-export const SCOPES = ['dynamic', 'all'] as const;
+// the rule mode's ways: members only, what the rules may match, everything
+export const SCOPES = ['members', 'dynamic', 'all'] as const;
 export const LANS = ['direct', 'exit'] as const;
 type Scope = (typeof SCOPES)[number];
 type Lan = (typeof LANS)[number];
@@ -27,9 +28,10 @@ export function rulesActive(p?: PolicyConfig | null): boolean {
   return (!!set.default && set.default.type !== 'default') || set.rules.some((r) => r.enabled);
 }
 
-/** The name of a mode: the rule mode without rules is the members mode. */
-export function modeKey(m: Mode, rules: boolean): string {
-  return m === 'rule' && !rules ? 'mode.members' : `mode.${m}`;
+/** The name of a mode: the rule mode carrying the member networks only (no
+ * rules, or the members way chosen) is the members mode. */
+export function modeKey(m: Mode, members: boolean): string {
+  return m === 'rule' && members ? 'mode.members' : `mode.${m}`;
 }
 
 /** Where the user wants the capture to be. */
@@ -165,10 +167,11 @@ export function useCaptureMode() {
   const press = (m: Mode) => {
     if (m === 'off') return want({ ...shown, mode: 'off' });
     if (m === shown.mode) {
-      // pressing the selected one switches its way of working (the members
-      // mode has none)
+      // pressing the selected one steps through its ways (without rules
+      // the rule mode has none: it carries the members only)
       if (!modes || (m === 'rule' && !rules)) return;
-      return want(m === 'rule' ? { ...shown, scope: shown.scope === 'dynamic' ? 'all' : 'dynamic' } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
+      const nextScope = SCOPES[(SCOPES.indexOf(shown.scope) + 1) % SCOPES.length];
+      return want(m === 'rule' ? { ...shown, scope: nextScope } : { ...shown, lan: shown.lan === 'direct' ? 'exit' : 'direct' });
     }
     if (m === 'global' && !exitable) return;
     want({ ...shown, mode: m, exit: shown.exit.length ? shown.exit : paths.slice(0, 1) });
@@ -185,6 +188,8 @@ export function useCaptureMode() {
 
   return {
     mode: shown.mode, scope: shown.scope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
+    /** the rule mode shows as the members mode: no rules, or the members way */
+    members: !rules || shown.scope === 'members',
     /** kept for the controls' look; presses are never refused */
     busy: false,
     onLoss: (doc?.config.tun.on_loss || 'block') as 'block' | 'open',

@@ -106,6 +106,8 @@
   "mode.scope.allHint": "接管全部流量，由规则决定去向。",
   "mode.scope.dynamic": "动态",
   "mode.scope.dynamicHint": "只接管规则可能命中的流量。",
+  "mode.scope.members": "成员",
+  "mode.scope.membersHint": "只接管成员网络。",
   "nav.connections": "连接",
   "nav.gateways": "网关",
   "nav.groupNetwork": "路由",
