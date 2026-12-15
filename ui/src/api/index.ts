@@ -1,7 +1,7 @@
 import { daemon, shell } from './client';
 import type {
   DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, MemberRelayMode, RelayBudget, RelayUsage,
-  Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Forward, ForwardKind, Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -83,3 +83,9 @@ export const getShellInfo = () => shell.info<ShellInfo>();
 export const shellAction = shell.act;
 export * from './policy';
 export * from './quality';
+
+export const getForwards = () => daemon.get<Forward[]>('/forwards');
+/** Opens a port on this device whose connections leave through path (port 0: any). */
+export const openForward = (path: string, kind: ForwardKind, target: string, port: number) =>
+  daemon.post<Forward>('/forwards', { path, kind, target, port });
+export const closeForward = (id: string) => daemon.del<void>(`/forwards/${encodeURIComponent(id)}`);

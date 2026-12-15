@@ -218,5 +218,20 @@
   "pages.password": "비밀번호",
   "pages.badCredentials": "사용자 이름 또는 비밀번호가 틀렸습니다.",
   "nav.hideList": "목록 숨기기",
-  "nav.showList": "목록 보기"
+  "nav.showList": "목록 보기",
+  "fwd.open": "포워딩",
+  "fwd.title": "포워딩 · {{node}}",
+  "fwd.kind": "유형",
+  "fwd.proxy": "프록시",
+  "fwd.proxyHint": "이 기기의 HTTP 프록시로, 이 노드를 거쳐 나갑니다.",
+  "fwd.target": "대상",
+  "fwd.port": "로컬 포트",
+  "fwd.portAuto": "자동",
+  "fwd.create": "열기",
+  "fwd.listen": "로컬 주소",
+  "fwd.via": "경유",
+  "fwd.conns": "연결",
+  "fwd.traffic": "트래픽",
+  "fwd.none": "포워딩 없음",
+  "fwd.close": "닫기"
 }

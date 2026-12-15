@@ -677,3 +677,14 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .wel-btn.danger{background:var(--danger,#ef4444);border-color:transparent;color:#fff}
 .wel-btn.danger:hover:not(:disabled){filter:brightness(1.06);color:#fff}
 .wel-btn.danger.wel-progress.wel-progress{background:linear-gradient(90deg,var(--danger,#ef4444) 0 calc(var(--p,0) * 100%),color-mix(in srgb,var(--danger,#ef4444) 40%,var(--surface)) calc(var(--p,0) * 100%))}
+
+/* the forwards dialog (ForwardDialog) */
+.fwd-form{display:flex;align-items:flex-end;gap:12px}
+.fwd-form .hy-form-group{flex:1;margin:0}
+.fwd-list{margin-top:18px;border-top:1px solid var(--border-light);padding-top:12px;max-height:260px;overflow:auto}
+.fwd-list table{width:100%;border-collapse:collapse;font-size:12.5px}
+.fwd-list th{text-align:left;font-weight:600;color:var(--text-muted);padding:4px 8px}
+.fwd-list td{padding:6px 8px;border-top:1px solid var(--border-light);white-space:nowrap}
+.fwd-list tr.here td{background:var(--surface-hover)}
+.fwd-listen{border:none;background:none;padding:0;color:var(--primary);cursor:pointer;font-size:inherit}
+.fwd-none{color:var(--text-muted);font-size:13px;padding:6px 0}

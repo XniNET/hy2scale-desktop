@@ -4,6 +4,7 @@ import { Modal, Button, Badge, DetailGrid } from '@hy2scale/ui';
 import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
 import { useManage } from '@/hooks/useManage';
+import { useForwardDialog } from '@/store/forwardDialog';
 import { fmtSince } from '@/utils/time';
 import { egressLines, VersionBadge } from '@/components/nodes/cells';
 import { addressInUse, addressLines, gatewayStateCell, lastError, retryIn, type GatewayRow } from './rows';
@@ -87,6 +88,10 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         <>
           <span className="spacer" />
           {canRetry && <Button onClick={() => row && onRetry(row)} data-testid="gateway-retry">{t('gateways.retry')}</Button>}
+          {row?.st?.connected && !row.cfg.disabled && (
+            <Button onClick={() => { onClose(); useForwardDialog.getState().show(row.st?.actual || row.cfg.name); }}
+              data-testid="gateway-forward">{t('fwd.open')}</Button>
+          )}
           {row?.st?.connected && !row.cfg.disabled && (
             <span title={row.st.mode === 'restricted' ? t('nodes.manageRestricted') : undefined}>
               <Button onClick={() => manage(row.st?.actual || row.cfg.name)} disabled={row.st.mode === 'restricted' || busy}

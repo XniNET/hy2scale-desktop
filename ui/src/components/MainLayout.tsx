@@ -17,6 +17,7 @@ import { ModeButton } from '@/shell/ModeCapsule';
 import { LayoutContext } from '@/shell/area';
 import { endNav, mainNav, navIcons, navPaths } from '@/shell/nav';
 import PagesHost from '@/components/PagesHost';
+import ForwardDialog from '@/components/ForwardDialog';
 
 export { navPaths };
 
@@ -160,6 +161,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
           </div>
         )}
         <AnimatePresence>{palette && <SearchPalette key="palette" onClose={() => setPalette(false)} />}</AnimatePresence>
+        <ForwardDialog />
       </div>
     </LayoutContext.Provider>
   );

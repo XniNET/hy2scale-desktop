@@ -98,6 +98,7 @@ func (k *Control) OverlayManager() *overlay.Manager {
 
 // Close releases the overlay manager. It is safe to call more than once.
 func (k *Control) Close() {
+	k.forwards.closeAll()
 	if k.geo != nil {
 		k.geo.DisableAuto()
 	}

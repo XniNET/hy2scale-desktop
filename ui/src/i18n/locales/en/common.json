@@ -218,5 +218,20 @@
   "pages.password": "Password",
   "pages.badCredentials": "Wrong username or password.",
   "nav.hideList": "Hide list",
-  "nav.showList": "Show list"
+  "nav.showList": "Show list",
+  "fwd.open": "Forward",
+  "fwd.title": "Forwards · {{node}}",
+  "fwd.kind": "Type",
+  "fwd.proxy": "Proxy",
+  "fwd.proxyHint": "An HTTP proxy on this device, out through this node.",
+  "fwd.target": "Target",
+  "fwd.port": "Local port",
+  "fwd.portAuto": "Auto",
+  "fwd.create": "Open",
+  "fwd.listen": "Local address",
+  "fwd.via": "Via",
+  "fwd.conns": "Connections",
+  "fwd.traffic": "Traffic",
+  "fwd.none": "No forwards",
+  "fwd.close": "Close"
 }

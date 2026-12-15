@@ -589,3 +589,20 @@ export interface GraphCanvas {
   nodes: Record<string, { x: number; y: number }> | null;
   edges: Record<string, GraphCanvasEdge> | null;
 }
+
+/** A port this device opens through an exit (daemon/forward.go). */
+export type ForwardKind = 'tcp' | 'udp' | 'proxy';
+export interface Forward {
+  id: string;
+  path: string;
+  kind: ForwardKind;
+  /** host:port (tcp, udp) */
+  target?: string;
+  /** 127.0.0.1:port */
+  listen: string;
+  created: string;
+  conns: number;
+  up: number;
+  down: number;
+  error?: string;
+}

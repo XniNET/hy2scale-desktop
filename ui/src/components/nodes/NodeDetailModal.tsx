@@ -5,6 +5,7 @@ import { fmtRate } from '@/hooks/useFormat';
 import { copyToClipboard } from '@/utils/clipboard';
 import { pathLatencyClass } from '@/utils/latency';
 import { useManage } from '@/hooks/useManage';
+import { useForwardDialog } from '@/store/forwardDialog';
 import { fmtSince } from '@/utils/time';
 import { buildGraph, type GraphEdge } from '@/components/topo/graphModel';
 import { egressLines, latencyCell, VersionBadge } from './cells';
@@ -128,6 +129,9 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
       footer={
         <>
           <span className="spacer" />
+          {manageable && (
+            <Button onClick={() => { onClose(); useForwardDialog.getState().show(key); }} data-testid="node-forward">{t('fwd.open')}</Button>
+          )}
           {manageable && (
             <span title={n?.restricted ? t('nodes.manageRestricted') : undefined}>
               <Button onClick={() => manage(key)} disabled={!!n?.restricted || busy} data-testid="node-manage">{t('nodes.manage')}</Button>

@@ -119,6 +119,8 @@ type Control struct {
 	canvasOnce sync.Once
 	canvases   *graphCanvases // the Nodes topology's custom canvases
 
+	forwards forwardSet // ports opened through an exit (forward.go)
+
 	tmu     sync.Mutex
 	now     api.TrafficNow
 	history []api.TrafficSample // oldest first, at most historyMax
@@ -667,6 +669,7 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
 	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
 	mux.HandleFunc("GET /v1/manage", k.manage)
+	k.forwardRoutes(mux)
 	mux.HandleFunc("GET /v1/member-paths", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.memberPaths()) })
 	// any member path (G1/@nas, @relay/@nas ...): usable, or why not
 	mux.HandleFunc("GET /v1/member-paths/check", func(w http.ResponseWriter, r *http.Request) {

@@ -218,5 +218,20 @@
   "pages.password": "密码",
   "pages.badCredentials": "用户名或密码错误。",
   "nav.hideList": "收起目录",
-  "nav.showList": "展开目录"
+  "nav.showList": "展开目录",
+  "fwd.open": "转发",
+  "fwd.title": "转发 · {{node}}",
+  "fwd.kind": "类型",
+  "fwd.proxy": "代理",
+  "fwd.proxyHint": "本机的 HTTP 代理，经此节点出去。",
+  "fwd.target": "目标",
+  "fwd.port": "本机端口",
+  "fwd.portAuto": "自动",
+  "fwd.create": "打开",
+  "fwd.listen": "本机地址",
+  "fwd.via": "经由",
+  "fwd.conns": "连接",
+  "fwd.traffic": "流量",
+  "fwd.none": "没有转发",
+  "fwd.close": "关闭"
 }
