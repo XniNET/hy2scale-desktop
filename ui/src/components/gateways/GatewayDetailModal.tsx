@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Button, Badge, DetailGrid } from '@hy2scale/ui';
 import { fmtRate } from '@/hooks/useFormat';
 import { latencyClass } from '@/utils/latency';
+import { useManage } from '@/hooks/useManage';
 import { fmtSince } from '@/utils/time';
 import { egressLines, VersionBadge } from '@/components/nodes/cells';
 import { addressInUse, addressLines, gatewayStateCell, lastError, retryIn, type GatewayRow } from './rows';
@@ -73,6 +74,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
     if (err) items.push([t('gateways.lastError'), <span className="text-bad">{err}</span>]);
   }
   const canRetry = !!row && !row.cfg.disabled && !row.st?.connected;
+  const { manage, busy } = useManage(onClose);
 
   return (
     <Modal
@@ -85,6 +87,12 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         <>
           <span className="spacer" />
           {canRetry && <Button onClick={() => row && onRetry(row)} data-testid="gateway-retry">{t('gateways.retry')}</Button>}
+          {row?.st?.connected && !row.cfg.disabled && (
+            <span title={row.st.mode === 'restricted' ? t('nodes.manageRestricted') : undefined}>
+              <Button onClick={() => manage(row.st?.actual || row.cfg.name)} disabled={row.st.mode === 'restricted' || busy}
+                data-testid="gateway-manage">{t('nodes.manage')}</Button>
+            </span>
+          )}
           <Button
             variant="success"
             data-testid="gateway-edit"

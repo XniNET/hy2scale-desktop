@@ -297,5 +297,7 @@
   "net.cc.relayForward": "forwarded",
   "net.cc.relayTerminate": "per hop",
   "net.cc.hop": "this hop {{mode}}",
-  "net.cc.changed": "Last changed by {{by}} · {{time}}"
+  "net.cc.changed": "Last changed by {{by}} · {{time}}",
+  "nodes.manage": "Manage",
+  "nodes.manageRestricted": "Restricted access cannot manage nodes."
 }

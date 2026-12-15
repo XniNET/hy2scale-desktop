@@ -208,5 +208,13 @@
   "welcome.use.members": "내 기기 연결",
   "welcome.use.membersText": "기기마다 고정된 사설 주소를 주고, 어디에 있든 같은 로컬 네트워크처럼 서로 접속합니다.",
   "service.failed": "서비스 작업 실패",
-  "service.needAdmin": "관리자 권한이 필요합니다. 시스템 권한 요청을 허용하거나 관리자 권한으로 HY2 SCALE을 실행하세요."
+  "service.needAdmin": "관리자 권한이 필요합니다. 시스템 권한 요청을 허용하거나 관리자 권한으로 HY2 SCALE을 실행하세요.",
+  "nav.pages": "페이지",
+  "pages.reload": "새로 고침",
+  "pages.close": "페이지 닫기",
+  "pages.signInTo": "{{node}} 로그인",
+  "pages.signIn": "로그인",
+  "pages.username": "사용자 이름",
+  "pages.password": "비밀번호",
+  "pages.badCredentials": "사용자 이름 또는 비밀번호가 틀렸습니다."
 }

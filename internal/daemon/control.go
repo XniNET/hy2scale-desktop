@@ -666,6 +666,7 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.Status()) })
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
 	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
+	mux.HandleFunc("GET /v1/manage", k.manage)
 	mux.HandleFunc("GET /v1/member-paths", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.memberPaths()) })
 	// any member path (G1/@nas, @relay/@nas ...): usable, or why not
 	mux.HandleFunc("GET /v1/member-paths/check", func(w http.ResponseWriter, r *http.Request) {

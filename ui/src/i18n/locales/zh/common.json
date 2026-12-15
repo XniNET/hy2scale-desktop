@@ -208,5 +208,13 @@
   "welcome.use.members": "连接我的设备",
   "welcome.use.membersText": "给你的每台设备一个固定的内网地址，无论身在何处，都能像在同一个局域网里一样互相访问。",
   "service.failed": "服务操作失败",
-  "service.needAdmin": "需要管理员权限：请在系统授权提示中允许，或以管理员身份运行 HY2 SCALE。"
+  "service.needAdmin": "需要管理员权限：请在系统授权提示中允许，或以管理员身份运行 HY2 SCALE。",
+  "nav.pages": "页面",
+  "pages.reload": "重新载入",
+  "pages.close": "关闭页面",
+  "pages.signInTo": "登录 {{node}}",
+  "pages.signIn": "登录",
+  "pages.username": "用户名",
+  "pages.password": "密码",
+  "pages.badCredentials": "用户名或密码错误。"
 }

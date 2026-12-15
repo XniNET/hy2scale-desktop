@@ -11,6 +11,7 @@ import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
 import { nextKey, useNavCycles } from '@/store/navCycle';
+import { usePages } from '@/store/pages';
 import { useSearchScope } from '@/store/searchScope';
 import { useCrumbs } from '@/store/crumbs';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
@@ -134,9 +135,11 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   }, [layout, bare, active, heroModes, mac, win]);
   const logs = useLocation().pathname.startsWith('/activity/logs');
   const [nameW, setNameW] = useState(0);
-  const pages = [...mainNav, ...endNav];
+  const anyPage = usePages((s) => s.pages.length > 0);
+  const pageNow = usePages((s) => s.pages.find((p) => p.id === s.current));
+  const pages = [...mainNav, ...(anyPage ? ['pages'] : []), ...endNav];
   // Activity shows its sub-page; pressing it again switches to the other.
-  const label = (k: string) => t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`);
+  const label = (k: string) => (k === 'pages' && pageNow ? pageNow.path : t(k === 'activity' ? (logs ? 'nav.logs' : 'nav.connections') : `nav.${k}`));
   const measure = [...pages.map((k) => t(`nav.${k}`)), t('nav.connections'), t('nav.logs')];
   useLayoutEffect(() => {
     const spans = navRef.current?.querySelectorAll<HTMLElement>('.wb-tab-measure');

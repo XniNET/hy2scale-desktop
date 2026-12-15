@@ -297,5 +297,7 @@
   "net.cc.relayForward": "包转发",
   "net.cc.relayTerminate": "逐段转发",
   "net.cc.hop": "本段 {{mode}}",
-  "net.cc.changed": "上次修改：{{by}} · {{time}}"
+  "net.cc.changed": "上次修改：{{by}} · {{time}}",
+  "nodes.manage": "远程管理",
+  "nodes.manageRestricted": "受限接入不能远程管理节点。"
 }

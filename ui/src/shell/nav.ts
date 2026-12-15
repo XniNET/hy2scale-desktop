@@ -1,5 +1,5 @@
 import {
-  IconLayoutDashboard, IconWaypoints, IconUsers, IconSplit, IconActivity, IconSettings,
+  IconLayoutDashboard, IconWaypoints, IconUsers, IconSplit, IconActivity, IconSettings, IconLayers,
   type IconComponent,
 } from '@hy2scale/ui';
 
@@ -12,10 +12,13 @@ export const navIcons: Record<string, IconComponent> = {
   rules: IconSplit,
   activity: IconActivity,
   settings: IconSettings,
+  pages: IconLayers,
 };
 export const navPaths: Record<string, string> = {
   overview: '/overview', network: '/network', members: '/members', rules: '/rules',
   activity: '/activity', settings: '/settings',
+  // nodes' panels open in the app (shown in the bar only while any is open)
+  pages: '/page',
 };
 export const mainNav = ['overview', 'members', 'network', 'rules', 'activity'];
 export const endNav = ['settings'];

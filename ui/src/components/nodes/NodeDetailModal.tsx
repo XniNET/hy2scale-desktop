@@ -4,6 +4,7 @@ import { Modal, Button, Badge, DetailGrid, IconButton, IconCopy, useToast } from
 import { fmtRate } from '@/hooks/useFormat';
 import { copyToClipboard } from '@/utils/clipboard';
 import { pathLatencyClass } from '@/utils/latency';
+import { useManage } from '@/hooks/useManage';
 import { fmtSince } from '@/utils/time';
 import { buildGraph, type GraphEdge } from '@/components/topo/graphModel';
 import { egressLines, latencyCell, VersionBadge } from './cells';
@@ -39,6 +40,9 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
   const totalLat = perHop.some((ms) => ms < 0) ? -1 : perHop.reduce((a, b) => a + b, 0);
   const hops = raw.map((k) => ({ key: k, name: gNodes.get(k)?.name || k }));
   const copyPath = raw.join('/');
+  // a node's own panel (management): not this device, not a member path
+  const manageable = !!n && !isSelf && n.connected && !raw[0]?.startsWith('@');
+  const { manage, busy } = useManage(onClose);
 
   const items: [string, ReactNode][] = [];
   if (n) {
@@ -118,6 +122,11 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
       footer={
         <>
           <span className="spacer" />
+          {manageable && (
+            <span title={n?.restricted ? t('nodes.manageRestricted') : undefined}>
+              <Button onClick={() => manage(key)} disabled={!!n?.restricted || busy} data-testid="node-manage">{t('nodes.manage')}</Button>
+            </span>
+          )}
           <Button onClick={onClose}>{t('app.close')}</Button>
         </>
       }

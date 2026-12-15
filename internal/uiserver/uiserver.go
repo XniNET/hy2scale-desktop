@@ -73,6 +73,8 @@ type Server struct {
 
 	subMu sync.Mutex
 	subs  map[chan []byte]struct{}
+
+	panels panels // nodes' own web panels open in the app (panels.go)
 }
 
 func random() string {
@@ -114,6 +116,7 @@ func (s *Server) Start(ctx context.Context) error {
 	go func() {
 		<-ctx.Done()
 		cancelBase()
+		s.panels.closeAll()
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		if s.srv.Shutdown(c) != nil {
 			s.srv.Close()
@@ -184,6 +187,7 @@ func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/events", s.events)
 	mux.HandleFunc("/api/", s.proxy)
+	s.panelRoutes(mux)
 	mux.HandleFunc("GET /shell/info", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Shell.Info()) })
 	mux.HandleFunc("POST /shell/{action}", func(w http.ResponseWriter, r *http.Request) {
 		body, err := readBody(w, r, 1<<20)
@@ -462,7 +466,9 @@ func pagePolicy(assets fs.FS) string {
 	}
 	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
-		"form-action 'none'; frame-ancestors 'none'"
+		"form-action 'none'; frame-ancestors 'none'; " +
+		// nodes' panels, each on a loopback port of its own (panels.go)
+		"frame-src http://127.0.0.1:*"
 }
 
 var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)

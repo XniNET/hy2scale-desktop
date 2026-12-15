@@ -297,5 +297,7 @@
   "net.cc.relayForward": "패킷 전달",
   "net.cc.relayTerminate": "구간별 전달",
   "net.cc.hop": "이 구간 {{mode}}",
-  "net.cc.changed": "마지막 변경: {{by}} · {{time}}"
+  "net.cc.changed": "마지막 변경: {{by}} · {{time}}",
+  "nodes.manage": "원격 관리",
+  "nodes.manageRestricted": "제한 접속으로는 노드를 원격 관리할 수 없습니다."
 }

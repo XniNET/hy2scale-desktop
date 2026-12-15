@@ -208,5 +208,13 @@
   "welcome.use.members": "Connect my devices",
   "welcome.use.membersText": "Give each of your devices its own private address and reach them from anywhere, as if they were on one local network.",
   "service.failed": "Service action failed",
-  "service.needAdmin": "Administrator rights are needed: allow the system prompt, or run HY2 SCALE as administrator."
+  "service.needAdmin": "Administrator rights are needed: allow the system prompt, or run HY2 SCALE as administrator.",
+  "nav.pages": "Pages",
+  "pages.reload": "Reload",
+  "pages.close": "Close page",
+  "pages.signInTo": "Sign in to {{node}}",
+  "pages.signIn": "Sign in",
+  "pages.username": "Username",
+  "pages.password": "Password",
+  "pages.badCredentials": "Wrong username or password."
 }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Sidebar } from '@hy2scale/ui';
 import { usePageViewStore } from '@/store/pageView';
+import { pagePath, usePages } from '@/store/pages';
 import { useHeroModes, useLayoutStore } from '@/store/layout';
 import ServiceUpdateBar from '@/components/ServiceUpdateBar';
 import WindowBar, { SearchField, usePlatform } from '@/shell/WindowBar';
@@ -15,11 +16,12 @@ import { useStaggerIn } from '@/shell/stagger';
 import { ModeButton } from '@/shell/ModeCapsule';
 import { LayoutContext } from '@/shell/area';
 import { endNav, mainNav, navIcons, navPaths } from '@/shell/nav';
+import PagesHost from '@/components/PagesHost';
 
 export { navPaths };
 
 // The console layout's sidebar keeps hy2scale's groups.
-const navGroups: { key: string; label?: string; items: string[] }[] = [
+const baseGroups: { key: string; label?: string; items: string[] }[] = [
   { key: 'main', items: ['overview'] },
   { key: 'network', label: 'nav.groupNetwork', items: ['members', 'network', 'rules'] },
   { key: 'activity', items: ['activity'] },
@@ -42,7 +44,13 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const keys = Object.keys(navPaths);
   const active = keys.find((k) => location.pathname.startsWith(navPaths[k])) || 'overview';
-  const go = (k: string) => { if (navPaths[k]) navigate(navPaths[k]); };
+  // the pages area: the open nodes' panels (PagesHost)
+  const onPages = active === 'pages';
+  const pageCurrent = usePages((s) => s.current);
+  const go = (k: string) => {
+    if (k === 'pages') { if (pageCurrent) navigate(pagePath(pageCurrent)); return; }
+    if (navPaths[k]) navigate(navPaths[k]);
+  };
   // the shown page, for the keyboard handler set up once
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -77,6 +85,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // nodes' panels open: their area joins the rail
+  const anyPage = usePages((s) => s.pages.length > 0);
+  const navGroups = anyPage ? [...baseGroups, { key: 'pages', items: ['pages'] }] : baseGroups;
   const item = (k: string) => { const Icon = navIcons[k]; return { key: k, label: t(`nav.${k}`), icon: <Icon /> }; };
   // the client layout brings a page in block by block
   const pageRef = useRef<HTMLDivElement>(null);
@@ -101,8 +112,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <div className={clsx('win-shell', `layout-${layout}`, mac && 'os-mac')}>
         {layout === 'tabs' ? (<>
           <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
-          <div ref={contentRef} className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
-          {view !== 'topo' && <ClientScrollbar key={location.pathname} content={contentRef} />}
+          <div ref={contentRef} className={view === 'topo' ? 'win-content full' : 'win-content'} style={onPages ? { display: 'none' } : undefined}>{page}</div>
+          <PagesHost shown={onPages} />
+          {view !== 'topo' && !onPages && <ClientScrollbar key={location.pathname} content={contentRef} />}
         </>
         ) : (
           // the console layout: the rail (logo on top), the page's directory
@@ -132,7 +144,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             </div>
             <div className="con-main">
               <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
-              <div className={view === 'topo' ? 'win-content full' : 'win-content'}>{page}</div>
+              <div className={view === 'topo' ? 'win-content full' : 'win-content'} style={onPages ? { display: 'none' } : undefined}>{page}</div>
+              <PagesHost shown={onPages} />
             </div>
           </div>
         )}

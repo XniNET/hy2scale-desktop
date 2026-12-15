@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { PageRoute } from '@/components/PagesHost';
 import { useQuery } from '@tanstack/react-query';
 
 // The gateways are the roots of the network page (old links keep their state).
@@ -105,6 +106,7 @@ export default function App() {
           <Route path="/connections" element={<ToActivity to="/activity" />} />
           <Route path="/logs" element={<ToActivity to="/activity/logs" />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/page/:id" element={<PageRoute />} />
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Routes>
       </Suspense>
