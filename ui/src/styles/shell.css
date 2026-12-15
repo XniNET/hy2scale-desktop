@@ -71,6 +71,7 @@
 .wb-tab.active{background:var(--primary-light);color:var(--primary)}
 .wb-tab.active .wb-tab-name{width:calc(var(--wb-name-w,0px) + 23px)}
 .wb-tab.active .wb-tab-name>span{opacity:1;transition:opacity .2s ease .08s}
+.wb-tab-slot{display:flex}
 .wb-tab-measure{position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;font-size:13px;font-weight:600;white-space:nowrap}
 .wb-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:none;background:none;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary);flex-shrink:0}
 .wb-icon:hover,.wb-icon.active{background:var(--primary-light);color:var(--primary)}

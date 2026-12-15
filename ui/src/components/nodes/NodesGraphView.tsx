@@ -52,6 +52,8 @@ interface Props {
   actions?: ReactNode;
   /** Shown over the canvas (no gateway connected). */
   empty?: ReactNode;
+  /** Opens a node's own panel (management): a hop of the path panel is a link to it. */
+  onOpenRemote?: (qpath: string) => void;
 }
 
 const GRID_STEP = 24;
@@ -146,7 +148,7 @@ function useGraphCanvases() {
 const sameJSON = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export default function NodesGraphView({
-  topology, selfName, onOpenDetails, selectedQPath, selectedQPaths, onSelectQPath, isReachableAt, actions, empty,
+  topology, selfName, onOpenDetails, selectedQPath, selectedQPaths, onSelectQPath, isReachableAt, actions, empty, onOpenRemote,
 }: Props) {
   const { t } = useTranslation();
   const confirm = useConfirm();
@@ -1363,10 +1365,19 @@ export default function NodesGraphView({
             {hops.map((hop, i) => {
               const isSelfHop = hop.key === selfId;
               const reach = isSelfHop || isReachableAt(hops.slice(0, i + 1).map((h) => h.name).join('/'));
+              const color = reach ? 'var(--green)' : 'var(--red)';
+              // a hop is a link to its node's panel, as in hy2scale (not this
+              // device, a member path, restricted access or a node out of reach)
+              const qp = hops.slice(0, i + 1).filter((h) => h.key !== selfId).map((h) => h.key).join('/');
+              const linked = !!onOpenRemote && !isSelfHop && reach && !nodes.get(hop.key)?.restricted && !hop.name.startsWith('@');
               return (
                 <span key={i}>
                   {i > 0 && <span className="hy-topo-pathinfo-sep">/</span>}
-                  <span className="hy-topo-pathinfo-hop" style={{ color: reach ? 'var(--green)' : 'var(--red)' }}>{hop.name}</span>
+                  {linked ? (
+                    <a href="#" className="hy-topo-pathinfo-hop hy-topo-pathinfo-hop-link" style={{ color }} title={t('nodes.manage')}
+                      data-testid={`path-hop-${qp}`}
+                      onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); onOpenRemote!(qp); }}>{hop.name}</a>
+                  ) : <span className="hy-topo-pathinfo-hop" style={{ color }}>{hop.name}</span>}
                 </span>
               );
             })}

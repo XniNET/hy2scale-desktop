@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import {
   Card, Button, Badge, IconChevronRight, IconLink, IconList, IconNetwork, IconPlus, TreeTable, TreeCell,
-  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn, IconServer,
+  useConfirm, useToast, useSelection, useModalState, type TreeNode, type TreeColumn, IconServer, IconExternalLink,
 } from '@hy2scale/ui';
 import { useLive } from '@/store/live';
 import { usePageView } from '@/store/pageView';
@@ -20,6 +20,7 @@ import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
 import { NodesArt } from '@/components/guide/art';
 import { buildNodeTree, findEntry, rateUnknown, reachableAt, type NodeEntry } from '@/components/nodes/model';
 import { EgressCell, latencyCell, VersionBadge } from '@/components/nodes/cells';
+import { useManage } from '@/hooks/useManage';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
 import GatewayModal from '@/components/gateways/GatewayModal';
@@ -40,6 +41,7 @@ interface EditTarget { editing: Gateway | null; prefill?: Partial<Gateway> | nul
 export default function NodesPage() {
   const { t } = useTranslation();
   const toast = useToast();
+  const { manage } = useManage();
   const status = useLive((s) => s.status);
   const tree = useLive((s) => s.tree);
   const { data: cfgDoc } = useConfig();
@@ -232,6 +234,12 @@ export default function NodesPage() {
             <span className="sub-name-wrap">
               {nameEl}
               {n.version && <VersionBadge version={n.version} incompatible={n.incompatible} className="version-after-name" />}
+              {!n.is_self && n.connected && !n.restricted && !n.key.startsWith('@') && (
+                <button type="button" className="row-manage" title={t('nodes.manage')} aria-label={t('nodes.manage')}
+                  data-testid={`row-manage-${n.key}`} onClick={(e) => { e.stopPropagation(); manage(n.key); }}>
+                  <IconExternalLink size={13} />
+                </button>
+              )}
               {g?.node_only && n.connected && (
                 <> <span title={t('nodes.nodeOnlyTitle')} data-testid="node-only-badge"><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span></>
               )}
@@ -395,6 +403,7 @@ export default function NodesPage() {
               if (qpath) selection.toggle(qpath);
             }}
             onOpenDetails={(qpath, anchor) => open(qpath, anchor)}
+            onOpenRemote={(qpath) => manage(qpath)}
             isReachableAt={reach}
             actions={actionsFor(true)}
             empty={roots.length ? undefined : empty}

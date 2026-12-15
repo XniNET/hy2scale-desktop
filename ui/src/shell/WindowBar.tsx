@@ -278,7 +278,15 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
         <>
           <span className="wb-fill" />
           <nav className="wb-tabs" ref={navRef} style={{ '--wb-name-w': `${nameW}px` } as React.CSSProperties}>
-            {pages.map(tab)}
+            {/* a tab that comes or goes (the pages area) grows or shrinks in
+                place; the others slide to their new places */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {pages.map((k) => (
+                <motion.span key={k} className="wb-tab-slot" layout="position"
+                  initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}
+                  transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>{tab(k)}</motion.span>
+              ))}
+            </AnimatePresence>
             {measure.map((x, i) => <span key={i} className="wb-tab-measure" aria-hidden="true">{x}</span>)}
           </nav>
           <span className="wb-fill" />

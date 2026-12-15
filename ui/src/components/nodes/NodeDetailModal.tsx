@@ -85,11 +85,17 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
       <span className="hy-topo-pathinfo-label">{t('nodes.detail.path')}</span>
       <span className="hy-topo-pathinfo-chain" data-testid="detail-path">
         {hops.map((hop, i) => {
-          const reach = reachableAt(roots, raw.slice(0, i + 1).join('/'));
+          const qp = raw.slice(0, i + 1).join('/');
+          const reach = reachableAt(roots, qp);
+          // a hop is a link to its node's panel (not restricted, not a member path)
+          const linked = reach && !qp.startsWith('@') && !findEntry(self, roots, qp)?.restricted;
           return (
             <span key={i}>
               {i > 0 && <span className="hy-topo-pathinfo-sep">/</span>}
-              <span className={`hy-topo-pathinfo-hop ${reach ? 'reach-ok' : 'reach-bad'}`}>{hop.name}</span>
+              {linked ? (
+                <a href="#" className={`hy-topo-pathinfo-hop hy-topo-pathinfo-hop-link ${reach ? 'reach-ok' : 'reach-bad'}`} title={t('nodes.manage')}
+                  data-testid={`detail-hop-${qp}`} onClick={(ev) => { ev.preventDefault(); manage(qp); }}>{hop.name}</a>
+              ) : <span className={`hy-topo-pathinfo-hop ${reach ? 'reach-ok' : 'reach-bad'}`}>{hop.name}</span>}
             </span>
           );
         })}
