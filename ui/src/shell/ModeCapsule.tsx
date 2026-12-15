@@ -1,9 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { HoverCard, HoverTip, IconGlobe, IconPower, IconSplit, IconUsers, Toggle } from '@hy2scale/ui';
-import { useQueryClient } from '@tanstack/react-query';
-import { patchNetwork } from '@/api';
-import { useNetworks } from '@/hooks/useNetworks';
 import { PathHops } from '@/components/flows/FlowCells';
 import { LANS, SCOPES, modeKey, useCaptureMode, type Mode } from './captureMode';
 
@@ -64,13 +61,11 @@ export function ModeButton() {
   );
 }
 
-/** The precise choices: mode and its ways, the global exit, networks, loss behaviour. */
+/** The precise choices: mode and its ways, the global exit, loss behaviour
+ * (a network is switched on or off where it is: the members page). */
 function ModePanel({ c }: { c: Capture }) {
   const { t } = useTranslation();
   const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss } = c;
-  const qc = useQueryClient();
-  const { data: nets = [] } = useNetworks();
-  const setNet = (id: string, enabled: boolean) => patchNetwork(id, { enabled }).then(() => qc.invalidateQueries({ queryKey: ['networks'] })).catch(() => {});
   return (
     <div className="mode-pop" data-testid="mode-pop">
     <div className={clsx('mode-row', mode === 'off' && 'on')} onClick={() => press('off')}>
@@ -105,12 +100,6 @@ function ModePanel({ c }: { c: Capture }) {
         </div></div>
     </div>
     <div className="mode-sep" />
-    {nets.map((n) => (
-      <div key={n.id} className="mode-row static">
-        <div className="mode-row-text"><b>{n.name}</b><span>{n.ipv4} · {n.members.filter((m) => m.online).length}/{n.members.length}</span></div>
-        <Toggle size="sm" checked={n.enabled} aria-label={n.name} onChange={(e) => setNet(n.id, e.target.checked)} />
-      </div>
-    ))}
     <div className="mode-row static">
       <div className="mode-row-text"><b>{t('settings.onLoss')}</b><span>{t('settings.onLossHint')}</span></div>
       <Toggle size="sm" checked={onLoss === 'block'} aria-label={t('settings.onLoss')}
