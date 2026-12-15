@@ -8,6 +8,7 @@ import { PageError, pagePath, usePages } from '@/store/pages';
 import { useNavCycle } from '@/store/navCycle';
 import { usePageActions } from '@/store/barActions';
 import { AreaList } from '@/shell/area';
+import { useTheme, type Theme } from '@/theme';
 
 /**
  * The open pages, framed under the title bar. Every frame stays loaded
@@ -41,11 +42,7 @@ export default function PagesHost({ shown }: { shown: boolean }) {
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads" />
         </div>
       ) : (
-        <iframe key={`${p.id}:${p.reload}`} src={p.url} title={p.path}
-          className={clsx('page-frame', p.id === current && 'on')}
-          // the panel is its own origin; it may not steer the app's window
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-          data-testid={`page-frame-${p.path}`} />
+        <PanelFrame key={`${p.id}:${p.reload}`} url={p.url} path={p.path} on={p.id === current} />
       ))}
     </div>
   );
@@ -171,11 +168,42 @@ const COVERS = '.hy-modal, .palette-veil, .wb-action-menu, [role="dialog"]';
  * app's, placed over the area below the bar (its margins in the window)
  * and shown only while it is the page shown with nothing over it.
  */
+/** The address with the app's theme for the panel to start in (see
+ * themeScript in internal/uiserver/panels.go). */
+function withTheme(url: string, theme: Theme): string {
+  return url + (url.includes('#') ? '&' : '#') + 'h2d-theme=' + theme;
+}
+
+/**
+ * A node's panel: started in the app's theme, told when it changes (the
+ * panel's "system" theme follows the app). The address is fixed when the
+ * frame is made, so a change of theme does not reload it.
+ */
+function PanelFrame({ url, path, on }: { url: string; path: string; on: boolean }) {
+  const { theme } = useTheme();
+  const [src] = useState(() => withTheme(url, theme));
+  const frame = useRef<HTMLIFrameElement>(null);
+  const tell = () => {
+    try { frame.current?.contentWindow?.postMessage({ h2dTheme: theme }, new URL(url).origin); } catch { /* not loaded */ }
+  };
+  useEffect(tell, [theme, url]);
+  return (
+    <iframe ref={frame} src={src} title={path} onLoad={tell}
+      className={clsx('page-frame', on && 'on')}
+      // the panel is its own origin; it may not steer the app's window
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+      data-testid={`page-frame-${path}`} />
+  );
+}
+
 function NativeSite({ page, active }: { page: { id: string; path: string; site?: string; now?: { url: string; title: string } }; active: boolean }) {
   const { t } = useTranslation();
   const area = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState<{ url: string; title: string }>({ url: page.site ?? '', title: '' });
   const storeNow = usePages((s) => s.setNow);
+  // the site's prefers-color-scheme is the app's theme
+  const { theme } = useTheme();
+  useEffect(() => { shell.act('web-view-nav', { id: page.id, op: 'theme', url: theme }).catch(() => undefined); }, [page.id, theme]);
   const [addr, setAddr] = useState(page.site ?? '');
   const [editing, setEditing] = useState(false);
   const [covered, setCovered] = useState(false);

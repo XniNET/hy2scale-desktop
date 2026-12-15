@@ -123,6 +123,8 @@ func runWebHelper(args []string) {
 						c.Eval("history.forward()")
 					case "reload":
 						c.Eval("location.reload()")
+					case "theme":
+						setColorScheme(c, cmd.URL)
 					}
 					continue
 				default:
@@ -194,5 +196,31 @@ func runWebHelper(args []string) {
 		}
 		wvTranslate.Call(uintptr(unsafe.Pointer(&msg[0])))
 		wvDispatch.Call(uintptr(unsafe.Pointer(&msg[0])))
+	}
+}
+
+// setColorScheme makes the site's prefers-color-scheme the app's theme
+// (dark or light): DevTools media emulation, which holds across the page's
+// navigations and reaches its style sheets as well as its scripts.
+func setColorScheme(c *edge.Chromium, theme string) {
+	ctl := c.GetController()
+	if ctl == nil {
+		return
+	}
+	wv, err := ctl.GetCoreWebView2()
+	if err != nil || wv == nil {
+		return
+	}
+	if theme != "dark" {
+		theme = "light"
+	}
+	method, _ := windows.UTF16PtrFromString("Emulation.setEmulatedMedia")
+	params, _ := windows.UTF16PtrFromString(`{"features":[{"name":"prefers-color-scheme","value":"` + theme + `"}]}`)
+	// ICoreWebView2::CallDevToolsProtocolMethod (vtable slot 36; go-webview2
+	// does not expose it), no completion handler
+	obj := (*struct{ vtbl *[64]uintptr })(unsafe.Pointer(wv))
+	hr, _, _ := syscall.SyscallN(obj.vtbl[36], uintptr(unsafe.Pointer(wv)), uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(params)), 0)
+	if hr != 0 {
+		fmt.Fprintf(os.Stderr, "webview: color scheme %s: %#x\n", theme, hr)
 	}
 }

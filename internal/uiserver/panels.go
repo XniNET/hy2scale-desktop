@@ -411,6 +411,11 @@ func (p *panel) forward(w http.ResponseWriter, r *http.Request) {
 		// the panel runs as one seen through a proxy, as in hy2scale's own
 		// remote view (it leaves managing further nodes to this app)
 		html := strings.Replace(string(body), `window.__BASE__="/scale"`, `window.__BASE__="`+p.base+`";window.__PROXY__=true`, 1)
+		// the app's theme before anything reads the scheme (the panel's own
+		// first script does)
+		if i := strings.Index(html, "<head>"); i >= 0 {
+			html = html[:i+len("<head>")] + "<script>" + themeScript + "</script>" + html[i+len("<head>"):]
+		}
 		w.WriteHeader(resp.StatusCode)
 		io.WriteString(w, html)
 		return
@@ -467,3 +472,25 @@ func nonNilPanels(p []*panel) []*panel {
 	}
 	return p
 }
+
+// themeScript makes a framed panel's prefers-color-scheme the app's theme,
+// so the panel's "system" theme follows the app rather than the OS (an
+// explicit light or dark choice in the panel still wins). The theme comes
+// in the frame's address (#h2d-theme=, taken out before the panel reads
+// its own #tok=), is kept for the frame's later loads, and changes by a
+// message from the app.
+const themeScript = `(function(){var K="h2d-theme",t=null,h=location.hash,m=/(^#|&)h2d-theme=(dark|light)(&|$)/.exec(h);` +
+	`if(m){t=m[2];try{sessionStorage.setItem(K,t)}catch(e){}` +
+	`var r=h.slice(1).split("&").filter(function(x){return x.indexOf("h2d-theme=")!==0}).join("&");` +
+	`history.replaceState(history.state,"",location.pathname+location.search+(r?"#"+r:""))}` +
+	`else{try{t=sessionStorage.getItem(K)}catch(e){}}` +
+	`if(!window.matchMedia)return;var real=window.matchMedia.bind(window),L=[];` +
+	`function q(s){var d=/dark/.test(s),l={media:s,onchange:null,f:[],` +
+	`get matches(){return t?(d?t==="dark":t==="light"):real(s).matches},` +
+	`addEventListener:function(y,g){if(y==="change")l.f.push(g)},removeEventListener:function(y,g){l.f=l.f.filter(function(x){return x!==g})},` +
+	`addListener:function(g){l.f.push(g)},removeListener:function(g){l.f=l.f.filter(function(x){return x!==g})},dispatchEvent:function(){return true}};` +
+	`real(s).addEventListener("change",function(){if(!t)fire(l)});L.push(l);return l}` +
+	`function fire(l){var e={matches:l.matches,media:l.media};l.f.forEach(function(g){try{g(e)}catch(x){}});if(l.onchange)try{l.onchange(e)}catch(x){}}` +
+	`window.matchMedia=function(s){return /prefers-color-scheme/.test(s)?q(s):real(s)};` +
+	`addEventListener("message",function(e){var v=e.data&&e.data.h2dTheme;if(e.source!==parent||(v!=="dark"&&v!=="light")||v===t)return;` +
+	`t=v;try{sessionStorage.setItem(K,t)}catch(x){}L.forEach(fire)})})();`

@@ -176,6 +176,13 @@ func (m *macWeb) nav(id, op, url string) error {
 		case "go":
 			u := wcls("NSURL").Send(wsel("URLWithString:"), nsStr(url))
 			p.wv.Send(wsel("loadRequest:"), wcls("NSURLRequest").Send(wsel("requestWithURL:"), u))
+		case "theme":
+			// the site's prefers-color-scheme follows the view's appearance
+			name := "NSAppearanceNameAqua"
+			if url == "dark" {
+				name = "NSAppearanceNameDarkAqua"
+			}
+			p.wv.Send(wsel("setAppearance:"), wcls("NSAppearance").Send(wsel("appearanceNamed:"), nsStr(name)))
 		}
 	})
 	return nil
