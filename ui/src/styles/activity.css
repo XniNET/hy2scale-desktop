@@ -27,14 +27,17 @@
 .flow-egress{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px;white-space:nowrap}
 /* connection details */
 .fd{display:flex;flex-direction:column;gap:18px}
-.fd button{font:inherit;background:none;border:none;padding:0;color:inherit;cursor:pointer;text-align:left}
+.fd button{font:inherit;cursor:pointer;text-align:left}
+.fd button:not(.fd-hop){background:none;border:none;padding:0;color:inherit}
 .fd-head{display:flex;align-items:center;gap:14px}
 .fd-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .fd .fd-host{font-size:17px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fd-sub{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted)}
 .fd-sub .mono{font-family:var(--mono);color:var(--text-secondary)}
 .fd-host:hover,.fd-sub .mono:hover,.fd-meta-row:hover code{color:var(--primary)}
-.fd-error{padding:8px 12px;border-radius:var(--radius-sm);background:var(--red-bg);color:var(--red);font-size:12.5px}
+.fd-error{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:var(--radius-sm);background:var(--red-bg);color:var(--red);font-size:12.5px}
+.fd-error.soft{background:var(--orange-bg);color:var(--c-orange)}
+.fd-error-next{margin-left:auto;flex:none;font-weight:600}
 .fd-sec{display:flex;flex-direction:column;gap:8px}
 .fd-label{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
 .fd-route,.fd-rule{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -47,6 +50,15 @@
 .fd-hop.bad{background:var(--red-bg);border-color:transparent;color:var(--red)}
 .fd-hop.warn{background:var(--orange-bg);border-color:transparent;color:var(--c-orange)}
 .fd-hop.dest{border-style:dashed}
+/* a node's details: hops that open the node's panel, each hop's latency */
+.fd-hop.app{color:var(--text-secondary)}
+.fd-hop.muted{color:var(--text-muted)}
+.fd-hop.link{transition:border-color .15s ease,color .15s ease}
+.fd-hop.link:hover{border-color:var(--primary);color:var(--primary)}
+button.fd-hop.exit:hover,button.fd-hop:not(.link):hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border-light))}
+.fd-hop-ms{font-family:var(--mono);font-size:11px;font-weight:500}
+.fd-hop-note{font-size:11px;opacity:.75}
+.fd-hop .mono{white-space:nowrap}
 .fd-alt{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--text-muted)}
 .fd-alt .mono{font-family:var(--mono);color:var(--text-secondary)}
 .fd-chip{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;background:var(--surface-hover);font-size:12.5px;color:var(--text-secondary)}
@@ -55,7 +67,7 @@
 .fd-why{font-size:12px;color:var(--text-muted)}
 .fd-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .fd-stat{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:8px;background:var(--surface-hover)}
-.fd-stat span{font-size:11px;color:var(--text-muted)}
+.fd-stat>span{font-size:11px;color:var(--text-muted)}
 .fd-stat b{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .fd-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
 .fd-meta-row{display:flex;align-items:center;gap:10px;min-width:0;padding:3px 0;font-size:12px}

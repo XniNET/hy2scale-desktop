@@ -238,6 +238,7 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .net-dot.on{background:var(--green)}
 .net-dot.on.agg{background:var(--blue)}
 .net-dot.on.relay{background:var(--orange)}
+.net-dot.bad{background:var(--red)}
 .net-empty{padding:12px 0;color:var(--text-muted);font-size:13px}
 .win-bare{flex:1;min-height:0;overflow:auto}
 .win-bare .svc-gate,.win-bare .app-boot{min-height:100%}
