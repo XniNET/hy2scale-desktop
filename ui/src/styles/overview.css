@@ -48,8 +48,8 @@
 }
 /* two halves as wide as the longer name (Dynamic rules) needs, at least 212px */
 /* squared as the segmented control (SegmentedControl), the chosen one in the mode's colour */
-.ov-mode-seg{width:max-content;min-width:min(100%,212px);max-width:100%;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2px;border-radius:6px;background:var(--input-bg);box-shadow:inset 0 0 0 1px var(--border)}
-.ov-mode-seg button{display:flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 12px;white-space:nowrap;border-radius:4px;color:var(--text-secondary);font-weight:600;font-size:13px;transition:background .15s,color .15s}
+.ov-mode-seg{width:max-content;min-width:min(100%,212px);max-width:100%;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2px;border-radius:999px;background:var(--input-bg);box-shadow:inset 0 0 0 1px var(--border)}
+.ov-mode-seg button{display:flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 14px;white-space:nowrap;border-radius:999px;color:var(--text-secondary);font-weight:600;font-size:13px;transition:background .15s,color .15s}
 .ov-mode-seg button:hover:not(:disabled){color:var(--text)}
 .ov-mode-seg button[aria-pressed=true]:not(:disabled){background:var(--tone);color:white;box-shadow:0 1px 3px color-mix(in srgb,var(--tone) 35%,transparent)}
 .ov-options{display:flex;align-items:center;justify-content:center;max-width:100%;gap:4px}
