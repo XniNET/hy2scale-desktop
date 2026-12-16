@@ -330,12 +330,12 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
    The content takes the title bar's colour, so the window reads as one
    plane. Cards lose their frame: a section is its heading and a hairline
    under it; the overview's blocks are divided by lines instead. */
-.layout-tabs .win-content{background:var(--surface)}
-.layout-tabs .win-content .hy-card{background:transparent;border:none;box-shadow:none;border-radius:0;padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--border-light)}
-.layout-tabs .win-content .hy-card:last-child{border-bottom:none;margin-bottom:0}
-.layout-tabs .win-content .hy-card.no-pad .hy-card-header{padding:0 0 14px}
+.win-content{background:var(--surface)}
+.win-content .hy-card{background:transparent;border:none;box-shadow:none;border-radius:0;padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--border-light)}
+.win-content .hy-card:last-child{border-bottom:none;margin-bottom:0}
+.win-content .hy-card.no-pad .hy-card-header{padding:0 0 14px}
 /* The overview draws its own edge-to-edge dividers. */
-.layout-tabs .win-content:has(>.page-enter>.ov-page){padding:0}
+.win-content:has(>.page-enter>.ov-page){padding:0}
 .win-content>.page-enter:has(>.ov-page){flex:1 0 auto}
 
 /* Members: rooms as a row of cards */
@@ -737,7 +737,6 @@ input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
 /* A line at the top of a page, under the title bar (TopBanner): run
    without installing (info), rules taking over everything (warn) */
 .top-banner{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 16px;background:var(--primary-light);color:var(--text);font-size:12.5px;border-bottom:1px solid var(--border)}
-.layout-console .top-banner{border:1px solid var(--border);border-radius:var(--radius)}
 .top-banner.warn{background:var(--orange-bg)}
 .top-banner-body{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .top-banner-link{display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -746,6 +745,6 @@ input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
 .top-banner.warn .pcap-title{color:var(--c-orange);font-weight:600}
 .top-banner-close{display:grid;place-items:center;padding:3px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
 .top-banner-close:hover{background:var(--surface-hover);color:var(--text)}
-/* tabs layout: a page's banner sits flush under the title bar, across the window (the overview has no padding to undo) */
-.layout-tabs .win-content .hy-page>.top-banner:first-child{margin:-24px -24px 0}
-.layout-tabs .win-content .ov-page>.top-banner:first-child{margin:0}
+/* a page's banner sits flush under the bar above it, across the content (the overview has no padding to undo) */
+.win-content .hy-page>.top-banner:first-child{margin:-24px -24px 0}
+.win-content .ov-page>.top-banner:first-child{margin:0}

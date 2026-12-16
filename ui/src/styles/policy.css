@@ -150,3 +150,5 @@
 .pset-dirmeta{display:inline-flex;align-items:center;gap:8px}
 .pset-refbadge,.pset-rulecount{display:inline-flex;align-items:center;gap:3px;color:var(--text-muted);font-size:11px;cursor:default}
 .flow-unusable{color:var(--red)}
+/* a card titled by an editable name (a set on the page) gives the name the header's room */
+.hy-card-title:has(>.hy-etitle){flex:1 1 auto;min-width:0;font-size:17px;color:var(--text);text-transform:none;letter-spacing:0}

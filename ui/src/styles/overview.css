@@ -1,17 +1,17 @@
-/* The client shares the window's dividers. The console keeps separate cards. */
+/* Both layouts share the window's dividers: the blocks run edge to edge, lines between them. */
 .ov-page{container-type:inline-size;flex:1;--ov-gap:16px;gap:var(--ov-gap)}
 .ov-main,.ov-tiles{display:grid;gap:var(--ov-gap);grid-template-columns:1fr 2fr}
 .ov-main{flex:1 0 auto}
 .ov-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ov-page .hy-card{min-width:0;margin:0}
 .ov-hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
-.layout-tabs .ov-page{--ov-gap:0px}
+.ov-page{--ov-gap:0px}
 /* Anchor the controls at their normal position in the 600px window.
    Only window height changes the top spacing. Extra rows grow downwards. */
-.layout-tabs .ov-hero{background:none;border:none;border-radius:0;box-shadow:none;justify-content:flex-start;padding-top:max(12px,calc(32px + (100dvh - 600px) * .42))}
-.layout-tabs .win-content .ov-page .hy-card{margin:0;border:none;padding:var(--ov-pad,18px 22px)}
-.layout-tabs .win-content .ov-page .hy-card:not(:first-child){border-left:1px solid var(--border-light)}
-.layout-tabs .ov-tiles{border-top:1px solid var(--border-light)}
+.ov-hero{background:none;border:none;border-radius:0;box-shadow:none;justify-content:flex-start;padding-top:max(12px,calc(32px + (100dvh - 600px) * .42))}
+.win-content .ov-page .hy-card{margin:0;border:none;padding:var(--ov-pad,18px 22px)}
+.win-content .ov-page .hy-card:not(:first-child){border-left:1px solid var(--border-light)}
+.ov-tiles{border-top:1px solid var(--border-light)}
 :where(.ov-page button:not(.hy-seg button)){border:none;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .ov-page button:disabled{opacity:.5;cursor:default}
 .ov-page button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
@@ -46,8 +46,8 @@
 .ov-mode-body{position:relative}
 .ov-mode-panel{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
 @media(prefers-reduced-motion:no-preference){
-  .layout-tabs .ov-hero-state{transition:color .25s}
-  .layout-tabs .ov-options button{transition:color .15s,background .15s}
+  .ov-hero-state{transition:color .25s}
+  .ov-options button{transition:color .15s,background .15s}
 }
 /* two halves as wide as the longer name (Dynamic rules) needs, at least 212px */
 /* squared as the segmented control (SegmentedControl), the chosen one in the mode's colour */
@@ -192,11 +192,11 @@ button.ov-metric:hover :is(.ov-metric-label,.ov-metric-value){color:var(--primar
   .ov-destinations{grid-column:1/-1}
   .ov-traffic .hy-card-header{flex-wrap:wrap}
   .ov-traffic .ov-chart{min-height:160px}
-  .layout-tabs .win-content .ov-page :is(.ov-traffic,.ov-destinations):not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
+  .win-content .ov-page :is(.ov-traffic,.ov-destinations):not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
 }
 @container(max-width:460px){
   .ov-tiles{grid-template-columns:1fr}
-  .layout-tabs .win-content .ov-page .ov-tile:not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
+  .win-content .ov-page .ov-tile:not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
   .ov-metric-value{font-size:16px}
   .ov-metric+.ov-metric{padding-left:6px}
   .ov-metric-value small{font-size:10px}
