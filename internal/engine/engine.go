@@ -183,7 +183,7 @@ func New(cfg *Config, opts Options) (*Engine, error) {
 func (e *Engine) logf(format string, args ...any) { e.opts.Logf("[engine] "+format, args...) }
 
 func (e *Engine) loadPolicy(cfg *Config) {
-	p := cfg.Policy
+	p := cfg.ActivePolicy()
 	if p == nil {
 		p = policy.NewConfig()
 	}

@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, Card, ClickCard, IconDownload, IconEllipsisVertical, IconFilter, IconLayers, IconList, IconPlus, IconRoute, IconSplit, IconUpload, Table, toast, useConfirm, useModalState, useSelection, type Column,
+  Badge, Button, Card, ClickCard, IconChevronRight, IconConditionSet, IconDownload, IconEllipsisVertical, IconFolderOpen, IconList, IconPlus, IconPolicySet, IconRoute, IconUpload,
+  TreeCell, TreeTable, toast, useConfirm, useModalState, useSelection, type TreeColumn, type TreeNode,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
+import type { RuleGroup } from '@/api';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { ApiError, getGeoStatus } from '@/api';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
+import GroupModal from '@/components/policy/GroupModal';
+import { RuleCards, type RuleCard } from '@/components/policy/RuleCards';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
 import { RefsBadge, RefsCell, refsList } from '@/components/policy/RefsLine';
 import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
@@ -17,180 +21,306 @@ import ResponsiveActions from '@/components/ResponsiveActions';
 import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
+import { currentGroup, keepPrimary, scopePolicy, scopeTarget, type Scope } from '@/components/policy/groups';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
 import { usePageSearch } from '@/store/searchScope';
 
+type AnySet = PolicySet | ConditionSet;
+type SetRow = { type: 'set'; scope: Scope; kind: SetKind; set: AnySet; refs: ReturnType<typeof setRefs>; primary: boolean };
+type GroupRow = { type: 'group'; group: RuleGroup; current: boolean };
+type Row = SetRow | GroupRow;
+
+const setKey = (r: { scope: Scope; kind: SetKind; set: { id: string } }) => `${r.scope}|${r.kind}:${r.set.id}`;
+const rowKey = (r: Row) => (r.type === 'group' ? `group:${r.group.id}` : setKey(r));
+
 /**
- * Rules: one list of policy sets (where connections go, or whether they
- * may) and condition sets (reusable true / false), the direct entry (the
- * policy set flows start at) and what the system captures because of them.
+ * Rules: the policy sets (where connections go, or whether they may) and
+ * condition sets (reusable true / false) of the default group, and the rule
+ * groups, each with sets of its own. Every group has one primary policy
+ * set; the rule mode uses one group, starting at its primary set.
  */
 export default function RulesPage() {
   const { t } = useTranslation();
   const { data } = useConfig();
   const cfg = data?.config;
   const policy = cfg?.policy ?? null;
+  const groups = useMemo(() => cfg?.rule_groups ?? [], [cfg]);
+  const using = currentGroup(cfg);
+  const activePolicy = scopePolicy(cfg, using);
   // country and network conditions need a GeoIP database (the client's store)
   const { data: geoStatus } = useQuery({ queryKey: ['geo-status'], queryFn: getGeoStatus, staleTime: 30_000 });
   const geo = !!geoStatus?.available;
-  const edit = useModalState<{ kind: SetKind; set: PolicySet | ConditionSet | null }>();
+  const edit = useModalState<{ kind: SetKind; set: AnySet | null; scope: Scope }>();
   const direct = useModalState();
+  const groupEdit = useModalState<RuleGroup | null>();
   const io = useRulesImportExport(policy);
+  // open groups (cards and table): remembered while the page is up
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (id: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  // Other pages may open a policy set (state: { openSet: id }); taken once.
+  // Other pages may open a policy set (state: { openSet: id }) of the group in use; taken once.
   const location = useLocation();
   const navigate = useNavigate();
   const openSet = (location.state as { openSet?: string } | null)?.openSet;
   useEffect(() => {
     if (!openSet || !data) return;
-    const set = policy?.policies?.find((s) => s.id === openSet);
-    if (set) edit.show({ kind: 'policy', set });
+    const set = activePolicy?.policies?.find((s) => s.id === openSet);
+    if (set) edit.show({ kind: 'policy', set, scope: using });
     navigate(location.pathname, { replace: true, state: null });
   }, [openSet, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  type Row = { kind: SetKind; set: PolicySet | ConditionSet; refs: ReturnType<typeof setRefs> };
-  const rows: Row[] = useMemo(() => [
-    ...(policy?.policies || []).map((set) => ({ kind: 'policy' as const, set, refs: setRefs(policy, set.id) })),
-    ...(policy?.conditions || []).map((set) => ({ kind: 'condition' as const, set, refs: setRefs(policy, set.id) })),
-  ], [policy]);
+  const setRows = (scope: Scope): SetRow[] => {
+    const p = scopePolicy(cfg, scope);
+    return [
+      ...(p?.policies || []).map((set) => ({ type: 'set' as const, scope, kind: 'policy' as const, set, refs: setRefs(p, set.id), primary: p?.direct === set.id })),
+      ...(p?.conditions || []).map((set) => ({ type: 'set' as const, scope, kind: 'condition' as const, set, refs: setRefs(p, set.id), primary: false })),
+    ];
+  };
+  const rootRows = useMemo(() => setRows(''), [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groupRows: GroupRow[] = groups.map((group) => ({ type: 'group', group, current: using === group.id }));
+  const allSetRows = useMemo(() => [...rootRows, ...groups.flatMap((g) => setRows(g.id))], [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [listMode, listAction] = useListView('rules');
-  // rows can be picked in the table view (cards have their own menu): one
-  // picked offers its own actions, several the ones that apply to all
-  const keyOf = (r: Row) => `${r.kind}:${r.set.id}`;
   const tableView = listMode === 'table';
-  const selection = useSelection(useMemo(() => (tableView ? rows.map(keyOf) : []), [rows, tableView]));
-  const picked = rows.filter((r) => selection.selected.has(keyOf(r)));
-  // a set's actions (the menu at a card's bottom right, a row's end)
+  // rows can be picked in the table view (cards have their own menu)
+  const selection = useSelection(useMemo(() => (tableView ? allSetRows.map(setKey) : []), [allSetRows, tableView]));
+  const picked = allSetRows.filter((r) => selection.selected.has(setKey(r)));
   const save = useSaveConfig({ checkCapture: true });
   const confirm = useConfirm();
   const fail = (e: unknown) => {
     if (!isSaveCancelled(e) && !(e instanceof ApiError && e.status === 409)) toast.error(String((e as Error)?.message || e));
   };
-  const setDirect = async (id: string) => {
+  const setPrimary = async (scope: Scope, id: string) => {
     try {
-      await save((c) => { if (c.policy) c.policy.direct = id; });
+      await save((c) => { scopeTarget(c, scope).direct = id; });
       toast.success(t('policy.saved'));
     } catch (e) { fail(e); }
   };
-  // deleting sets: refused while something outside them still uses one
-  // (another set, or the direct entry)
-  const removeSets = async (list: Row[]) => {
+  const useGroup = async (id: Scope) => {
+    try {
+      await save((c) => { c.capture = { ...(c.capture ?? {}), group: id || undefined }; });
+      toast.success(t('policy.saved'));
+    } catch (e) { fail(e); }
+  };
+  // deleting sets: refused while another set of their group still uses one
+  // (being a group's primary set does not hold it: the next one takes over)
+  const removeSets = async (list: SetRow[]) => {
     if (!list.length) return;
-    const ids = new Set(list.map((r) => r.set.id));
-    const blocking = list.flatMap((r) => r.refs.filter((f) => f.kind === 'direct' || !ids.has(f.id)))
+    const ids = new Set(list.map((r) => `${r.scope}|${r.set.id}`));
+    const blocking = list.flatMap((r) => r.refs.filter((f) => f.kind !== 'direct' && !ids.has(`${r.scope}|${f.id}`)))
       .filter((f, i, all) => all.findIndex((g) => g.kind === f.kind && g.id === f.id) === i);
     if (blocking.length) { toast.error(t('policy.inUse', { refs: refsList(blocking, t) })); return; }
     const message = list.length === 1 ? t('policy.deleteConfirm', { name: list[0].set.name }) : t('policy.deleteManyConfirm', { count: list.length });
     if (!await confirm({ title: t('app.delete'), message, danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel') })) return;
     try {
       await save((c) => {
-        const p = c.policy;
-        if (!p) return;
-        p.policies = (p.policies || []).filter((s) => !list.some((r) => r.kind === 'policy' && r.set.id === s.id));
-        p.conditions = (p.conditions || []).filter((s) => !list.some((r) => r.kind === 'condition' && r.set.id === s.id));
+        for (const scope of new Set(list.map((r) => r.scope))) {
+          if (!scope && !c.policy) continue;
+          const p = scopeTarget(c, scope);
+          const gone = (kind: SetKind, id: string) => list.some((r) => r.scope === scope && r.kind === kind && r.set.id === id);
+          p.policies = (p.policies || []).filter((s) => !gone('policy', s.id));
+          p.conditions = (p.conditions || []).filter((s) => !gone('condition', s.id));
+          keepPrimary(p);
+        }
       });
       selection.clear();
       toast.success(t('policy.deleted'));
     } catch (e) { fail(e); }
   };
-  const removeSet = (r: Row) => removeSets([r]);
-  const actionsMenu = (r: Row) => {
-    const isDirect = policy?.direct === r.set.id;
-    return (
-      <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
-        <div className="mbr-menu">
-          <button type="button" className="mbr-menu-row" data-testid="set-menu-edit"
-            onClick={(e) => { close(); edit.show({ kind: r.kind, set: r.set }, e); }}>{t('app.edit')}</button>
-          {r.kind === 'policy' && (
-            <button type="button" className="mbr-menu-row" data-testid="set-menu-direct"
-              onClick={() => { close(); setDirect(isDirect ? '' : r.set.id); }}>
-              {t(isDirect ? 'policy.unsetDirect' : 'policy.setDirect')}
-            </button>
-          )}
-          <div className="mbr-menu-sep" />
-          <button type="button" className="mbr-menu-row danger" data-testid="set-menu-delete"
-            onClick={() => { close(); removeSet(r); }}>{t('app.delete')}</button>
-        </div>
-      )}>
-        <button type="button" className="mbr-card-more" aria-label={t('net.actions')} data-testid="set-menu"><IconEllipsisVertical size={15} /></button>
-      </ClickCard>
-    );
+  const removeGroup = async (g: RuleGroup) => {
+    if (!await confirm({ title: t('app.delete'), message: t('policy.group.deleteConfirm', { name: g.name }), danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel') })) return;
+    try {
+      await save((c) => {
+        c.rule_groups = (c.rule_groups ?? []).filter((x) => x.id !== g.id);
+        // the rule mode goes back to the default group
+        if (c.capture?.group === g.id) c.capture = { ...c.capture, group: undefined };
+      });
+      toast.success(t('policy.deleted'));
+    } catch (e) { fail(e); }
   };
 
-  const cols: Column<Row>[] = [
+  const menu = (content: (close: () => void) => ReactNode, testId: string) => (
+    <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => <div className="mbr-menu">{content(close)}</div>}>
+      <button type="button" className="mbr-card-more" aria-label={t('net.actions')} data-testid={testId}><IconEllipsisVertical size={15} /></button>
+    </ClickCard>
+  );
+  const row = (label: string, go: (e: MouseEvent) => void, close: () => void, testId: string, danger?: boolean) => (
+    <button type="button" className={danger ? 'mbr-menu-row danger' : 'mbr-menu-row'} data-testid={testId} onClick={(e) => { close(); go(e); }}>{label}</button>
+  );
+  const setMenu = (r: SetRow) => menu((close) => <>
+    {row(t('app.edit'), (e) => edit.show({ kind: r.kind, set: r.set, scope: r.scope }, e), close, 'set-menu-edit')}
+    {r.kind === 'policy' && !r.primary && row(t('policy.setDirect'), () => setPrimary(r.scope, r.set.id), close, 'set-menu-direct')}
+    <div className="mbr-menu-sep" />
+    {row(t('app.delete'), () => removeSets([r]), close, 'set-menu-delete', true)}
+  </>, 'set-menu');
+  const groupMenu = (g: GroupRow) => menu((close) => <>
+    {!g.current && row(t('policy.group.use'), () => useGroup(g.group.id), close, 'group-menu-use')}
+    {row(t('policy.newPolicy'), (e) => edit.show({ kind: 'policy', set: null, scope: g.group.id }, e), close, 'group-menu-new-policy')}
+    {row(t('policy.newCondition'), (e) => edit.show({ kind: 'condition', set: null, scope: g.group.id }, e), close, 'group-menu-new-condition')}
+    {row(t('policy.group.rename'), (e) => groupEdit.show(g.group, e), close, 'group-menu-rename')}
+    <div className="mbr-menu-sep" />
+    {row(t('app.delete'), () => removeGroup(g.group), close, 'group-menu-delete', true)}
+  </>, 'group-menu');
+
+  // a row's name and marks
+  const setIcon = (kind: SetKind, size = 14) => (kind === 'policy'
+    ? <IconPolicySet size={size} className="pset-icon policy" title={t('policy.kindPolicy')} />
+    : <IconConditionSet size={size} className="pset-icon condition" title={t('policy.kindCondition')} />);
+  const setName = (r: SetRow) => (
+    <span className="pset-name">
+      {setIcon(r.kind)}
+      <strong>{r.set.name}</strong>
+      {r.primary && <Badge variant="blue">{t('policy.directEntryBadge')}</Badge>}
+    </span>
+  );
+  const groupName = (g: GroupRow) => (
+    <span className="pset-name">
+      <IconFolderOpen size={14} className="rule-group-icon" />
+      <strong>{g.group.name}</strong>
+      {g.current && <Badge variant="green">{t('policy.group.current')}</Badge>}
+    </span>
+  );
+  const kindBadge = (r: Row) => r.type === 'group'
+    ? <Badge variant="muted">{t('policy.group.kind')}</Badge>
+    : <Badge variant={r.kind === 'policy' ? 'green' : 'muted'}>{t(r.kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition')}</Badge>;
+  const primaryOf = (g: RuleGroup) => g.policies?.find((p) => p.id === g.direct)?.name;
+  const groupCount = (g: RuleGroup) => (g.policies?.length ?? 0) + (g.conditions?.length ?? 0);
+
+  // ------------------------------------------------------------- table view
+  type T = Row;
+  const cols: TreeColumn<T>[] = [
     {
-      key: 'name', title: t('policy.name'), sortValue: (r) => r.set.name,
-      render: (r) => (
-        <span className="pset-name">
-          <strong>{r.set.name}</strong>
-          {policy?.direct === r.set.id && <Badge variant="blue">{t('policy.directEntryBadge')}</Badge>}
-        </span>
+      key: 'name', title: t('policy.name'), sortValue: (r) => (r.type === 'group' ? r.group.name : r.set.name),
+      render: (r, meta) => (
+        <TreeCell meta={meta}>
+          {r.type === 'group' ? (
+            <button type="button" className="hy-tree-toggle" aria-label={t(openGroups.has(r.group.id) ? 'app.collapse' : 'app.expand')}
+              onClick={(e) => { e.stopPropagation(); toggleGroup(r.group.id); }}>
+              <IconChevronRight size={18} strokeWidth={2.5} className={openGroups.has(r.group.id) ? 'rot-90' : undefined} />
+            </button>
+          ) : null}
+          {r.type === 'group' ? groupName(r) : setName(r)}
+        </TreeCell>
       ),
     },
+    { key: 'kind', title: t('policy.setKind'), sortValue: (r) => (r.type === 'group' ? '0' : r.kind), render: kindBadge },
     {
-      key: 'kind', title: t('policy.setKind'), sortValue: (r) => r.kind,
-      render: (r) => <Badge variant={r.kind === 'policy' ? 'green' : 'muted'}>{t(r.kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition')}</Badge>,
+      key: 'rules', title: t('policy.rules'), sortValue: (r) => (r.type === 'group' ? groupCount(r.group) : r.set.rules.length),
+      render: (r) => (r.type === 'group' ? t('policy.group.setCount', { count: groupCount(r.group) }) : r.set.rules.length),
     },
-    { key: 'rules', title: t('policy.rules'), sortValue: (r) => r.set.rules.length, render: (r) => r.set.rules.length },
-    { key: 'refs', title: t('policy.usedBy'), render: (r) => <RefsCell refs={r.refs} /> },
-    // the table view's actions (the card view has them at its corner)
-    ...(listMode === 'table' ? [{ key: 'actions', title: '', className: 'col-actions', render: actionsMenu }] : []),
+    {
+      key: 'refs', title: t('policy.usedBy'),
+      render: (r) => (r.type === 'group' ? <span className="text-muted">{primaryOf(r.group) ? `${t('policy.directEntryBadge')} · ${primaryOf(r.group)}` : '—'}</span> : <RefsCell refs={r.refs} />),
+    },
+    { key: 'actions', title: '', className: 'col-actions', render: (r) => (r.type === 'group' ? groupMenu(r) : setMenu(r)) },
+  ];
+  const nodes: TreeNode<T>[] = [
+    ...groupRows.map((g) => ({
+      key: rowKey(g), data: g as T, expanded: openGroups.has(g.group.id),
+      children: setRows(g.group.id).map((r) => ({ key: setKey(r), data: r as T })),
+    })),
+    ...rootRows.map((r) => ({ key: setKey(r), data: r as T })),
   ];
 
-  const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null }, e);
-  const directName = policy?.policies?.find((p) => p.id === policy.direct)?.name;
-  const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set }, e);
+  // -------------------------------------------------------------- card view
+  const setCard = (r: SetRow): RuleCard => ({
+    key: setKey(r), outline: r.scope || undefined, className: r.scope ? 'in-group' : undefined,
+    title: setName(r),
+    fields: [
+      { key: 'rules', label: t('policy.rules'), value: r.set.rules.length },
+      { key: 'refs', label: t('policy.usedBy'), value: <RefsCell refs={r.refs} /> },
+    ],
+    end: setMenu(r),
+    onClick: (o) => edit.show({ kind: r.kind, set: r.set, scope: r.scope }, o),
+    testId: `set-card-${r.set.id}`,
+  });
+  const cards: RuleCard[] = [
+    ...groupRows.flatMap((g) => {
+      const open = openGroups.has(g.group.id);
+      const own: RuleCard = {
+        key: rowKey(g), outline: open ? g.group.id : undefined, className: open ? 'rule-group-card open' : 'rule-group-card',
+        title: groupName(g),
+        fields: [
+          { key: 'rules', label: t('policy.sets'), value: groupCount(g.group) },
+          { key: 'primary', label: t('policy.directEntryBadge'), value: primaryOf(g.group) ?? '—' },
+        ],
+        end: groupMenu(g),
+        onClick: () => toggleGroup(g.group.id),
+        testId: `group-card-${g.group.id}`,
+      };
+      if (!open) return [own];
+      const inner = setRows(g.group.id).map(setCard);
+      // an empty group offers its first set
+      if (!inner.length) {
+        inner.push({
+          key: `${g.group.id}|new`, outline: g.group.id, className: 'in-group rule-group-new',
+          title: <span className="pset-name"><IconPlus size={14} /><strong>{t('policy.newPolicy')}</strong></span>, fields: [],
+          onClick: (o) => edit.show({ kind: 'policy', set: null, scope: g.group.id }, o), testId: `group-new-${g.group.id}`,
+        });
+      }
+      return [own, ...inner];
+    }),
+    ...rootRows.map(setCard),
+  ];
+  const openList = [...openGroups].filter((id) => groups.some((g) => g.id === id));
 
-  // console layout: direct entry and the sets are the panel's list, the
-  // page edits the one picked (direct entry first)
+  const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null, scope: '' }, e);
+  const directName = activePolicy?.policies?.find((p) => p.id === activePolicy.direct)?.name;
+  const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set, scope: using }, e);
+
+  // console layout: the primary set and the sets are the panel's list, the
+  // page edits the one picked (the primary set first)
   const console_ = useLayout() === 'console';
-  type Pick = { kind: 'direct' } | { kind: SetKind; id: string | null };
+  type Pick = { kind: 'direct' } | { kind: SetKind; id: string | null; scope: Scope };
   const [pick, setPick] = useState<Pick>({ kind: 'direct' });
+  const pickedPolicy = pick.kind === 'direct' ? null : scopePolicy(cfg, pick.scope);
   const pickedSet = pick.kind === 'direct' || !pick.id ? null
-    : ((pick.kind === 'policy' ? policy?.policies : policy?.conditions) || []).find((x) => x.id === pick.id) ?? null;
-  useEffect(() => { // a deleted set falls back to direct entry
+    : ((pick.kind === 'policy' ? pickedPolicy?.policies : pickedPolicy?.conditions) || []).find((x) => x.id === pick.id) ?? null;
+  useEffect(() => { // a deleted set falls back to the primary set
     if (pick.kind !== 'direct' && pick.id && data && !pickedSet) setPick({ kind: 'direct' });
   }, [pick, pickedSet, data]);
-  const isPicked = (kind: SetKind, id: string) => pick.kind === kind && 'id' in pick && pick.id === id;
-  const setItem = (kind: SetKind) => (set: PolicySet | ConditionSet) => ({
-    key: set.id,
+  const isPicked = (scope: Scope, kind: SetKind, id: string) => pick.kind === kind && pick.scope === scope && pick.id === id;
+  const setItem = (scope: Scope, kind: SetKind) => (set: AnySet) => ({
+    key: `${scope}|${set.id}`,
     label: set.name,
-    lead: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
-    meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(policy, set.id)} />
+    lead: setIcon(kind),
+    meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(scopePolicy(cfg, scope), set.id)} />
       <span className="pset-rulecount" title={t('policy.rules')}><IconList size={11} />{set.rules.length}</span></span>,
-    active: isPicked(kind, set.id),
-    onClick: () => setPick({ kind, id: set.id }),
+    active: isPicked(scope, kind, set.id),
+    onClick: () => setPick({ kind, id: set.id, scope }),
   });
-  // the page's own actions in the title bar: new set (a condition set,
-  // import and export on hover), test, and the direct entry
   const menuRow = (key: string, label: string, Icon: typeof IconPlus, go: (e: MouseEvent<HTMLElement>) => void, close: () => void, testId?: string) => (
     <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
   );
-  // the title bar's search finds rule sets
+  // the title bar's search finds rule sets and groups
   usePageSearch({
     page: 'rules', label: t('nav.rules'),
     results: (s) => [
-      ...(policy?.policies || []).map((set) => ({ kind: 'policy' as const, set })),
-      ...(policy?.conditions || []).map((set) => ({ kind: 'condition' as const, set })),
-    ].filter(({ set }) => !s || set.name.toLowerCase().includes(s)).slice(0, 30).map(({ kind, set }) => ({
-      key: `${kind}:${set.id}`, label: set.name, sub: t(kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition'),
-      icon: kind === 'policy' ? <IconSplit size={14} /> : <IconLayers size={14} />,
-      run: () => (console_ ? setPick({ kind, id: set.id }) : edit.show({ kind, set })),
-    })),
+      ...groups.filter((g) => !s || g.name.toLowerCase().includes(s)).map((g) => ({
+        key: `group:${g.id}`, label: g.name, sub: t('policy.group.kind'), icon: <IconFolderOpen size={14} />,
+        run: () => setOpenGroups((o) => new Set(o).add(g.id)),
+      })),
+      ...allSetRows.filter((r) => !s || r.set.name.toLowerCase().includes(s)).map((r) => ({
+        key: setKey(r), label: r.set.name,
+        sub: [r.scope ? groups.find((g) => g.id === r.scope)?.name : '', t(r.kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition')].filter(Boolean).join(' · '),
+        icon: setIcon(r.kind),
+        run: () => (console_ ? setPick({ kind: r.kind, id: r.set.id, scope: r.scope }) : edit.show({ kind: r.kind, set: r.set, scope: r.scope })),
+      })),
+    ].slice(0, 30),
   });
   usePageActions('rules', [
     { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
-      onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null }) : newPolicy(e)),
+      onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null, scope: '' }) : newPolicy(e)),
       menu: (close) => <>
-        {menuRow('condition', t('policy.newCondition'), IconLayers,
-          (e) => (console_ ? setPick({ kind: 'condition', id: null }) : edit.show({ kind: 'condition', set: null }, e)), close, 'rules-new-condition')}
+        {menuRow('condition', t('policy.newCondition'), IconConditionSet,
+          (e) => (console_ ? setPick({ kind: 'condition', id: null, scope: '' }) : edit.show({ kind: 'condition', set: null, scope: '' }, e)), close, 'rules-new-condition')}
+        {menuRow('group', t('policy.group.new'), IconFolderOpen, (e) => groupEdit.show(null, e), close, 'rules-new-group')}
         {io.actions.map((x) => menuRow(x.key, String(x.label), x.key === 'import' ? IconUpload : IconDownload, (e) => x.onClick(e as MouseEvent<HTMLButtonElement>), close, x.testId))}
       </> },
     !console_ && { key: 'direct', icon: <IconRoute size={16} />, label: `${t('policy.directEntry')} · ${directName ?? t('policy.directNone')}`,
-      testId: 'rules-direct', disabled: !policy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
+      testId: 'rules-direct', disabled: !activePolicy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
     listAction,
   ]);
   const panel = (
@@ -200,35 +330,50 @@ export default function RulesPage() {
           key: 'direct', label: t('policy.directEntry'), lead: <IconRoute size={14} />,
           meta: directName ?? t('policy.directNone'), active: pick.kind === 'direct', onClick: () => setPick({ kind: 'direct' }),
         }] },
-        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('policy')),
-          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null })}><IconPlus size={14} /></button> },
-        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('condition')),
-          tools: <button type="button" className="wb-icon" title={t('policy.newCondition')} onClick={() => setPick({ kind: 'condition', id: null })}><IconPlus size={14} /></button> },
+        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('', 'policy')),
+          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope: '' })}><IconPlus size={14} /></button> },
+        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('', 'condition')),
+          tools: <button type="button" className="wb-icon" title={t('policy.newCondition')} onClick={() => setPick({ kind: 'condition', id: null, scope: '' })}><IconPlus size={14} /></button> },
+        ...groups.map((g) => ({
+          key: `group:${g.id}`, label: g.name,
+          items: [...(g.policies || []).map(setItem(g.id, 'policy')), ...(g.conditions || []).map(setItem(g.id, 'condition'))],
+          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope: g.id })}><IconPlus size={14} /></button>,
+        })),
       ]} />
   );
+
+  const modals = <>
+    <SetModal {...edit.modalProps} kind={edit.data?.kind ?? 'policy'} editing={edit.data?.set ?? null}
+      scope={edit.data?.scope ?? ''} policy={scopePolicy(cfg, edit.data?.scope ?? '')} geo={geo} />
+    <DirectModal {...direct.modalProps} policy={activePolicy} scope={using} />
+    <GroupModal {...groupEdit.modalProps} editing={groupEdit.data ?? null}
+      onDone={(id) => { if (!groupEdit.data) setOpenGroups((o) => new Set(o).add(id)); }} />
+    {io.modal}
+  </>;
 
   if (console_) {
     return (
       <div className="hy-page rules-page" data-testid="rules-page">
         {panel}
-        <CaptureStrip policy={policy} onOpen={(set) => setPick({ kind: 'policy', id: set.id })} />
+        <CaptureStrip policy={activePolicy} onOpen={(set) => setPick({ kind: 'policy', id: set.id, scope: using })} />
         {pick.kind === 'direct'
-          ? <DirectPane policy={policy} />
-          : <SetPane key={`${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} policy={policy} geo={geo}
-              onDone={(id) => setPick(id ? { kind: pick.kind, id } : { kind: 'direct' })} />}
-        {io.modal}
+          ? <DirectPane policy={activePolicy} scope={using} />
+          : <SetPane key={`${pick.scope}|${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} scope={pick.scope}
+              policy={pickedPolicy} geo={geo} onDone={(id) => setPick(id ? { kind: pick.kind, id, scope: pick.scope } : { kind: 'direct' })} />}
+        {modals}
       </div>
     );
   }
 
+  const empty = !rootRows.length && !groups.length;
   return (
     <div className="hy-page rules-page" data-testid="rules-page">
-      <CaptureStrip policy={policy} onOpen={openFromStrip} />
-      {data && !rows.length ? (
+      <CaptureStrip policy={activePolicy} onOpen={openFromStrip} />
+      {data && empty ? (
         <EmptyGuide art={<RulesArt />} title={t('guide.rules.title')} text={t('guide.rules.text')} testId="rules-empty"
           actions={<>
-            <GuideAction primary icon={IconRoute} label={t('policy.newPolicy')} onClick={newPolicy} testId="guide-new-policy" />
-            <GuideAction icon={IconFilter} label={t('policy.newCondition')} onClick={(e) => edit.show({ kind: 'condition', set: null }, e)} testId="guide-new-condition" />
+            <GuideAction primary icon={IconPolicySet} label={t('policy.newPolicy')} onClick={newPolicy} testId="guide-new-policy" />
+            <GuideAction icon={IconConditionSet} label={t('policy.newCondition')} onClick={(e) => edit.show({ kind: 'condition', set: null, scope: '' }, e)} testId="guide-new-condition" />
             {io.actions.filter((x) => x.key === 'import').map((x) => (
               <GuideAction key={x.key} icon={IconUpload} label={t('policy.io.import')} onClick={(e) => x.onClick?.(e)} testId="guide-import-rules" />
             ))}
@@ -236,26 +381,26 @@ export default function RulesPage() {
       ) : (
         <>
         <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
-          {picked.length === 1 && picked[0].kind === 'policy' && (
-            <Button size="sm" data-testid="sel-direct" onClick={() => setDirect(policy?.direct === picked[0].set.id ? '' : picked[0].set.id)}>
-              {t(policy?.direct === picked[0].set.id ? 'policy.unsetDirect' : 'policy.setDirect')}
-            </Button>
+          {picked.length === 1 && picked[0].kind === 'policy' && !picked[0].primary && (
+            <Button size="sm" data-testid="sel-direct" onClick={() => setPrimary(picked[0].scope, picked[0].set.id)}>{t('policy.setDirect')}</Button>
           )}
           <Button size="sm" variant="danger" data-testid="sel-delete" onClick={() => removeSets(picked)}>{t('app.bulkDelete')}</Button>
           {picked.length === 1 && (
-            <Button size="sm" variant="success" data-testid="sel-edit" onClick={(e) => edit.show({ kind: picked[0].kind, set: picked[0].set }, e)}>{t('app.edit')}</Button>
+            <Button size="sm" variant="success" data-testid="sel-edit" onClick={(e) => edit.show({ kind: picked[0].kind, set: picked[0].set, scope: picked[0].scope }, e)}>{t('app.edit')}</Button>
           )}
         </ResponsiveActions>
-        <Card title={t('policy.sets')} count={rows.length} noPadding>
-          <Table id="policy.sets" columns={cols} data={rows} rowKey={keyOf} view={listMode} selection={tableView ? selection : undefined}
-            emptyText={t('policy.noSets')}
-            onRowClick={(r, _i, o) => edit.show({ kind: r.kind, set: r.set }, o)} cardEnd={actionsMenu} />
+        <Card title={t('policy.sets')} count={rootRows.length + groups.length} noPadding>
+          {tableView ? (
+            <TreeTable id="policy.sets" columns={cols} nodes={nodes} selection={selection}
+              isSelectable={(n) => n.data.type === 'set'} emptyText={t('policy.noSets')}
+              onRowClick={(n, _m, o) => (n.data.type === 'group' ? toggleGroup(n.data.group.id) : edit.show({ kind: n.data.kind, set: n.data.set, scope: n.data.scope }, o))} />
+          ) : (
+            <RuleCards cards={cards} open={openList} />
+          )}
         </Card>
         </>
       )}
-      <SetModal {...edit.modalProps} kind={edit.data?.kind ?? 'policy'} editing={edit.data?.set ?? null} policy={policy} geo={geo} />
-      <DirectModal {...direct.modalProps} policy={policy} />
-      {io.modal}
+      {modals}
     </div>
   );
 }

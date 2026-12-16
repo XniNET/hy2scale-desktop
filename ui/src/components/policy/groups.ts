@@ -1,0 +1,53 @@
+// Rule groups: self-contained sets of rules, one level deep like folders.
+// The root rules (config.policy) are the default group; a group has the
+// same sets and primary set (direct), so the set editors work on either
+// through a scope: '' for the default group, else the group's id.
+import type { Config, RuleGroup } from '@/api';
+import type { PolicyConfig } from '@/api/policy';
+import { emptyPolicy } from './shared';
+
+/** '' = the default group (the root rules), else a rule group's id. */
+export type Scope = string;
+
+/** The id of a new group ("rg_" + 10 hex). */
+export function newGroupId(): string {
+  const b = new Uint8Array(5);
+  crypto.getRandomValues(b);
+  return 'rg_' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** A scope's rules as a policy block (the shared settings from the root); null when there are none. */
+export function scopePolicy(cfg: Config | undefined, scope: Scope): PolicyConfig | null {
+  if (!scope) return cfg?.policy ?? null;
+  const g = cfg?.rule_groups?.find((x) => x.id === scope);
+  if (!g) return null;
+  const base = cfg?.policy ?? emptyPolicy();
+  return { ...base, direct: g.direct || '', conditions: g.conditions ?? [], policies: g.policies ?? [] };
+}
+
+/** What a save edits for a scope: the root policy block, or the group (the same fields). */
+export function scopeTarget(c: Config, scope: Scope): Pick<PolicyConfig, 'direct' | 'conditions' | 'policies'> {
+  if (!scope) return c.policy ?? (c.policy = emptyPolicy());
+  const g = c.rule_groups?.find((x) => x.id === scope);
+  if (!g) throw new Error(`rule group ${scope} is gone`);
+  g.conditions ??= [];
+  g.policies ??= [];
+  g.direct ??= '';
+  return g;
+}
+
+/** The group the rule mode uses ('' = default), as configured. */
+export const currentGroup = (cfg: Config | undefined): Scope => {
+  const id = cfg?.capture?.group || '';
+  return id && cfg?.rule_groups?.some((g) => g.id === id) ? id : '';
+};
+
+/** After sets of a scope are removed: a primary set that is gone passes to the first policy set left. */
+export function keepPrimary(p: Pick<PolicyConfig, 'direct' | 'policies'>) {
+  if (p.direct && !p.policies.some((s) => s.id === p.direct)) p.direct = p.policies[0]?.id ?? '';
+}
+
+/** The groups in the rule mode's order: the default group, then the rest. */
+export function groupChoices(cfg: Config | undefined): { id: Scope; group?: RuleGroup }[] {
+  return [{ id: '' }, ...(cfg?.rule_groups ?? []).map((g) => ({ id: g.id, group: g }))];
+}

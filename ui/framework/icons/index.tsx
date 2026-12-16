@@ -264,6 +264,15 @@ export const IconShield = icon('shield', <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1
 export const IconPlay = icon('play', <polygon points="6 3 20 12 6 21 6 3" />);
 export const IconPause = icon('pause', <><rect x="14" y="4" width="4" height="16" rx="1" /><rect x="6" y="4" width="4" height="16" rx="1" /></>);
 export const IconFilter = icon('filter', <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />);
+/** A policy set: a signpost (where connections go). */
+export const IconPolicySet = icon('policy-set', <>
+  <path d="M12 3v18" /><path d="M9 21h6" />
+  <path d="M12 5h6l2.5 2.5L18 10h-6" /><path d="M12 12H6l-2.5 2.5L6 17h6" />
+</>);
+/** A condition set: a decision (true or false). */
+export const IconConditionSet = icon('condition-set', <>
+  <path d="M12 2.5 21.5 12 12 21.5 2.5 12Z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" />
+</>);
 export const IconFolderOpen = icon('folder-open', <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />);
 export const IconInfo = icon('info', <><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></>);
 export const IconCrosshair = icon('crosshair', <><circle cx="12" cy="12" r="10" /><line x1="22" x2="18" y1="12" y2="12" /><line x1="6" x2="2" y1="12" y2="12" /><line x1="12" x2="12" y1="6" y2="2" /><line x1="12" x2="12" y1="22" y2="18" /></>);

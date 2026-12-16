@@ -1,6 +1,20 @@
 /* Rules: condition sets, policy sets, direct, dry run. */
 .rules-page{gap:16px}
 .pset-name{display:inline-flex;align-items:center;gap:8px}
+/* Rule groups in the card view: an open group's sets follow its card, one
+   dashed line round them (drawn under the cards, tinting the gaps) */
+.rule-cards{position:relative}
+.rule-cards>.hy-row-card{position:relative;z-index:1}
+.rule-group-outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.rule-group-outline path{fill:color-mix(in srgb,var(--primary) 5%,transparent);stroke:color-mix(in srgb,var(--primary) 55%,var(--border));stroke-width:1.5;stroke-dasharray:6 4}
+.rule-group-icon{color:var(--primary);flex:none}
+/* a set's kind by its icon: a signpost (policy set), a decision (condition set) */
+.pset-icon{flex:none}
+.pset-icon.policy{color:var(--green)}
+.pset-icon.condition{color:var(--orange)}
+.rule-group-card.open{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+.rule-group-new{border-style:dashed;color:var(--text-muted);justify-content:center}
+.rule-group-new .pset-name strong{font-weight:500}
 
 /* set dialog */
 .pset{display:flex;flex-direction:column;gap:14px}

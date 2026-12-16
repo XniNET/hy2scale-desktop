@@ -7,7 +7,8 @@ import { useDialogInit } from '@/hooks/useFormInit';
 import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit';
 import FlowEditor from './FlowEditor';
-import { emptyPolicy, newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
+import { newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
+import { keepPrimary, scopeTarget, type Scope } from './groups';
 import { refsList } from './RefsLine';
 
 // Config mode loads on demand: CodeMirror and the YAML parser stay out of
@@ -40,7 +41,7 @@ export function usedExitPaths(cfg: PolicyConfig | null | undefined): string[] {
  * set at `index` and the message; null when it is about something else.
  */
 function setError(msg: string, kind: SetKind, index: number): { path: string; msg: string } | null {
-  const m = /^config: policy: (conditions|policies)\[(\d+)\]\.(\S+): ([\s\S]*)$/.exec(msg);
+  const m = /^config: (?:policy|rule group "[^"]*"): (conditions|policies)\[(\d+)\]\.(\S+): ([\s\S]*)$/.exec(msg);
   if (!m || m[1] !== (kind === 'policy' ? 'policies' : 'conditions') || Number(m[2]) !== index) return null;
   return { path: m[3], msg: m[4] };
 }
@@ -49,6 +50,8 @@ interface EditorProps {
   /** (re)loads the set when it opens or another set is given */
   open: boolean;
   kind: SetKind; editing: AnySet | null; policy?: PolicyConfig | null; geo: boolean;
+  /** the rule group the set is in ('' / absent = the default group) */
+  scope?: Scope;
   /** after a save (with the set's id) or a delete (null) */
   onDone: (id: string | null) => void;
   /** the visual view fills the window's height (the page) */
@@ -62,7 +65,7 @@ interface EditorProps {
  * configuration; an invalid set stays open with the error shown. Used by
  * the dialog (tabs layout) and the rules page itself (console layout).
  */
-function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: EditorProps) {
+function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fill }: EditorProps) {
   useEffect(() => { if (open) { loadVisual(); loadConfigEditor(); } }, [open]);
   const { t } = useTranslation();
   const toast = useToast();
@@ -157,7 +160,7 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
     let savedId = '';
     try {
       await save((c) => {
-        const p = c.policy ?? (c.policy = emptyPolicy());
+        const p = scopeTarget(c, scope);
         p.conditions ??= [];
         p.policies ??= [];
         const list = isPolicy ? p.policies : p.conditions;
@@ -193,17 +196,20 @@ function useSetEditor({ open, kind, editing, policy, geo, onDone, fill }: Editor
 
   const remove = async (ev: React.MouseEvent) => {
     if (!editing) return;
-    if (refs.length) { toast.error(t('policy.inUse', { refs: refsList(refs, t) })); return; }
+    // (being the primary set does not hold a delete: the next set takes over)
+    const holding = refs.filter((r) => r.kind !== 'direct');
+    if (holding.length) { toast.error(t('policy.inUse', { refs: refsList(holding, t) })); return; }
     if (!await confirm({
       title: t('app.delete'), message: t('policy.deleteConfirm', { name: editing.name }), danger: true, confirmText: t('app.delete'),
       animateFrom: { x: ev.clientX, y: ev.clientY },
     })) return;
     try {
       await save((c) => {
-        const p = c.policy;
-        if (!p) return;
+        if (!scope && !c.policy) return;
+        const p = scopeTarget(c, scope);
         if (isPolicy) p.policies = (p.policies || []).filter((s) => s.id !== editing.id);
         else p.conditions = (p.conditions || []).filter((s) => s.id !== editing.id);
+        keepPrimary(p);
       });
       toast.success(t('policy.deleted'));
       onDone(null);

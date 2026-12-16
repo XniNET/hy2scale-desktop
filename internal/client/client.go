@@ -235,7 +235,8 @@ func (c *Client) PreviewCapture(cfg *engine.Config) (*capture.Set, error) {
 
 // analyze computes the capture analysis of cfg's policy.
 func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, error) {
-	p := cfg.Policy
+	active := cfg.ActivePolicy()
+	p := active
 	if p == nil || cfg.MembersOnly() {
 		// nothing drawn in by the rules: no prefixes, no names' hosts
 		p = policy.NewConfig()
@@ -261,10 +262,10 @@ func (c *Client) analyze(cfg *engine.Config) (*capture.Analyzer, *capture.Set, e
 	// another (the full or members-only way): told in the status, so the
 	// way can be shown as it would work
 	dynamic := func() *capture.Set {
-		if cfg.Capture.Defaults().Mode != engine.CaptureRule || !cfg.RulesActive() || cfg.Policy == nil {
+		if cfg.Capture.Defaults().Mode != engine.CaptureRule || !cfg.RulesActive() || active == nil {
 			return nil
 		}
-		da, err := capture.New(cfg.Policy, policy.Direct, opts)
+		da, err := capture.New(active, policy.Direct, opts)
 		if err != nil {
 			return nil
 		}

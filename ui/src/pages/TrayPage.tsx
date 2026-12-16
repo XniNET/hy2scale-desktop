@@ -48,10 +48,15 @@ export default function TrayPage() {
           {modeBtn('rule', cm.members ? <IconUsers size={15} /> : <IconSplit size={15} />)}
           {modeBtn('global', <IconGlobe size={15} />)}
         </div>
-        {cm.mode === 'rule' && cm.modes && cm.rules && (
+        {cm.mode === 'rule' && cm.modes && (cm.rules || cm.groups.length > 0) && (
           <div className="tray-sub">
-            <SegmentedControl size="sm" value={cm.scope} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
-              items={SCOPES.map((s) => scopeItem(t, cm, s))} />
+            {cm.rules && <SegmentedControl size="sm" value={cm.scope} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
+              items={SCOPES.map((s) => scopeItem(t, cm, s))} />}
+            {cm.groups.length > 0 && (
+              <Select className="tray-exit" value={cm.group} aria-label={t('mode.ruleGroup')} data-testid="tray-group"
+                onChange={(e) => cm.choose({ mode: 'rule', group: e.target.value })}
+                options={[{ value: '', label: t('policy.group.default') }, ...cm.groups.map((g) => ({ value: g.id, label: g.name }))]} />
+            )}
           </div>
         )}
         {cm.mode === 'global' && (

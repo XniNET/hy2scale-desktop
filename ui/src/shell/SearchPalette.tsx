@@ -58,6 +58,9 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
       }
     }
     for (const s of doc?.config.policy?.policies || []) out.push({ key: `set:${s.id}`, group: t('nav.rules'), label: s.name, text: s.name, icon: <IconSplit size={14} />, run: go('/rules') });
+    for (const g of doc?.config.rule_groups || []) {
+      for (const s of g.policies || []) out.push({ key: `set:${g.id}:${s.id}`, group: t('nav.rules'), label: s.name, text: `${s.name} ${g.name}`, icon: <IconSplit size={14} />, run: go('/rules') });
+    }
     for (const k of ['general', 'network', 'public', 'service', 'about']) out.push({ key: `set-tab:${k}`, group: t('nav.settings'), label: t(`settings.${k}`), text: t(`settings.${k}`), icon: <IconSettings size={14} />, run: go('/settings', { tab: k }) });
     return out;
   }, [doc, topo, nets, t, navigate, onClose]);

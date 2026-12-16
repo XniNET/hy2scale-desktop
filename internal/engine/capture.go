@@ -26,6 +26,9 @@ type CaptureConfig struct {
 	Scope string   `yaml:"scope" json:"scope"`
 	Exit  []string `yaml:"exit,omitempty" json:"exit,omitempty"`
 	LAN   string   `yaml:"lan" json:"lan"`
+	// Group: the rule group the rule mode uses (Config.RuleGroups); "" =
+	// the default group, the rules at the root (Config.Policy).
+	Group string `yaml:"group,omitempty" json:"group,omitempty"`
 }
 
 func (capture CaptureConfig) Defaults() CaptureConfig {
@@ -67,14 +70,15 @@ func (c *Config) MembersOnly() bool {
 }
 
 // RulesActive reports whether the rules can send a flow anywhere but the
-// default route: the direct entry names a policy set that has an enabled
+// default route: the chosen group's primary policy set has an enabled
 // rule or an end of its own.
 func (c *Config) RulesActive() bool {
-	if c.Policy == nil || c.Policy.Direct == "" {
+	p := c.ActivePolicy()
+	if p == nil || p.Direct == "" {
 		return false
 	}
-	for _, set := range c.Policy.Policies {
-		if set.ID != c.Policy.Direct {
+	for _, set := range p.Policies {
+		if set.ID != p.Direct {
 			continue
 		}
 		if set.Default != nil && set.Default.Type != policy.TermDefault {

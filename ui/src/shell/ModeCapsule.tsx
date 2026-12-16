@@ -16,7 +16,8 @@ type Capture = ReturnType<typeof useCaptureMode>;
 export default function ModeCapsule() {
   const { t } = useTranslation();
   const c = useCaptureMode();
-  const { mode, scope, exit, rules, members, exitable, busy, press } = c;
+  const { mode, scope, exit, rules, members, exitable, busy, press, group, groups } = c;
+  const groupName = groups.find((g) => g.id === group)?.name;
 
   const seg = (m: Mode, icon: React.ReactNode, sub?: string) => {
     const on = mode === m;
@@ -36,7 +37,7 @@ export default function ModeCapsule() {
       <div className="mode-wrap" data-nodrag>
         <div className={clsx('mode-capsule', busy && 'busy')} data-testid="mode-capsule">
           {seg('off', <IconPower size={14} />)}
-          {seg('rule', members ? <IconUsers size={14} /> : <IconSplit size={14} />)}
+          {seg('rule', members ? <IconUsers size={14} /> : <IconSplit size={14} />, mode === 'rule' ? groupName : undefined)}
           {seg('global', <IconGlobe size={14} />, mode === 'global' ? exit.join(', ') : undefined)}
         </div>
       </div>
@@ -93,7 +94,7 @@ export function ModeButton() {
  * (a network is switched on or off where it is: the members page). */
 function ModePanel({ c }: { c: Capture }) {
   const { t } = useTranslation();
-  const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss } = c;
+  const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss, group, groups } = c;
   return (
     <div className="mode-pop" data-testid="mode-pop">
     <div className={clsx('mode-row', mode === 'off' && 'on')} onClick={() => press('off')}>
@@ -105,7 +106,18 @@ function ModePanel({ c }: { c: Capture }) {
         {rules ? (
           <SegmentedControl size="sm" value={mode === 'rule' ? scope : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
             items={SCOPES.map((s) => scopeItem(t, c, s))} />
-        ) : <span>{t('mode.membersHint')}</span>}</div>
+        ) : <span>{t('mode.membersHint')}</span>}
+        {/* the rule groups: the default one and the others */}
+        {groups.length > 0 && <>
+          <span className="mode-label">{t('mode.ruleGroup')}</span>
+          <div className="mode-chips" data-testid="mode-groups">
+            {[{ id: '', name: t('policy.group.default') }, ...groups].map((g) => (
+              <button type="button" key={g.id || '-'} disabled={!modes} className={clsx('mode-chip', mode === 'rule' && group === g.id && 'on')}
+                data-testid={`mode-group-${g.id || 'default'}`}
+                onClick={(e) => { e.stopPropagation(); choose({ mode: 'rule', group: g.id }); }}>{g.name}</button>
+            ))}
+          </div>
+        </>}</div>
     </div>
     <div className={clsx('mode-row', mode === 'global' && 'on', !exitable && 'disabled')}>
       <IconGlobe size={16} /><div className="mode-row-text"><b>{t('mode.global')}</b>

@@ -484,7 +484,7 @@ func (k *Control) setCapture(on bool) (client.State, error) {
 // have no such rule, and the rules that decide without the destination
 // themselves (by their own condition, p) are named instead.
 func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
-	p := cfg.Policy
+	p := cfg.ActivePolicy()
 	mode := cfg.Capture.Defaults()
 	s := api.CaptureSummary{Mode: api.ModeSelective, Full4: set.Full4, Full6: set.Full6, Prefixes: len(set.Prefixes)}
 	s.CaptureMode = mode.Mode

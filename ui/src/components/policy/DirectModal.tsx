@@ -6,6 +6,8 @@ import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
 import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
+import { scopeTarget, type Scope } from './groups';
+import { emptyPolicy } from './shared';
 
 const DEFAULT_DEPTH = 16;
 
@@ -13,7 +15,7 @@ const DEFAULT_DEPTH = 16;
  * "Direct entry": the policy set every captured flow starts at (none =
  * the default route for all), and how deep set calls may go.
  */
-function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined, onDone: () => void) {
+function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined, scope: Scope, onDone: () => void) {
   const { t } = useTranslation();
   const toast = useToast();
   const save = useSaveConfig({ checkCapture: true });
@@ -37,9 +39,11 @@ function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined,
     setSaving(true);
     try {
       await save((c) => {
-        if (!c.policy) return; // no rules: nothing to point at
-        c.policy.direct = direct;
-        c.policy.max_depth = Number(depth) || DEFAULT_DEPTH;
+        if (!policy) return; // no rules: nothing to point at
+        // the primary set of the group in use; the depth holds for every group
+        scopeTarget(c, scope).direct = direct;
+        const root = c.policy ?? (c.policy = emptyPolicy());
+        root.max_depth = Number(depth) || DEFAULT_DEPTH;
       });
       toast.success(t('policy.saved'));
       onDone();
@@ -70,12 +74,14 @@ function useDirectEditor(open: boolean, policy: PolicyConfig | null | undefined,
 }
 
 /** The direct entry and a dry run from it, as two tabs of one dialog. */
-export default function DirectModal({ open, onClose, animateFrom, policy, initialTab = 'entry' }: {
+export default function DirectModal({ open, onClose, animateFrom, policy, scope = '', initialTab = 'entry' }: {
   open: boolean; onClose: () => void; animateFrom?: { x: number; y: number }; policy?: PolicyConfig | null;
+  /** the rule group in use ('' = default) */
+  scope?: Scope;
   initialTab?: 'entry' | 'test';
 }) {
   const { t } = useTranslation();
-  const ed = useDirectEditor(open, policy, onClose);
+  const ed = useDirectEditor(open, policy, scope, onClose);
   const [tab, setTab] = useState<'entry' | 'test'>(initialTab);
   useDialogInit(open, `direct-tab:${initialTab}`, () => setTab(initialTab));
   return (
@@ -93,9 +99,9 @@ export default function DirectModal({ open, onClose, animateFrom, policy, initia
 }
 
 /** Direct entry on the page itself (console layout). */
-export function DirectPane({ policy, head }: { policy?: PolicyConfig | null; head?: React.ReactNode }) {
+export function DirectPane({ policy, scope = '', head }: { policy?: PolicyConfig | null; scope?: Scope; head?: React.ReactNode }) {
   const { t } = useTranslation();
-  const ed = useDirectEditor(true, policy, () => {});
+  const ed = useDirectEditor(true, policy, scope, () => {});
   return (
     <>
       <Card title={t('policy.directEntry')} actions={<div className="button-row">{head}<Button onClick={ed.revert} disabled={!ed.dirty} data-testid="direct-revert">{t('policy.revert')}</Button>{ed.saveBtn}</div>}>

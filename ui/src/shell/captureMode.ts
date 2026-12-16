@@ -8,6 +8,7 @@ import { configKey, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit/topology';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberExits } from '@/components/network/members';
+import { currentGroup, scopePolicy } from '@/components/policy/groups';
 
 export type Mode = 'off' | 'rule' | 'global';
 // the rule mode's ways: members only, what the rules may match, everything
@@ -48,7 +49,7 @@ export function scopeItem(t: (k: string, o?: Record<string, unknown>) => string,
 }
 
 /** Where the user wants the capture to be. */
-interface Target { mode: Mode; scope: Scope; lan: Lan; exit: string[] }
+interface Target { mode: Mode; scope: Scope; lan: Lan; exit: string[]; group: string }
 
 /*
  * The switches answer at once: a press sets the target, which the controls
@@ -96,6 +97,7 @@ async function apply(t: Target) {
     if ((cap.scope || 'dynamic') !== t.scope) patch.scope = t.scope;
     if ((cap.lan || 'direct') !== t.lan) patch.lan = t.lan;
     if (t.mode === 'global' && t.exit.length && t.exit.join() !== (cap.exit || []).join()) patch.exit = t.exit;
+    if (t.mode === 'rule' && (cap.group || '') !== t.group) patch.group = t.group || undefined;
     if (Object.keys(patch).length) await saver((c) => { c.capture = { ...(c.capture || {}), ...patch }; });
   }
   if (!isRunning()) {
@@ -155,7 +157,6 @@ export function useCaptureMode() {
   const cap: CaptureMode | undefined = doc?.config.capture;
   saver = save;
   const modes = cap !== undefined; // the service knows capture modes
-  const rules = rulesActive(doc?.config.policy);
   // the exit mode needs somewhere to go: a node path or a member exit
   const exitable = modes && paths.length > 0;
   const running = st?.state.state === 'on' || st?.state.state === 'connecting';
@@ -164,10 +165,11 @@ export function useCaptureMode() {
     scope: (cap?.scope || 'dynamic') as Scope,
     lan: (cap?.lan || 'direct') as Lan,
     exit: cap?.exit?.length ? cap.exit : paths.slice(0, 1),
+    group: currentGroup(doc?.config),
   };
   const t = intent.target;
   const reached = !!t && t.mode === actual.mode
-    && (t.mode === 'off' || (t.scope === actual.scope && t.lan === actual.lan && (t.mode !== 'global' || t.exit.join() === actual.exit.join())));
+    && (t.mode === 'off' || (t.scope === actual.scope && t.lan === actual.lan && (t.mode !== 'global' || t.exit.join() === actual.exit.join()) && (t.mode !== 'rule' || t.group === actual.group)));
   // the target is shown until the service reports it, or for a while after the worker is done
   const expired = !!intent.settled && Date.now() - intent.settled > HOLD;
   useEffect(() => {
@@ -176,12 +178,15 @@ export function useCaptureMode() {
     if (intent.settled) { const id = setTimeout(() => tick((v) => v + 1), HOLD); return () => clearTimeout(id); }
   }, [t, reached, expired, intent.settled]);
   const shown = t ?? actual;
+  // the rules of the group shown (the one chosen, before the service has it)
+  const groupPolicy = scopePolicy(doc?.config, shown.group);
+  const rules = rulesActive(groupPolicy);
   // rules that decide without the address (a country, say) make the dynamic
   // way take over everything: it is shown as the full way, and greyed out
   const dynBy = st?.capture.dynamic_full_by ?? [];
   const dynamicFull = rules && dynBy.length > 0;
   const ruleName = (pid?: string, rid?: string) => {
-    const set = doc?.config.policy?.policies.find((s) => s.id === pid);
+    const set = groupPolicy?.policies.find((s) => s.id === pid);
     const find = (rs: typeof set extends undefined ? never : NonNullable<typeof set>['rules']): string | undefined => {
       for (const r of rs ?? []) {
         if (r.id === rid) return r.name || r.id;
@@ -212,6 +217,7 @@ export function useCaptureMode() {
     scope: (next.scope as Scope) ?? shown.scope,
     lan: (next.lan as Lan) ?? shown.lan,
     exit: next.exit?.length ? next.exit : shown.exit,
+    group: next.group !== undefined ? next.group : shown.group,
   });
   const setOnLoss = (block: boolean) => save((c) => { c.tun = { ...c.tun, on_loss: block ? 'block' : 'open' }; })
     .catch((e) => toast.error(String((e as Error).message || e)));
@@ -219,6 +225,8 @@ export function useCaptureMode() {
   return {
     // scope: the way as it works (the dynamic way taking over everything is the full one)
     mode: shown.mode, scope: effScope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
+    /** the rule group in use ('' = default) and the groups to choose from */
+    group: shown.group, groups: doc?.config.rule_groups ?? [],
     /** the dynamic way takes over everything (rules by country and the like), and the rules that make it */
     dynamicFull, dynamicWhy,
     /** the rule mode shows as the members mode: no rules, or the members way */

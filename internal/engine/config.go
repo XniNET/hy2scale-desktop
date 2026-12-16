@@ -92,9 +92,13 @@ type Config struct {
 	Nested []string `yaml:"nested,omitempty" json:"nested,omitempty"`
 	// DisabledPaths: peer paths never used.
 	DisabledPaths []string `yaml:"disabled_paths,omitempty" json:"disabled_paths,omitempty"`
-	// Policy: the rules, hy2scale's policy model unchanged. Flows start at
-	// its direct entry. nil: every flow takes the default route.
+	// Policy: the rules, hy2scale's policy model unchanged. Its sets and
+	// direct entry are the default rule group; its other settings (system,
+	// depth) hold for every group. nil: every flow takes the default route.
 	Policy *policy.Config `yaml:"policy,omitempty" json:"policy,omitempty"`
+	// RuleGroups: the other rule groups; the rule mode uses one of them or
+	// the default group (Capture.Group).
+	RuleGroups []RuleGroup `yaml:"rule_groups,omitempty" json:"rule_groups,omitempty"`
 	// GeoIP: MaxMind-format databases (.mmdb: city, country, asn) for the
 	// dst_geo / dst_asn conditions. None: those conditions never hold, as
 	// in hy2scale without a database.
@@ -209,14 +213,83 @@ func (c *Config) Validate() error {
 		}
 	}
 	if c.Policy != nil {
-		if err := c.Policy.Validate(); err != nil {
+		if err := validatePolicy(c.Policy); err != nil {
 			return fmt.Errorf("config: policy: %w", err)
 		}
-		for _, set := range c.Policy.Policies {
-			if err := validateMemberTerminals(set.Rules, set.Default); err != nil {
-				return fmt.Errorf("config: policy %q: %w", set.ID, err)
-			}
+	}
+	groups := map[string]bool{}
+	for i, g := range c.RuleGroups {
+		switch {
+		case g.ID == "":
+			return fmt.Errorf("config: rule group %d: id is empty", i)
+		case groups[g.ID]:
+			return fmt.Errorf("config: rule group %q: duplicate id", g.ID)
+		case strings.TrimSpace(g.Name) == "":
+			return fmt.Errorf("config: rule group %q: name is empty", g.ID)
+		}
+		groups[g.ID] = true
+		if err := validatePolicy(c.groupPolicy(g)); err != nil {
+			return fmt.Errorf("config: rule group %q: %w", g.Name, err)
+		}
+	}
+	if c.Capture.Group != "" && !groups[c.Capture.Group] {
+		return fmt.Errorf("config: capture: unknown rule group %q", c.Capture.Group)
+	}
+	return nil
+}
+
+func validatePolicy(p *policy.Config) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	for _, set := range p.Policies {
+		if err := validateMemberTerminals(set.Rules, set.Default); err != nil {
+			return fmt.Errorf("policy %q: %w", set.ID, err)
 		}
 	}
 	return nil
+}
+
+// RuleGroup is a set of rules of its own, one level deep like a folder:
+// condition and policy sets that refer only to each other (ids are its
+// own), and its primary policy set (Direct), where flows start when the
+// rule mode uses the group. The sets at the root (Config.Policy) are the
+// default group.
+type RuleGroup struct {
+	ID         string                `yaml:"id" json:"id"`
+	Name       string                `yaml:"name" json:"name"`
+	Direct     string                `yaml:"direct" json:"direct"` // the primary policy set; "" = none
+	Conditions []policy.ConditionSet `yaml:"conditions" json:"conditions"`
+	Policies   []policy.PolicySet    `yaml:"policies" json:"policies"`
+}
+
+// groupPolicy is g as a policy block: its sets and primary set with the
+// settings every group shares (Config.Policy's system and depth).
+func (c *Config) groupPolicy(g RuleGroup) *policy.Config {
+	p := policy.NewConfig()
+	if c.Policy != nil {
+		p.MaxDepth, p.System = c.Policy.MaxDepth, c.Policy.System
+	}
+	p.Direct, p.Conditions, p.Policies = g.Direct, g.Conditions, g.Policies
+	if p.Conditions == nil {
+		p.Conditions = []policy.ConditionSet{}
+	}
+	if p.Policies == nil {
+		p.Policies = []policy.PolicySet{}
+	}
+	return p
+}
+
+// ActivePolicy is the rules the rule mode uses: the chosen group's (as a
+// policy block) or the default group (Config.Policy, nil without rules).
+func (c *Config) ActivePolicy() *policy.Config {
+	if c.Capture.Group == "" {
+		return c.Policy
+	}
+	for _, g := range c.RuleGroups {
+		if g.ID == c.Capture.Group {
+			return c.groupPolicy(g)
+		}
+	}
+	return c.Policy
 }

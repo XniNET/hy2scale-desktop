@@ -301,5 +301,6 @@
   "web.address": "Address",
   "web.back": "Back",
   "web.forward": "Forward",
-  "web.frameNote": "Other sites' resources load without the node."
+  "web.frameNote": "Other sites' resources load without the node.",
+  "mode.ruleGroup": "Rule group"
 }
