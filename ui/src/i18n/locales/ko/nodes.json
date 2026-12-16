@@ -299,5 +299,7 @@
   "net.cc.hop": "이 구간 {{mode}}",
   "net.cc.changed": "마지막 변경: {{by}} · {{time}}",
   "nodes.manage": "원격 관리",
-  "nodes.manageRestricted": "제한 접속으로는 노드를 원격 관리할 수 없습니다."
+  "nodes.manageRestricted": "제한 접속으로는 노드를 원격 관리할 수 없습니다.",
+  "nodes.unsupported": "미지원",
+  "nodes.unsupportedTitle": "Hysteria 2로 추가한 hy2scale 노드: 사용하지 않음"
 }

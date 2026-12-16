@@ -46,6 +46,9 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
   const wait = retryIn(row);
   const root = st?.actual || cfg.name;
   const restricted = st?.mode === 'restricted';
+  // a plain Hysteria 2 server has no panel; one that is a hy2scale node is not used
+  const panel = up && !cfg.native;
+  const unsupported = !cfg.disabled && st?.phase === 'unsupported';
   const canRetry = !cfg.disabled && !st?.connected;
   // the dot: connected, on its way (connecting, waiting to retry without an error), failing, or off
   const dot = cfg.disabled ? 'net-dot' : up ? 'net-dot on' : err ? 'net-dot bad' : 'net-dot on relay';
@@ -65,7 +68,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
       </span>}
       footer={<>
         {canRetry && <Button variant="primary" onClick={() => onRetry(row)} data-testid="gateway-retry">{t('gateways.retry')}</Button>}
-        {up && <Button variant="primary" onClick={() => remote(root, restricted)} data-testid="gateway-manage">{t('remote.open')}</Button>}
+        {panel && <Button variant="primary" onClick={() => remote(root, restricted)} data-testid="gateway-manage">{t('remote.open')}</Button>}
         <Button data-testid="gateway-edit" onClick={(ev) => {
           const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
           onEdit(row, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -83,7 +86,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         )}
 
         <div className="fd-stats">
-          <Stat label={t('gateways.latency')}>{up ? latencyFigure(t, st?.latency_ms, false) : <span className="text-muted">{t(cfg.disabled ? 'gateways.disabled' : 'nodes.offline')}</span>}</Stat>
+          <Stat label={t('gateways.latency')}>{up || unsupported ? latencyFigure(t, st?.latency_ms, false) : <span className="text-muted">{t(cfg.disabled ? 'gateways.disabled' : 'nodes.offline')}</span>}</Stat>
           <Stat label={t('flows.f.up')} className="stat-up">{up ? rate(st?.tx_rate) : '—'}</Stat>
           <Stat label={t('flows.f.down')} className="stat-down">{up ? rate(st?.rx_rate) : '—'}</Stat>
           <Stat label={t('gateways.since')}>{up && st?.since ? fmtSince(st.since) : '—'}</Stat>
@@ -92,13 +95,14 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         <section className="fd-sec">
           <div className="fd-label">
             {t('nodes.detail.path')}
-            {up && <AccessBadges t={t} restricted={restricted} punched={!!st?.punched} nodeOnly={!!st?.node_only} />}
+            {(up || unsupported) && <AccessBadges t={t} restricted={cfg.native ? undefined : restricted} native={cfg.native}
+              unsupported={unsupported} punched={!!st?.punched} nodeOnly={!cfg.native && !!st?.node_only} />}
           </div>
           <div className="fd-route" data-testid="detail-path">
             <Hop name={t('net.thisDevice')} kind="app" />
             <Arrow />
-            <Hop name={root} ms={up ? st?.latency_ms : undefined} bad={!up && !cfg.disabled}
-              onOpen={up ? () => remote(root, restricted) : undefined} title={up ? t('remote.open') : undefined} />
+            <Hop name={root} ms={up || unsupported ? st?.latency_ms : undefined} bad={!up && !unsupported && !cfg.disabled}
+              onOpen={panel ? () => remote(root, restricted) : undefined} title={panel ? t('remote.open') : undefined} />
           </div>
         </section>
 

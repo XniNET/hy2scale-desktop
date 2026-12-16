@@ -12,7 +12,7 @@
 //
 // Returns null when the input clearly isn't a hy2 URI. Returns a populated
 // object with `unsupportedNotes` for fields the local config can't honour
-// (currently obfs, since `internal/app/config.go` has no Obfs field).
+// (an obfuscation other than Salamander).
 
 export interface ParsedHy2 {
   name: string;
@@ -25,6 +25,8 @@ export interface ParsedHy2 {
   downMbps?: number;
   fastOpen?: boolean;
   pinSHA256?: string;
+  /** Salamander password */
+  obfs?: string;
   unsupportedNotes: string[];
 }
 
@@ -127,8 +129,11 @@ export function parseHy2Url(input: string): ParsedHy2 | null {
   const downRaw = get('down');
 
   const unsupportedNotes: string[] = [];
-  if (get('obfs')) unsupportedNotes.push('obfs');
-  if (get('obfs-password')) unsupportedNotes.push('obfs-password');
+  const obfsType = (get('obfs') || '').toLowerCase();
+  const obfsPassword = get('obfs-password');
+  let obfs: string | undefined;
+  if (obfsType === 'salamander' && obfsPassword) obfs = obfsPassword;
+  else if (obfsType || obfsPassword) unsupportedNotes.push('obfs');
 
   return {
     name: fragment ? safeDecode(fragment) : '',
@@ -141,6 +146,7 @@ export function parseHy2Url(input: string): ParsedHy2 | null {
     downMbps: parseBwMbps(downRaw),
     fastOpen,
     pinSHA256: get('pinSHA256'),
+    obfs,
     unsupportedNotes,
   };
 }

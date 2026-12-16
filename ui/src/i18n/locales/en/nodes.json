@@ -299,5 +299,7 @@
   "net.cc.hop": "this hop {{mode}}",
   "net.cc.changed": "Last changed by {{by}} · {{time}}",
   "nodes.manage": "Manage",
-  "nodes.manageRestricted": "Restricted access cannot manage nodes."
+  "nodes.manageRestricted": "Restricted access cannot manage nodes.",
+  "nodes.unsupported": "unsupported",
+  "nodes.unsupportedTitle": "A hy2scale node added as Hysteria 2: not used"
 }

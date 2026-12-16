@@ -82,12 +82,13 @@ export function EgressChips({ t, egress, probed }: { t: TFunction; egress?: Egre
 }
 
 /** How this device reaches it: words after the way's label, a dot between. */
-export function AccessBadges({ t, restricted, native, punched, nodeOnly }: {
-  t: TFunction; restricted?: boolean; native?: boolean; punched?: boolean; nodeOnly?: boolean;
+export function AccessBadges({ t, restricted, native, unsupported, punched, nodeOnly }: {
+  t: TFunction; restricted?: boolean; native?: boolean; unsupported?: boolean; punched?: boolean; nodeOnly?: boolean;
 }) {
   const marks: { text: string; title?: string; cls?: string }[] = [];
   if (restricted !== undefined) marks.push({ text: t(restricted ? 'nodes.restricted' : 'nodes.full'), title: t(restricted ? 'nodes.restrictedTitle' : 'nodes.invisibleTitle'), cls: restricted ? 'warn' : undefined });
-  if (native) marks.push({ text: t('nodes.native') });
+  if (unsupported) marks.push({ text: t('nodes.unsupported'), title: t('nodes.unsupportedTitle'), cls: 'warn' });
+  else if (native) marks.push({ text: t('nodes.native') });
   if (punched) marks.push({ text: t('punch.state.connected'), cls: 'good' });
   if (nodeOnly) marks.push({ text: t('nodes.nodeOnly'), title: t('nodes.nodeOnlyTitle') });
   if (!marks.length) return null;

@@ -35,5 +35,10 @@
   "gateways.state": "状态",
   "gateways.title": "网关",
   "gateways.editTitle": "编辑网关",
-  "gateways.send": "发送方式"
+  "gateways.send": "发送方式",
+  "gateways.kind": "类型",
+  "gateways.nativeHint": "只用作出口。",
+  "gateways.obfs": "混淆密码",
+  "gateways.obfsNone": "无",
+  "gateways.obfsShort": "混淆密码至少 4 个字符。"
 }

@@ -30,6 +30,9 @@ export interface NodeEntry {
   restricted: boolean;
   /** Attached by node access (a gateway entry). */
   invisible: boolean;
+  /** A plain Hysteria 2 entry that reached a hy2scale node: not used,
+   *  only its round trip shows. */
+  unsupported?: boolean;
   /** Cumulative from this device (ms); 0 unknown, -1 offline. */
   latency_ms: number;
   tx_rate: number;
@@ -132,10 +135,12 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
     if (!g?.connected || cfgDisabled.has(c.name)) {
       if (seen.has(c.name)) continue;
       seen.add(c.name);
+      const unsupported = !c.disabled && g?.phase === 'unsupported';
       roots.push({
         key: c.name, name: c.name, depth: 0, direction: 'outbound', connected: false,
-        disabled: !!c.disabled, nested: false, native: false, incompatible: false,
-        restricted: g?.mode === 'restricted', invisible: true, latency_ms: -1,
+        disabled: !!c.disabled, nested: false, native: !!c.native, incompatible: false,
+        restricted: !c.native && g?.mode === 'restricted', invisible: !c.native, unsupported,
+        latency_ms: unsupported && g?.latency_ms ? g.latency_ms : -1,
         tx_rate: 0, rx_rate: 0, max_rate: 0, gateway: g, gw: row,
       });
       continue;
@@ -151,11 +156,11 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       direction: 'outbound',
       connected: true,
       disabled: disabledPaths.has(name),
-      nested: true,
-      native: false,
+      nested: !c.native,
+      native: !!c.native,
       incompatible: false,
       restricted: g.mode === 'restricted',
-      invisible: true,
+      invisible: !c.native,
       latency_ms: lat,
       tx_rate: g.tx_rate || 0,
       rx_rate: g.rx_rate || 0,
@@ -168,7 +173,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       gateway: g,
       gw: row,
     };
-    e.children = kids(name, [name], 1, lat);
+    if (!c.native) e.children = kids(name, [name], 1, lat);
     if (e.restricted) markRestricted(e.children);
     roots.push(e);
   }

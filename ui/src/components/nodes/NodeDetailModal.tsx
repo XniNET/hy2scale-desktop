@@ -40,9 +40,10 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
   const totalLat = perHop.some((ms) => ms < 0) ? -1 : perHop.reduce((a, b) => a + b, 0);
   const copyPath = raw.join('/');
   // a node's remote dialog: not this device, not a member path
-  const manageable = !!n && !isSelf && n.connected && !raw[0]?.startsWith('@');
+  // (a plain Hysteria 2 server has no panel)
+  const manageable = !!n && !isSelf && n.connected && !n.native && !raw[0]?.startsWith('@');
   const remote = (qp: string, restricted?: boolean) => { onClose(); useRemote.getState().show(qp, restricted ? 'access' : 'manage'); };
-  const offline = !!n && !isSelf && (!n.connected || totalLat < 0);
+  const offline = !!n && !isSelf && ((!n.connected && !n.unsupported) || totalLat < 0);
 
   const name = n ? n.name : (raw[raw.length - 1] || '');
   const g = n?.gateway;
@@ -78,7 +79,7 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
             <section className="fd-sec">
               <div className="fd-label">
                 {t('nodes.detail.path')}
-                <AccessBadges t={t} restricted={g || n.restricted ? n.restricted : undefined} native={n.native}
+                <AccessBadges t={t} restricted={!n.native && (g || n.restricted) ? n.restricted : undefined} native={n.native} unsupported={n.unsupported}
                   punched={!!g?.punched || !!n.punched?.length} />
                 <IconButton icon={IconCopy} iconSize={12} className="mbr-sec-edit" label={t('nodes.graph.copyPath')}
                   onClick={() => copyValue(t, copyPath)} />
@@ -89,7 +90,8 @@ export default function NodeDetailModal({ open, onClose, qpath, animateFrom, sel
                   const qp = raw.slice(0, i + 1).join('/');
                   const reach = reachableAt(roots, qp);
                   // a hop is a link to its node's panel (reachable, not restricted, not a member path)
-                  const linked = reach && !qp.startsWith('@') && !findEntry(self, roots, qp)?.restricted;
+                  const hop = findEntry(self, roots, qp);
+                  const linked = reach && !qp.startsWith('@') && !hop?.restricted && !hop?.native;
                   return [
                     <Arrow key={`a${i}`} />,
                     <Hop key={qp} name={gNodes.get(k)?.name || k} ms={perHop[i]} bad={!reach}

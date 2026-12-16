@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EditableTitle,
   Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, Tabs, Collapsible,
-  FormGroup, FormGrid, Hint, SortableList, useToast,
+  FormGroup, FormGrid, Hint, SortableList, SegmentedControl, useToast,
 } from '@hy2scale/ui';
 import type { BBRProfile, Gateway } from '@/api';
 import { useLive } from '@/store/live';
@@ -102,9 +102,14 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
   const [maxTx, setMaxTx] = useState('');
   const [maxRx, setMaxRx] = useState('');
   const [bbrProfile, setBbrProfile] = useState<BBRProfile>('');
+  // a plain Hysteria 2 server (an exit only), with its Salamander password
+  const [native, setNative] = useState(false);
+  const [obfs, setObfs] = useState('');
 
   useDialogInit(open, editing?.name ?? prefill ?? null, () => {
     const g: Partial<Gateway> = editing ?? prefill ?? {};
+    setNative(!!g.native);
+    setObfs(g.obfs ?? '');
     setNameError('');
     setAddrError('');
     setName(g.name ?? '');
@@ -125,7 +130,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     setMaxTx(toMbps(g.max_tx));
     setMaxRx(toMbps(g.max_rx));
     setBbrProfile(g.bbr_profile || '');
-    setAdvanced(!!(g.sni || g.ca || g.max_tx || g.max_rx || g.bbr_profile));
+    setAdvanced(!!(g.sni || g.ca || g.max_tx || g.max_rx || g.bbr_profile || g.obfs));
   });
 
   // The node this gateway is: its reported name once connected.
@@ -136,7 +141,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
   [tree, gwStatus, target, actual]);
 
   const manualBlank = addrItems.every((r) => !r.host.trim() && !r.port.trim());
-  const signals = fromListItems(signal);
+  const signals = native ? [] : fromListItems(signal);
   const punchSet = signals.length > 0;
 
   const validateAddrs = (): string[] | null => {
@@ -186,6 +191,8 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       }
     }
     if (!password.trim()) { toast.error(t('nodes.passRequired')); return; }
+    const obfsValue = native ? obfs.trim() : '';
+    if (obfsValue && new TextEncoder().encode(obfsValue).length < 4) { setAdvanced(true); toast.error(t('gateways.obfsShort')); return; }
     const tx = brutal ? toBytes(maxTx) : undefined;
 
     const entry: Gateway = {
@@ -207,6 +214,8 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       // BBR sends the upload only where no Brutal rate is set
       bbr_profile: tx ? undefined : bbrProfile || undefined,
       disabled: editing?.disabled || undefined,
+      native: native || undefined,
+      obfs: obfsValue || undefined,
     };
 
     setLoading(true);
@@ -258,10 +267,17 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
+        <FormGroup label={t('gateways.kind')}>
+          <SegmentedControl<'hy2scale' | 'native'> value={native ? 'native' : 'hy2scale'} data-testid="gateway-kind"
+            onChange={(v) => { setNative(v === 'native'); if (v === 'native') setAddrTab('manual'); }}
+            items={[{ key: 'hy2scale', label: 'hy2scale' }, { key: 'native', label: 'Hysteria 2' }]} />
+          {native && <Hint className="hint-gap">{t('gateways.nativeHint')}</Hint>}
+        </FormGroup>
+
         {/* Addresses: manual rows and/or a punched connection */}
         <FormGroup label={t('nodes.addresses')}>
           <>
-            <Tabs
+            {!native && <Tabs
               variant="underline"
               activeKey={addrTab}
               onChange={(k) => setAddrTab(k as 'manual' | 'punch')}
@@ -269,9 +285,9 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
                 { key: 'manual', label: `${t('nodes.addrManual')} (${manualBlank ? 0 : addrItems.length})` },
                 { key: 'punch', label: `${t('nodes.addrPunch')} (${signals.length})` },
               ]}
-            />
+            />}
             {addrError && <div className="field-error">{addrError}</div>}
-            {addrTab === 'punch' ? (
+            {addrTab === 'punch' && !native ? (
               <div data-testid="punch-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
                 <div className="punch-sub">{t('nodes.punchSignal')}</div>
                 <OrderedList items={signal} onChange={setSignal} options={signalOptions}
@@ -318,6 +334,11 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
         </FormGroup>
 
         <Collapsible title={t('nodes.advanced')} open={advanced} onToggle={setAdvanced} testId="gateway-advanced">
+          {native && (
+            <FormGroup label={t('gateways.obfs')}>
+              <PasswordInput value={obfs} onChange={(e) => setObfs(e.target.value)} placeholder={t('gateways.obfsNone')} data-testid="gateway-obfs" />
+            </FormGroup>
+          )}
           <FormGrid>
             <FormGroup label={t('nodes.brutal')}>
               <div style={{ paddingTop: 6 }}>

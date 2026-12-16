@@ -203,7 +203,7 @@ export default function NodesPage() {
         // A node's name opens its remote dialog, as in hy2scale; the row
         // elsewhere opens its details. Not this device, a member path or a
         // node not connected.
-        const reachable = !n.is_self && n.connected && !n.key.startsWith('@');
+        const reachable = !n.is_self && n.connected && !n.native && !n.key.startsWith('@');
         const nameEl = reachable ? (
           <a href="#" className="peer-link peer-name-cell" title={t('remote.open')} data-testid={`row-manage-${n.key}`}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); remote(n.key, n.restricted); }}>{n.name}</a>
@@ -243,7 +243,10 @@ export default function NodesPage() {
               {g?.node_only && n.connected && (
                 <> <span title={t('nodes.nodeOnlyTitle')} data-testid="node-only-badge"><Badge variant="muted">{t('nodes.nodeOnly')}</Badge></span></>
               )}
-              {n.native && <> <Badge variant="muted">{t('nodes.native')}</Badge></>}
+              {n.native && !n.unsupported && <> <Badge variant="muted">{t('nodes.native')}</Badge></>}
+              {n.unsupported && (
+                <> <span title={t('nodes.unsupportedTitle')} data-testid="unsupported-badge"><Badge variant="muted">{t('nodes.unsupported')}</Badge></span></>
+              )}
               {n.restricted && (
                 <> <span title={t('nodes.restrictedTitle')} data-testid="restricted-badge"><Badge variant="muted" className="badge-restricted">{t('nodes.restricted')}</Badge></span></>
               )}

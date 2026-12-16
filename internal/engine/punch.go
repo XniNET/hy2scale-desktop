@@ -125,7 +125,7 @@ func (e *Engine) punchReflectors(ctx context.Context, target string) []punch.Ref
 	e.mu.Lock()
 	for _, gateway := range e.Config().Gateways {
 		state := e.gateways[gateway.Name]
-		if gateway.Name == target || state == nil || !state.st.Connected {
+		if gateway.Name == target || gateway.Native || state == nil || !state.st.Connected {
 			continue
 		}
 		name := state.st.Actual

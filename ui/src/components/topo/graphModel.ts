@@ -20,6 +20,8 @@ export interface GraphNode {
   offline: boolean;
   nested: boolean;
   native: boolean;
+  /** A plain Hysteria 2 entry that reached a hy2scale node (not used). */
+  unsupported?: boolean;
   incompatible: boolean;
   /** Reached only through node access by user (traffic only). */
   restricted: boolean;
@@ -88,7 +90,8 @@ export function buildGraph(topo: NodeEntry[], selfId: string, selfName?: string)
 
   function addOrMergeNode(n: NodeEntry, depth: number, qpath: string) {
     const k = keyOf(n);
-    const unreachable = !n.connected && !n.is_self;
+    // an unsupported entry answers (its latency shows) but carries nothing
+    const unreachable = !n.connected && !n.is_self && !n.unsupported;
     const r = reach.get(k) || { any: false, un: false };
     if (unreachable) r.un = true; else r.any = true;
     reach.set(k, r);
@@ -105,6 +108,7 @@ export function buildGraph(topo: NodeEntry[], selfId: string, selfName?: string)
         offline: n.disabled || unreachable,
         nested: n.nested,
         native: n.native,
+        unsupported: !!n.unsupported,
         incompatible: n.incompatible,
         restricted: rs.r && !rs.u,
         invisible: n.invisible,
@@ -120,6 +124,7 @@ export function buildGraph(topo: NodeEntry[], selfId: string, selfName?: string)
     if (n.disabled) existing.disabled = true;
     if (n.nested) existing.nested = true;
     if (n.native) existing.native = true;
+    if (n.unsupported) existing.unsupported = true;
     if (n.incompatible) existing.incompatible = true;
     existing.restricted = rs.r && !rs.u;
     if (n.invisible) existing.invisible = true;
@@ -141,7 +146,7 @@ export function buildGraph(topo: NodeEntry[], selfId: string, selfName?: string)
     const txRate = n.tx_rate || 0;
     const rxRate = n.rx_rate || 0;
     const maxRate = n.max_rate || 0;
-    const cum = !n.connected || !(n.latency_ms > 0) ? Infinity : n.latency_ms;
+    const cum = (!n.connected && !n.unsupported) || !(n.latency_ms > 0) ? Infinity : n.latency_ms;
     const e = edges.get(ekey);
     if (!e) {
       edges.set(ekey, {
@@ -167,7 +172,7 @@ export function buildGraph(topo: NodeEntry[], selfId: string, selfName?: string)
   }
 
   function segLatency(n: NodeEntry, parentCum: number): number {
-    if (!n.connected) return -1;
+    if (!n.connected && !n.unsupported) return -1;
     const c = n.latency_ms;
     if (c > 0 && parentCum >= 0) { const d = c - parentCum; return d > 0 ? d : c; }
     if (c > 0) return c;

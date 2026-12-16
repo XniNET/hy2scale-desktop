@@ -41,6 +41,10 @@ export function retryIn(r: GatewayRow, now = Date.now()): number | undefined {
  */
 export function gatewayStatusCell(t: TFunction, r: GatewayRow): ReactNode {
   if (r.cfg.disabled || r.st?.phase === 'disabled') return <span className="latency latency-na">{t('gateways.disabled')}</span>;
+  if (r.st?.phase === 'unsupported') {
+    const ms = r.st.latency_ms ?? 0;
+    return <span className="latency latency-unsupported" title={t('nodes.unsupportedTitle')}>{ms > 0 ? `${ms}ms` : t('nodes.unsupported')}</span>;
+  }
   if (!r.st?.connected) {
     const wait = retryIn(r);
     if (r.st?.phase === 'connecting' || wait === 0) return <span className="latency latency-sync">{t('gateways.connecting')}</span>;
@@ -61,6 +65,7 @@ export function gatewayStatusCell(t: TFunction, r: GatewayRow): ReactNode {
 export function gatewayStateCell(t: TFunction, r: GatewayRow): ReactNode {
   if (r.cfg.disabled || r.st?.phase === 'disabled') return <span className="latency latency-na">{t('gateways.disabled')}</span>;
   if (r.st?.connected) return <span className="latency latency-good">{t('gateways.connected')}</span>;
+  if (r.st?.phase === 'unsupported') return <span className="latency latency-na" title={t('nodes.unsupportedTitle')}>{t('nodes.unsupported')}</span>;
   if (r.st?.phase === 'connecting' || retryIn(r) === 0) return <span className="latency latency-sync">{t('gateways.connecting')}</span>;
   if (r.st?.phase === 'retrying') return <span className={`latency ${lastError(r) ? 'latency-off' : 'latency-sync'}`}>{t('gateways.retrying')}</span>;
   return <span className="latency latency-off">{t('nodes.offline')}</span>;

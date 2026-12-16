@@ -22,6 +22,7 @@
 .latency-bad{color:var(--red)}
 .latency-off{color:var(--red);font-weight:500;font-family:var(--font)}
 .latency-na{color:var(--text-muted)}
+.latency-unsupported{color:var(--text-muted);text-decoration:line-through}
 .latency-sync{color:var(--orange);font-weight:500;font-family:var(--font)}
 /* Nested toggle triangle */
 .hy-tree-toggle{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;margin-right:8px;border:none;background:transparent;cursor:pointer;color:var(--text-muted);border-radius:6px;flex-shrink:0;align-self:center}

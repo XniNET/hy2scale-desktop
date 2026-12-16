@@ -19,6 +19,7 @@ export function latencyCell(t: TFunction, n: NodeEntry, syncing = false): ReactN
   if (n.incompatible) return <span className="latency latency-bad">{t('nodes.incompatible')}</span>;
   if (n.disabled) return <span className="latency latency-off">{t('nodes.offline')}</span>;
   if (n.is_self) return <span className="latency latency-good">∞</span>;
+  if (n.unsupported && n.latency_ms > 0) return <span className="latency latency-unsupported">{n.latency_ms}ms</span>;
   if (!n.connected || n.latency_ms === -1) return <span className="latency latency-off">{t('nodes.offline')}</span>;
   if (n.latency_ms === 0) return <span className="latency latency-na">—</span>;
   return <span className={`latency ${latencyClass(n.latency_ms)}`}>{n.latency_ms}ms</span>;

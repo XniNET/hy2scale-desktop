@@ -67,7 +67,8 @@ export interface GatewayStatus {
   mode?: 'restricted' | 'full';
   last_error?: string;
   /** connecting (dial or punch in progress), connected, retrying (until retry_at), disabled */
-  phase: 'connecting' | 'connected' | 'retrying' | 'disabled';
+  /** unsupported: a plain entry that reached a hy2scale node (not used, latency only) */
+  phase: 'connecting' | 'connected' | 'retrying' | 'disabled' | 'unsupported';
   retry_at?: string;
   punched?: boolean;
   /** how this device sends on the connection: "bbr", "bbr (<profile>)", "brutal <n> Mbps" */
@@ -87,6 +88,8 @@ export interface GatewayStatus {
   version?: string;
   /** older than 1.5.0: no member networks through it */
   node_only?: boolean;
+  /** a plain Hysteria 2 entry */
+  native?: boolean;
 }
 
 export interface ReconcileStats {
@@ -190,6 +193,10 @@ export interface Gateway {
   /** BBR profile of the upload where not Brutal; unset = this device's */
   bbr_profile?: BBRProfile;
   disabled?: boolean;
+  /** a plain Hysteria 2 server: an exit only */
+  native?: boolean;
+  /** Salamander password of a plain server */
+  obfs?: string;
 }
 
 export type BBRProfile = '' | 'standard' | 'conservative' | 'aggressive';

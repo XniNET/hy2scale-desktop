@@ -191,6 +191,17 @@
 .hy-topo-dot.native .hy-topo-dot-outer{color:#eab308}
 .hy-topo-dot.native .hy-topo-dot-inner{color:#92400e}
 .hy-topo-dot.native .hy-topo-dot-name{color:#92400e}
+/* UNSUPPORTED — a hy2scale node entered as a plain Hysteria 2 server: it
+   answers (its round trip shows) but carries nothing. Slate, with a
+   dotted line, apart from every usable colour. */
+.hy-topo-dot.unsupported .hy-topo-dot-outer{color:#94a3b8}
+.hy-topo-dot.unsupported .hy-topo-dot-inner{color:#475569}
+.hy-topo-dot.unsupported .hy-topo-dot-name{color:#475569}
+.hy-topo-edge.to-unsupported .hy-topo-edge-base{color:#94a3b8;stroke-opacity:.7;stroke-dasharray:2 4}
+.hy-topo-edge.to-unsupported .hy-topo-edge-draw,.hy-topo-edge.to-unsupported .hy-topo-edge-flow{color:#94a3b8}
+:root[data-theme="dark"] .hy-topo-dot.unsupported .hy-topo-dot-outer{color:#64748b}
+:root[data-theme="dark"] .hy-topo-dot.unsupported .hy-topo-dot-inner,:root[data-theme="dark"] .hy-topo-dot.unsupported .hy-topo-dot-name{color:#cbd5e1}
+:root[data-theme="dark"] .hy-topo-edge.to-unsupported .hy-topo-edge-base,:root[data-theme="dark"] .hy-topo-edge.to-unsupported .hy-topo-edge-draw{color:#64748b}
 /* RESTRICTED — reached through node access by user: traffic only, no
    management. Teal, apart from red (unreachable) and yellow (native);
    the edge into such a tree is dashed. Offline (below) still wins. */

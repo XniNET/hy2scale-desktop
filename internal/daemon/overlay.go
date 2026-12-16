@@ -605,7 +605,7 @@ func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 	}
 	connected, old := 0, 0
 	for _, g := range k.c.Engine().Gateways() {
-		if g.Connected {
+		if g.Connected && !g.Native {
 			connected++
 			if g.NodeOnly {
 				old++

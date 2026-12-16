@@ -1212,7 +1212,8 @@ export default function NodesGraphView({
     const idx = activePathOrder.get(e.key);
     const onPath = idx !== undefined;
     const sched = pathEdgeSchedule.get(e.key);
-    const touchesNative = !!fromN?.native || !!toN?.native;
+    const touchesUnsupported = !!fromN?.unsupported || !!toN?.unsupported;
+    const touchesNative = !touchesUnsupported && (!!fromN?.native || !!toN?.native);
     // into a tree reached by node access by user: dashed entry, tinted inside
     const restrictedEntry = !!toN?.restricted && !fromN?.restricted;
     // into a gateway reached by node access (full use): dashed, untinted
@@ -1223,7 +1224,7 @@ export default function NodesGraphView({
     const peer = fromN?.isSelf ? toN : toN?.isSelf ? fromN : undefined;
     const moving = Math.max(e.txRate, e.rxRate) > 0;
     edgeEls.push(
-      <g key={e.key} className={clsx('hy-topo-edge', offline && 'offline', onPath && !offline && 'on-path', touchesNative && 'to-native', restrictedEntry && 'restricted-entry', invisibleEntry && 'invisible-entry', restrictedIn && 'restricted', g.custom && 'custom', altEdges.has(e.key) && 'alt')}>
+      <g key={e.key} className={clsx('hy-topo-edge', offline && 'offline', onPath && !offline && 'on-path', touchesNative && 'to-native', touchesUnsupported && 'to-unsupported', restrictedEntry && 'restricted-entry', invisibleEntry && 'invisible-entry', restrictedIn && 'restricted', g.custom && 'custom', altEdges.has(e.key) && 'alt')}>
         <path d={g.d} className="hy-topo-edge-base" strokeWidth={edgeWidth(e)} strokeDasharray={offline ? '4 3' : undefined} />
         {altEdges.has(e.key) && <path d={g.d} className="hy-topo-edge-alt" />}
         {onPath && (
@@ -1330,7 +1331,7 @@ export default function NodesGraphView({
         transform={`translate(${p.x},${p.y})`}
         className={clsx(
           'hy-topo-dot', n.isSelf && 'self', n.disabled && 'disabled', n.offline && !n.disabled && 'offline',
-          n.nested && 'nested', n.native && 'native', n.restricted && 'restricted', n.incompatible && 'bad',
+          n.nested && 'nested', n.native && !n.unsupported && 'native', n.unsupported && 'unsupported', n.restricted && 'restricted', n.incompatible && 'bad',
           (selectedKey === n.key || multiKeys.has(n.key)) && 'selected',
         )}
       >
@@ -1340,6 +1341,7 @@ export default function NodesGraphView({
         {!darkReader && <text y={rOuter + 14} textAnchor="middle" className="hy-topo-dot-name hy-topo-dot-name-halo">{n.name}</text>}
         <text y={rOuter + 14} textAnchor="middle" className="hy-topo-dot-name">{n.name}</text>
         {n.restricted && <title>{t('nodes.restrictedTitle')}</title>}
+        {n.unsupported && <title>{t('nodes.unsupportedTitle')}</title>}
       </g>
     );
   });
@@ -1369,7 +1371,8 @@ export default function NodesGraphView({
               // a hop is a link to its node's panel, as in hy2scale (not this
               // device, a member path, restricted access or a node out of reach)
               const qp = hops.slice(0, i + 1).filter((h) => h.key !== selfId).map((h) => h.key).join('/');
-              const linked = !!onOpenRemote && !isSelfHop && reach && !nodes.get(hop.key)?.restricted && !hop.name.startsWith('@');
+              const hopNode = nodes.get(hop.key);
+              const linked = !!onOpenRemote && !isSelfHop && reach && !hopNode?.restricted && !hopNode?.native && !hopNode?.unsupported && !hop.name.startsWith('@');
               return (
                 <span key={i}>
                   {i > 0 && <span className="hy-topo-pathinfo-sep">/</span>}
@@ -1382,7 +1385,9 @@ export default function NodesGraphView({
               );
             })}
           </span>
-          <span className={`hy-topo-pathinfo-lat ${latClass(total, offline)}`}>{offline ? t('nodes.offline') : fmtLatency(total)}</span>
+          {selNode?.unsupported
+            ? <span className="hy-topo-pathinfo-lat lat-na" title={t('nodes.unsupportedTitle')}>{t('nodes.unsupported')}</span>
+            : <span className={`hy-topo-pathinfo-lat ${latClass(total, offline)}`}>{offline ? t('nodes.offline') : fmtLatency(total)}</span>}
           {copyPath && (
             <button
               type="button"

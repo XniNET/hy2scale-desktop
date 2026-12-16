@@ -35,5 +35,10 @@
   "gateways.state": "상태",
   "gateways.title": "게이트웨이",
   "gateways.editTitle": "게이트웨이 편집",
-  "gateways.send": "전송 방식"
+  "gateways.send": "전송 방식",
+  "gateways.kind": "유형",
+  "gateways.nativeHint": "출구로만 사용합니다.",
+  "gateways.obfs": "난독화 비밀번호",
+  "gateways.obfsNone": "없음",
+  "gateways.obfsShort": "난독화 비밀번호는 4자 이상이어야 합니다."
 }

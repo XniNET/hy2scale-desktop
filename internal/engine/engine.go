@@ -115,6 +115,10 @@ type GatewayStatus struct {
 	// network is reached through it.
 	Version  string `json:"version,omitempty"`
 	NodeOnly bool   `json:"node_only,omitempty"`
+	// Native: the entry is a plain Hysteria 2 server (Gateway.Native).
+	// Phase "unsupported": the server is a hy2scale node, which is joined
+	// by node access only; LatencyMs is still measured.
+	Native bool `json:"native,omitempty"`
 }
 
 type gatewayState struct {
@@ -320,6 +324,8 @@ func (e *Engine) Gateways() []GatewayStatus {
 			case !e.node.HasPeer(peer):
 				st.Connected = false // hello answered, not registered yet
 				st.Send = ""
+			case g.Native:
+				st.Mode = ""
 			case e.node.IsRestricted(peer):
 				st.Mode = "restricted"
 			default:
@@ -338,8 +344,10 @@ func (e *Engine) Gateways() []GatewayStatus {
 					st.TxRate, st.RxRate = r.TxRate, r.RxRate
 				}
 				st.Conns, st.ConnsUp = e.node.PeerConns(peer)
-				st.Version = versions[peer]
-				st.NodeOnly = !HasRooms(st.Version)
+				if !g.Native {
+					st.Version = versions[peer]
+					st.NodeOnly = !HasRooms(st.Version)
+				}
 			}
 		}
 		switch {
@@ -385,7 +393,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 		e.setStatus(gs, func(s *GatewayStatus) { s.Phase, s.RetryAt = "connecting", time.Time{} })
 		addr, err := e.join(ctx, gs)
 		e.setStatus(gs, func(s *GatewayStatus) {
-			s.Connected, s.Send = false, ""
+			s.Connected, s.Send, s.LatencyMs = false, "", 0
 			if err != nil && ctx.Err() == nil {
 				s.LastErr = err.Error()
 			}
@@ -440,8 +448,19 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 			lastErr = err
 			continue
 		}
+		if g.Obfs != "" {
+			factory = obfsFactory{inner: factory, psk: g.Obfs}
+		}
 		client, send, err := dialGateway(factory, ra, addr, gs.dial(tlsCfg))
 		if err != nil {
+			lastErr = fmt.Errorf("%s: %w", addr, err)
+			continue
+		}
+		if g.Native {
+			answered, err := e.attachNative(ctx, gs, client, addr, send)
+			if answered || ctx.Err() != nil {
+				return addr, err
+			}
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
 		}
