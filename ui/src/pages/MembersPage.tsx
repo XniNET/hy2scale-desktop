@@ -20,6 +20,7 @@ import { useListView } from '@/store/listView';
 import { useNavCycle } from '@/store/navCycle';
 import { usePageSearch } from '@/store/searchScope';
 import { useStaggerIn } from '@/shell/stagger';
+import { ContentActions } from '@/shell/ContentActions';
 import { latencyClass } from '@/utils/latency';
 import { MemberSettingsModal, type MemberSettingsTab } from '@/components/network/MemberSettings';
 import { EmptyGuide, GuideAction } from '@/components/guide/EmptyGuide';
@@ -269,13 +270,15 @@ function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; on
       <button type="button" className="wb-icon" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
     </ClickCard>
   );
-  return (
-    <Card className="mbr-room-panel" title={<span className="net-title"><NetworkTitle n={n} /><RoleBadge role={n.role} /></span>} actions={<>
+  return (<>
+    {/* the room's own actions sit in the content's bar */}
+    <ContentActions>
       {!departed && can(n, 'invite') && <Button size="sm" icon={<IconLink size={14} />} onClick={() => a.invite(n)}>{t('net.invite')}</Button>}
       {!departed && <Button size="sm" onClick={() => onDialog('edit')}>{t('net.edit')}</Button>}
       {!departed && <Toggle size="sm" checked={n.enabled} aria-label={t('net.enabled')} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} />}
       {more}
-    </>}>
+    </ContentActions>
+    <Card className="mbr-room-panel" title={<span className="net-title"><NetworkTitle n={n} /><RoleBadge role={n.role} /></span>}>
       {departed ? (
         n.departure && <p className="text-muted">{t(n.state === 'removed' ? 'net.removedDetails' : 'net.leftDetails', {
           author: n.members.find((m) => m.device === n.departure!.author)?.name || n.departure.author.slice(0, 12),
@@ -294,7 +297,7 @@ function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; on
         <div className="mbr-room-switches"><SelfSwitches n={n} a={a} /></div>
       </>}
     </Card>
-  );
+  </>);
 }
 
 function RoomMenu({ n, a, onDialog, close }: { n: ClientNetwork; a: NetworkActions; onDialog: (k: Dialog) => void; close: () => void }) {

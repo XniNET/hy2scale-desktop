@@ -38,6 +38,10 @@
 .area-panel-group+.area-panel-group{margin-top:6px}
 /* the page's actions (the title bar's in the tabs layout), first, as buttons */
 .area-actions{padding:8px 8px 7px;border-bottom:1px solid var(--border-light)}
+/* the content's own actions at the right of its bar (console layout), small buttons */
+.wb-content-actions{display:flex;align-items:center;gap:6px}
+.wb-content-actions:empty{display:none}
+.wb-content-actions .hy-btn{padding:5px 12px;font-size:12px}
 .area-action{width:100%;border:none;background:none;font:inherit;text-align:left;color:var(--text-secondary)}
 .area-action svg{flex:none}
 .area-action:disabled{opacity:.45;cursor:default}

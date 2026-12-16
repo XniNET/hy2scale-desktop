@@ -11,6 +11,7 @@ import ServiceTab from '@/components/settings/ServiceTab';
 import PublicTab from '@/components/settings/PublicTab';
 import AboutTab from '@/components/settings/AboutTab';
 import { useLayout } from '@/shell/area';
+import { ContentActions } from '@/shell/ContentActions';
 import { useNavCycle } from '@/store/navCycle';
 import { usePageSearch } from '@/store/searchScope';
 
@@ -49,16 +50,42 @@ export default function SettingsPage() {
       <Button variant="primary" onClick={saveAll} loading={saving} disabled={invalid} data-testid="settings-save">{t('app.save')}</Button>
     </ActionDock>
   );
-  // the dock is the client layout's; the console layout keeps a Save in each part
+  // the dock is the client layout's; the console layout saves the sub-page
+  // shown, all its parts at once, from the content's bar
   const console_ = useLayout() === 'console';
+  const [tab, setTab] = useState('general');
+  const tabForms: Record<string, DockForm[]> = { general: [general.dock], network: [network.dock, relay.dock] };
+  const shown = tabForms[tab] ?? [];
+  const tabDirty = shown.some((f) => f.dirty);
+  const tabInvalid = shown.some((f) => f.dirty && f.invalid);
+  const saveTab = async () => {
+    if (!tabDirty || tabInvalid || saving) return;
+    setSaving(true);
+    try {
+      for (const f of shown) if (f.dirty) await f.save();
+      toast.success(t('settings.saved'));
+    } catch (e) {
+      toast.error(String((e as Error).message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
   const parts = [
-    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} onSave={console_ ? undefined : saveAll} inline={console_} /> },
-    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} relay={relay} inline={console_} /> },
+    { key: 'general', label: t('settings.general'), render: () => <GeneralTab form={general} onSave={console_ ? saveTab : saveAll} /> },
+    { key: 'network', label: t('settings.network'), render: () => <NetworkTab form={network} relay={relay} /> },
     { key: 'public', label: t('settings.public'), render: () => <PublicTab /> },
     { key: 'service', label: t('settings.service'), render: () => <ServiceTab /> },
     { key: 'about', label: t('settings.about'), render: () => <AboutTab /> },
   ];
-  if (console_) return <TabbedPage title={t('nav.settings')} tabs={parts} />;
+  if (console_) return <>
+    <TabbedPage title={t('nav.settings')} tabs={parts} onTab={setTab} />
+    {shown.length > 0 && (
+      <ContentActions>
+        <Button size="sm" onClick={() => shown.forEach((f) => f.dirty && f.revert())} disabled={!tabDirty || saving} data-testid="settings-revert">{t('settings.revert')}</Button>
+        <Button size="sm" variant="primary" onClick={saveTab} loading={saving} disabled={!tabDirty || tabInvalid} data-testid="settings-save">{t('app.save')}</Button>
+      </ContentActions>
+    )}
+  </>;
   return <><FlatSettings parts={parts} />{dock}</>;
 }
 

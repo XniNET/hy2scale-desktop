@@ -9,6 +9,7 @@ import { useExitTopology } from '@/components/exit';
 import FlowEditor from './FlowEditor';
 import { newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
 import { keepPrimary, scopeTarget, type Scope } from './groups';
+import { ContentActions } from '@/shell/ContentActions';
 import { refsList } from './RefsLine';
 
 // Config mode loads on demand: CodeMirror and the YAML parser stay out of
@@ -279,9 +280,11 @@ export default function SetModal({ open, onClose, animateFrom, ...rest }: Omit<E
 export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: ReactNode }) {
   const { t } = useTranslation();
   const ed = useSetEditor({ ...rest, open: true, fill: true });
+  // the set's own actions sit in the content's bar
   return (
-    <Card title={ed.title} actions={<div className="button-row">{head}{ed.del}<Button onClick={ed.revert} disabled={!ed.dirty} data-testid="set-revert">{t('policy.revert')}</Button>{ed.saveBtn}</div>}>
-      {ed.body}
-    </Card>
+    <>
+      <Card title={ed.title}>{ed.body}</Card>
+      <ContentActions>{head}{ed.del}<Button size="sm" onClick={ed.revert} disabled={!ed.dirty} data-testid="set-revert">{t('policy.revert')}</Button>{ed.saveBtn}</ContentActions>
+    </>
   );
 }

@@ -10,6 +10,7 @@ import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
+import { ContentActionsSlot } from './ContentActions';
 
 const NO_ACTIONS: ReturnType<typeof useBarActions.getState>['actions'] = [];
 import { nextKey, useNavCycles } from '@/store/navCycle';
@@ -355,6 +356,8 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
           <span className="wb-fill" />
           {/* without a directory column the search comes here */}
           <SearchField onSearch={onSearch} className="wb-search-bar" />
+          {/* the content's own actions (save what is shown ...) */}
+          <ContentActionsSlot />
           {actionRow(null)}
         </>
       )}
