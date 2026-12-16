@@ -302,5 +302,6 @@
   "web.back": "后退",
   "web.forward": "前进",
   "web.frameNote": "其他站点的资源不经节点加载。",
-  "mode.ruleGroup": "规则组"
+  "mode.ruleGroup": "规则组",
+  "mode.groupNoRules": "此规则组没有规则。"
 }

@@ -101,6 +101,7 @@ export default function Hero() {
   const cls = state === 'connecting' ? 'busy' : state === 'on' ? c.mode : state;
   const action = t(c.mode === 'off' ? 'overview.turnOn' : 'overview.turnOff');
   const exits = c.exit.join(', ') || t('overview.noExits');
+  const groupName = c.groups.find((g) => g.id === c.group)?.name ?? t('policy.group.default');
   const sub = state === 'on' ? elapsed(st?.state.since)
     : state === 'error' ? st?.state.error : state === 'off' ? t('conn.offSub') : t('conn.switching');
 
@@ -129,9 +130,28 @@ export default function Hero() {
           </HoverTip>
         </div>
         <ModeDetails mode={c.mode}>
-          {c.mode === 'rule' && c.modes && c.rules && (
-            <SegmentedControl className="ov-seg" value={c.scope} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
-              items={SCOPES.map((s) => scopeItem(t, c, s))} />
+          {c.mode === 'rule' && c.modes && (c.rules || c.groups.length > 0) && (
+            <>
+              <SegmentedControl className="ov-seg" value={c.rules ? c.scope : 'members'} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
+                items={SCOPES.map((s) => scopeItem(t, c, s))} />
+              {c.groups.length > 0 && (
+                <ClickCard className="ov-exit-card" label={groupName} content={(close) => (
+                  <>
+                    {[{ id: '', name: t('policy.group.default') }, ...c.groups].map((g) => (
+                      <button type="button" className="mbr-menu-row" key={g.id || '-'} aria-pressed={c.group === g.id}
+                        data-testid={`ov-group-${g.id || 'default'}`}
+                        onClick={() => { c.choose({ mode: 'rule', group: g.id }); close(); }}>
+                        <span>{g.name}</span>{c.group === g.id && <IconCheck size={14} />}
+                      </button>
+                    ))}
+                  </>
+                )}>
+                  <button type="button" className="ov-exit" data-testid="ov-group">
+                    {t('mode.ruleGroup')}<span>{groupName}</span><IconChevronDown size={14} />
+                  </button>
+                </ClickCard>
+              )}
+            </>
           )}
           {c.mode === 'global' && (
             <>

@@ -302,5 +302,6 @@
   "web.back": "Back",
   "web.forward": "Forward",
   "web.frameNote": "Other sites' resources load without the node.",
-  "mode.ruleGroup": "Rule group"
+  "mode.ruleGroup": "Rule group",
+  "mode.groupNoRules": "This rule group has no rules."
 }

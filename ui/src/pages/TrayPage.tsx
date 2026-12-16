@@ -50,8 +50,8 @@ export default function TrayPage() {
         </div>
         {cm.mode === 'rule' && cm.modes && (cm.rules || cm.groups.length > 0) && (
           <div className="tray-sub">
-            {cm.rules && <SegmentedControl size="sm" value={cm.scope} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
-              items={SCOPES.map((s) => scopeItem(t, cm, s))} />}
+            <SegmentedControl size="sm" value={cm.rules ? cm.scope : 'members'} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
+              items={SCOPES.map((s) => scopeItem(t, cm, s))} />
             {cm.groups.length > 0 && (
               <Select className="tray-exit" value={cm.group} aria-label={t('mode.ruleGroup')} data-testid="tray-group"
                 onChange={(e) => cm.choose({ mode: 'rule', group: e.target.value })}

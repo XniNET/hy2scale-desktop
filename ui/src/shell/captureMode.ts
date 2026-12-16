@@ -39,7 +39,9 @@ export function modeKey(m: Mode, rules: boolean, scope: string): string {
 
 /** One of the rule mode's ways as a choice: the dynamic one greyed out, its
  * reason told, when the rules make it take over everything. */
-export function scopeItem(t: (k: string, o?: Record<string, unknown>) => string, c: { modes: boolean; dynamicFull: boolean; dynamicWhy: string[] }, s: Scope) {
+export function scopeItem(t: (k: string, o?: Record<string, unknown>) => string, c: { modes: boolean; rules: boolean; dynamicFull: boolean; dynamicWhy: string[] }, s: Scope) {
+  // a rule group without rules: members only
+  if (!c.rules && s !== 'members') return { key: s, label: t(`mode.scope.${s}`), tip: t('mode.groupNoRules'), disabled: true };
   const off = s === 'dynamic' && c.dynamicFull;
   return {
     key: s, label: t(`mode.scope.${s}`),

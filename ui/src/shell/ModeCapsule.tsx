@@ -95,16 +95,18 @@ export function ModeButton() {
 function ModePanel({ c }: { c: Capture }) {
   const { t } = useTranslation();
   const { mode, scope, lan, exit, modes, rules, exitable, paths, onLoss, press, choose, setOnLoss, group, groups } = c;
+  const ways = rules || groups.length > 0;
   return (
     <div className="mode-pop" data-testid="mode-pop">
     <div className={clsx('mode-row', mode === 'off' && 'on')} onClick={() => press('off')}>
       <IconPower size={16} /><div className="mode-row-text"><b>{t('mode.off')}</b><span>{t('mode.offHint')}</span></div>
     </div>
-    <div className={clsx('mode-row', mode === 'rule' && 'on')} onClick={rules ? undefined : () => choose({ mode: 'rule' })}>
-      {/* the group's name: its ways below say the rest */}
-      {rules ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(rules ? 'mode.rule' : 'mode.members')}</b>
-        {rules ? (
-          <SegmentedControl size="sm" value={mode === 'rule' ? scope : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
+    <div className={clsx('mode-row', mode === 'rule' && 'on')} onClick={ways ? undefined : () => choose({ mode: 'rule' })}>
+      {/* the group's name: its ways below say the rest (with rule groups
+          the ways stay: a group without rules has members only) */}
+      {ways ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(ways ? 'mode.rule' : 'mode.members')}</b>
+        {ways ? (
+          <SegmentedControl size="sm" value={mode === 'rule' ? (rules ? scope : 'members') : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
             items={SCOPES.map((s) => scopeItem(t, c, s))} />
         ) : <span>{t('mode.membersHint')}</span>}
         {/* the rule groups: the default one and the others */}

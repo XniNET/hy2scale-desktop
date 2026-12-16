@@ -302,5 +302,6 @@
   "web.back": "뒤로",
   "web.forward": "앞으로",
   "web.frameNote": "다른 사이트의 리소스는 노드를 거치지 않습니다.",
-  "mode.ruleGroup": "규칙 그룹"
+  "mode.ruleGroup": "규칙 그룹",
+  "mode.groupNoRules": "이 규칙 그룹에는 규칙이 없습니다."
 }
