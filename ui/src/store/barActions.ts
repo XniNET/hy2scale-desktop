@@ -13,12 +13,26 @@ export interface BarAction {
   onClick?: (e: MouseEvent<HTMLElement>) => void;
   /** a hover menu with further choices */
   menu?: (close: () => void) => ReactNode;
+  /** further actions of the same kind: the title bar's hover menu (when no
+   *  menu is given), buttons of their own in a page's directory */
+  items?: SubAction[];
+  /** the label as a button of its own (a directory) when its items are
+   *  shown beside it ("Join" beside "Create"; the bar says "Join or create") */
+  panelLabel?: string;
   /** shown pressed (a running pause, the current view) */
   active?: boolean;
   danger?: boolean;
   disabled?: boolean;
   /** always shown, at the right end (a view switch): never folded into "more" */
   pin?: boolean;
+  testId?: string;
+}
+
+export interface SubAction {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  onClick: (e: MouseEvent<HTMLElement>) => void;
   testId?: string;
 }
 
@@ -53,7 +67,8 @@ export function usePageActions(page: string, actions: (BarAction | false | null 
   const latest = useRef(new Map<string, BarAction>());
   latest.current = new Map(list.map((a) => [a.key, a]));
   const owner = useRef(`${page}#${++seq}`);
-  const sig = list.map((a) => [a.key, a.label, a.active, a.danger, a.disabled, a.pin, !!a.menu].join('|')).join(';');
+  const sig = list.map((a) => [a.key, a.label, a.active, a.danger, a.disabled, a.pin, !!a.menu, a.panelLabel,
+    (a.items ?? []).map((i) => `${i.key}:${i.label}`).join(',')].join('|')).join(';');
   useEffect(() => {
     const id = owner.current;
     useBarActions.getState().set(id, list.map((a) => ({
@@ -62,6 +77,7 @@ export function usePageActions(page: string, actions: (BarAction | false | null 
       label: a.label.replace(/^\+\s*/, ''),
       onClick: (e) => latest.current.get(a.key)?.onClick?.(e),
       menu: a.menu ? (close) => latest.current.get(a.key)?.menu?.(close) : undefined,
+      items: a.items?.map((i) => ({ ...i, onClick: (e) => latest.current.get(a.key)?.items?.find((x) => x.key === i.key)?.onClick(e) })),
     })));
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => useBarActions.getState().clear(owner.current), []);

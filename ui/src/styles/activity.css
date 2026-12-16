@@ -23,6 +23,7 @@
 .flow-app-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flow-app-count{font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .flow-app-all{width:18px;height:18px;flex:none;border-radius:5px;background:conic-gradient(var(--primary) 0 25%,var(--green) 0 50%,var(--orange) 0 75%,var(--text-muted) 0)}
+.area-panel-item .flow-app-all{width:16px;height:16px;border-radius:4px}
 .flows-page .hy-table th.col-wide,.flows-page .hy-table td.col-wide{min-width:180px}
 .flow-egress{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px;white-space:nowrap}
 /* connection details */

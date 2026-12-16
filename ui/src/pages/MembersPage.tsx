@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconButton, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPencil, IconPlus, Modal,
+  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconButton, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPencil, IconPlus, IconWandSparkles, Modal,
   Table, Toggle, type Column, IconKey,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
@@ -75,7 +75,9 @@ export default function MembersPage() {
   usePageActions('members', [
     n && can(n, 'invite') && n.state !== 'left' && n.state !== 'removed'
       && { key: 'invite', icon: <IconLink size={16} />, label: t('net.invite'), testId: 'net-invite', onClick: () => a.invite(n) },
-    { key: 'add', icon: <IconPlus size={16} />, label: t('net.add'), testId: 'net-add', onClick: a.join },
+    // join (the bar's button; its menu creates), and create: buttons of their own in the directory
+    { key: 'add', icon: <IconPlus size={16} />, label: t('net.add'), panelLabel: t('net.join'), testId: 'net-add', onClick: a.join,
+      items: [{ key: 'create', icon: <IconWandSparkles size={14} />, label: t('net.create'), testId: 'net-create', onClick: a.create }] },
     listAction,
   ]);
   const dn = nets.find((x) => x.id === dialog.id) ?? null;

@@ -1,3 +1,4 @@
+import { IconArrowLeftRight, IconScrollText } from '@hy2scale/ui';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -28,8 +29,8 @@ export default function ActivityPage() {
     <>
       {console_ && (
         <AreaList page title={t('nav.activity')} groups={[{ key: 'sub', items: [
-          { key: 'connections', label: t('nav.connections'), active: !logs, onClick: () => navigate('/activity') },
-          { key: 'logs', label: t('nav.logs'), active: logs, onClick: () => navigate('/activity/logs') },
+          { key: 'connections', label: t('nav.connections'), lead: <IconArrowLeftRight size={14} />, active: !logs, onClick: () => navigate('/activity') },
+          { key: 'logs', label: t('nav.logs'), lead: <IconScrollText size={14} />, active: logs, onClick: () => navigate('/activity/logs') },
         ] }]} />
       )}
       <div ref={sub} key={logs ? 'logs' : 'connections'} className={console_ ? 'act-sub act-fade' : 'act-sub'}>

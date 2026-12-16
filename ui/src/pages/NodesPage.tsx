@@ -305,10 +305,7 @@ export default function NodesPage() {
   usePageActions('network', [
     { key: 'add', icon: <IconPlus size={16} />, label: t('gateways.add'), testId: 'add-gateway-btn',
       onClick: (e) => edit.show({ editing: null, prefill: null }, e),
-      menu: (close) => (
-        <button type="button" className="mbr-menu-row" data-testid="add-gateway-link"
-          onClick={(e) => { close(); importer.show(undefined, e); }}><IconLink size={14} /><span>{t('gateways.importTitle')}</span></button>
-      ) },
+      items: [{ key: 'import', icon: <IconLink size={14} />, label: t('gateways.importTitle'), testId: 'add-gateway-link', onClick: (e) => importer.show(undefined, e) }] },
     !console_ && { key: 'view', pin: true, icon: pageView === 'topo' ? <IconList size={16} /> : <IconNetwork size={16} />, testId: 'view-switch',
       label: t(pageView === 'topo' ? 'app.viewList' : 'app.viewTopo'), onClick: () => setPageView(pageView === 'topo' ? 'list' : 'topo') },
   ]);

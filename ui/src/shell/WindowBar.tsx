@@ -281,8 +281,11 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     );
     return {
       id: x.id,
-      node: x.menu
-        ? <HoverCard className="wb-action-menu" content={(close) => x.menu!(close)}>{button}</HoverCard>
+      node: x.menu || x.items?.length
+        ? <HoverCard className="wb-action-menu" content={(close) => (x.menu ? x.menu(close) : x.items!.map((i) => (
+            <button key={i.key} type="button" className="mbr-menu-row" data-testid={i.testId}
+              onClick={(e) => { close(); i.onClick(e); }}>{i.icon}<span>{i.label}</span></button>
+          )))}>{button}</HoverCard>
         : <HoverTip label={x.label}>{button}</HoverTip>,
     };
   });

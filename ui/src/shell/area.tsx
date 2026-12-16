@@ -73,18 +73,22 @@ export function AreaList({ title, count, tools, groups, empty, page }: {
     <AreaPanel>
       {crumb && actions.length > 0 && (
         <div className="area-panel-group area-actions" data-testid="panel-actions">
-          {actions.map((a) => {
+          {actions.flatMap((a) => {
             const row = (
               <button type="button" key={a.id} disabled={a.disabled} data-testid={a.testId}
                 className={clsx('area-panel-item area-action', a.active && 'active', a.danger && 'danger')}
                 onClick={(e) => a.onClick?.(e)}>
-                {a.icon}<span className="area-panel-name">{a.label}</span>
+                {a.icon}<span className="area-panel-name">{a.items?.length ? a.panelLabel ?? a.label : a.label}</span>
                 {a.menu && <IconChevronRight size={13} className="area-action-more" />}
               </button>
             );
-            return a.menu
+            const own = a.menu
               ? <HoverCard key={a.id} side="right" className="wb-action-menu" content={(close) => a.menu!(close)}>{row}</HoverCard>
               : row;
+            return [own, ...(a.items ?? []).map((i) => (
+              <button type="button" key={`${a.id}:${i.key}`} data-testid={i.testId} className="area-panel-item area-action"
+                onClick={(e) => i.onClick(e)}>{i.icon}<span className="area-panel-name">{i.label}</span></button>
+            ))];
           })}
         </div>
       )}

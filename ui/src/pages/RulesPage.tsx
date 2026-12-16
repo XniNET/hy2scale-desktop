@@ -308,9 +308,6 @@ export default function RulesPage() {
     active: isPicked(scope, kind, set.id),
     onClick: () => setPick({ kind, id: set.id, scope }),
   });
-  const menuRow = (key: string, label: string, Icon: typeof IconPlus, go: (e: MouseEvent<HTMLElement>) => void, close: () => void, testId?: string) => (
-    <button key={key} type="button" className="mbr-menu-row" data-testid={testId} onClick={(e) => { close(); go(e); }}><Icon size={14} /><span>{label}</span></button>
-  );
   // the title bar's search finds rule sets and groups
   usePageSearch({
     page: 'rules', label: t('nav.rules'),
@@ -330,15 +327,17 @@ export default function RulesPage() {
   usePageActions('rules', [
     { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
       onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null, scope: '' }) : newPolicy(e)),
-      menu: (close) => <>
-        {menuRow('condition', t('policy.newCondition'), IconConditionSet,
-          (e) => (console_ ? setPick({ kind: 'condition', id: null, scope: '' }) : edit.show({ kind: 'condition', set: null, scope: '' }, e)), close, 'rules-new-condition')}
-        {menuRow('group', t('policy.group.new'), IconFolderOpen, (e) => groupEdit.show(null, e), close, 'rules-new-group')}
-        {io.actions.map((x) => menuRow(x.key, String(x.label), x.key === 'import' ? IconUpload : IconDownload, (e) => x.onClick(e as MouseEvent<HTMLButtonElement>), close, x.testId))}
-      </> },
+      items: [
+        { key: 'condition', icon: <IconConditionSet size={14} />, label: t('policy.newCondition'), testId: 'rules-new-condition',
+          onClick: (e) => (console_ ? setPick({ kind: 'condition', id: null, scope: '' }) : edit.show({ kind: 'condition', set: null, scope: '' }, e)) },
+        { key: 'group', icon: <IconFolderOpen size={14} />, label: t('policy.group.new'), testId: 'rules-new-group', onClick: (e) => groupEdit.show(null, e) },
+      ] },
     // the default group's test (a group's own is in its menu)
     { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test',
       onClick: (e) => (console_ ? setPick({ kind: 'direct' }) : test.show('', e)) },
+    // import and export, each its own action
+    ...io.actions.map((x) => ({ key: x.key, icon: x.key === 'import' ? <IconUpload size={16} /> : <IconDownload size={16} />, label: String(x.label),
+      testId: x.testId, onClick: (e: MouseEvent<HTMLElement>) => x.onClick(e as MouseEvent<HTMLButtonElement>) })),
     listAction,
   ]);
   // the directory by rule group: the default group first, then the others,

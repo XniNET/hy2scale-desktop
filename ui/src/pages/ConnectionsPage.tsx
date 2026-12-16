@@ -166,7 +166,7 @@ export default function ConnectionsPage() {
   const panel = (
     <AreaList title={t('flows.col.app')} count={apps.length}
       groups={[{ key: 'apps', items: [
-        { key: '', label: t('flows.allApps'), meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
+        { key: '', label: t('flows.allApps'), lead: <span className="flow-app-all" aria-hidden="true" />, meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
         ...apps.map((a) => ({ key: a, label: a, lead: <AppIcon name={a} path={appPath.get(a)} size={16} />, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
       ] }, { key: 'kinds', label: t('flows.kinds'), items: ALL_KINDS.map((k) => ({
         key: k, label: kindLabel(k), lead: <input type="checkbox" checked={kinds.has(k)} readOnly tabIndex={-1} aria-hidden="true" />,
