@@ -47,7 +47,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
   const root = st?.actual || cfg.name;
   const restricted = st?.mode === 'restricted';
   // a plain Hysteria 2 server has no panel; one that is a hy2scale node is not used
-  const panel = up && !cfg.native;
+  const panel = up && !st?.native;
   const unsupported = !cfg.disabled && st?.phase === 'unsupported';
   const canRetry = !cfg.disabled && !st?.connected;
   // the dot: connected, on its way (connecting, waiting to retry without an error), failing, or off
@@ -95,8 +95,8 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
         <section className="fd-sec">
           <div className="fd-label">
             {t('nodes.detail.path')}
-            {(up || unsupported) && <AccessBadges t={t} restricted={cfg.native ? undefined : restricted} native={cfg.native}
-              unsupported={unsupported} punched={!!st?.punched} nodeOnly={!cfg.native && !!st?.node_only} />}
+            {(up || unsupported) && <AccessBadges t={t} restricted={st?.native ? undefined : restricted} native={st?.native}
+              unsupported={unsupported} punched={!!st?.punched} nodeOnly={!st?.native && !!st?.node_only} />}
           </div>
           <div className="fd-route" data-testid="detail-path">
             <Hop name={t('net.thisDevice')} kind="app" />

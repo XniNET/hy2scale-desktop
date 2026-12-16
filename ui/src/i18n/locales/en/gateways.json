@@ -36,8 +36,6 @@
   "gateways.title": "Gateways",
   "gateways.editTitle": "Edit gateway",
   "gateways.send": "Sending with",
-  "gateways.kind": "Type",
-  "gateways.nativeHint": "Used as an exit only.",
   "gateways.obfs": "Obfuscation password",
   "gateways.obfsNone": "None",
   "gateways.obfsShort": "The obfuscation password needs at least 4 characters."

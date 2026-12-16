@@ -14,19 +14,19 @@ import (
 // errNativeLost: core dropped the native server after failed probes.
 var errNativeLost = errors.New("the server stopped answering")
 
-// attachNative uses a plain Hysteria 2 server as an exit until the
-// connection fails. A hy2scale node answering there is not used (it is
-// joined by node access only): its round trip is kept in the status, with
-// Phase "unsupported", until it stops answering.
+// attachNative follows a refused node access hello: a plain Hysteria 2
+// server is used as an exit until the connection fails; a hy2scale node
+// (these credentials have no node access there) is not used: its round
+// trip is kept in the status, with Phase "unsupported", until it stops
+// answering. The caller closes client.
 func (e *Engine) attachNative(ctx context.Context, gs *gatewayState, client hyclient.Client, addr, send string) (bool, error) {
-	defer client.Close()
 	g := gs.cfg
 	isNode, rtt, err := probeServer(ctx, client)
 	if err != nil {
 		return false, err
 	}
 	if isNode {
-		e.logf("gateway %s: %s is a hy2scale node: not used as a plain Hysteria 2 server", g.Name, addr)
+		e.logf("gateway %s: %s is a hy2scale node without node access for this user: not used", g.Name, addr)
 		e.setStatus(gs, func(s *GatewayStatus) {
 			s.Phase, s.Since, s.Addr, s.LastErr, s.Native = "unsupported", time.Now(), addr, "", true
 			s.LatencyMs = latencyMs(rtt)

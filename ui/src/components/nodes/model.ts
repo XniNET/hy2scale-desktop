@@ -138,8 +138,8 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       const unsupported = !c.disabled && g?.phase === 'unsupported';
       roots.push({
         key: c.name, name: c.name, depth: 0, direction: 'outbound', connected: false,
-        disabled: !!c.disabled, nested: false, native: !!c.native, incompatible: false,
-        restricted: !c.native && g?.mode === 'restricted', invisible: !c.native, unsupported,
+        disabled: !!c.disabled, nested: false, native: !!g?.native, incompatible: false,
+        restricted: !g?.native && g?.mode === 'restricted', invisible: !g?.native, unsupported,
         latency_ms: unsupported && g?.latency_ms ? g.latency_ms : -1,
         tx_rate: 0, rx_rate: 0, max_rate: 0, gateway: g, gw: row,
       });
@@ -156,11 +156,11 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       direction: 'outbound',
       connected: true,
       disabled: disabledPaths.has(name),
-      nested: !c.native,
-      native: !!c.native,
+      nested: !g?.native,
+      native: !!g?.native,
       incompatible: false,
       restricted: g.mode === 'restricted',
-      invisible: !c.native,
+      invisible: !g?.native,
       latency_ms: lat,
       tx_rate: g.tx_rate || 0,
       rx_rate: g.rx_rate || 0,
@@ -173,7 +173,7 @@ export function buildNodeTree(status: Status | null, tree: Tree, cfg: Config | u
       gateway: g,
       gw: row,
     };
-    if (!c.native) e.children = kids(name, [name], 1, lat);
+    if (!g?.native) e.children = kids(name, [name], 1, lat);
     if (e.restricted) markRestricted(e.children);
     roots.push(e);
   }

@@ -88,7 +88,7 @@ export interface GatewayStatus {
   version?: string;
   /** older than 1.5.0: no member networks through it */
   node_only?: boolean;
-  /** a plain Hysteria 2 entry */
+  /** a plain Hysteria 2 server (found out when it connects): an exit only */
   native?: boolean;
 }
 
@@ -193,9 +193,7 @@ export interface Gateway {
   /** BBR profile of the upload where not Brutal; unset = this device's */
   bbr_profile?: BBRProfile;
   disabled?: boolean;
-  /** a plain Hysteria 2 server: an exit only */
-  native?: boolean;
-  /** Salamander password of a plain server */
+  /** Salamander password of a plain Hysteria 2 server */
   obfs?: string;
 }
 

@@ -51,7 +51,7 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
         kind: 'hy2', punchUnreachable: false, ignored,
         entry: {
           name: cleanName(h.name) || cleanName(h.host.replace(/^\[|\]$/g, '')), addrs: [addr], password: h.password, sni: h.sni || undefined, insecure: h.insecure || undefined,
-          native: true, obfs: h.obfs,
+          obfs: h.obfs,
           max_tx: h.upMbps ? Math.round(h.upMbps * 125000) : undefined,
           max_rx: h.downMbps ? Math.round(h.downMbps * 125000) : undefined,
         },

@@ -40,12 +40,9 @@ type Gateway struct {
 	BBRProfile string `yaml:"bbr_profile,omitempty" json:"bbr_profile,omitempty"`
 	// Disabled: configured but not joined.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
-	// Native: a plain Hysteria 2 server, used as an exit only (no nested
-	// nodes, members or remote management). Password is its auth string.
-	// A hy2scale node reached this way is not used (GatewayStatus.Phase
-	// "unsupported").
-	Native bool `yaml:"native,omitempty" json:"native,omitempty"`
-	// Obfs: the Salamander password of a native server ("" = none).
+	// Obfs: the Salamander password of a plain Hysteria 2 server ("" =
+	// none). Whether an entry is a hy2scale node or a plain server is
+	// found out when it connects (GatewayStatus.Native).
 	Obfs string `yaml:"obfs,omitempty" json:"obfs,omitempty"`
 }
 
@@ -176,10 +173,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: gateway %q: hop interval must be at least 5 seconds", g.Name)
 		case !ValidBBRProfile(g.BBRProfile):
 			return fmt.Errorf("config: gateway %q: unknown BBR profile %q", g.Name, g.BBRProfile)
-		case g.Native && g.Punch != nil:
-			return fmt.Errorf("config: gateway %q: a native server is not punched", g.Name)
-		case g.Obfs != "" && !g.Native:
-			return fmt.Errorf("config: gateway %q: obfs is for native servers", g.Name)
+		case g.Obfs != "" && g.Punch != nil:
+			return fmt.Errorf("config: gateway %q: an obfuscated server is not punched", g.Name)
 		case g.Obfs != "" && len(g.Obfs) < SalamanderMinLen:
 			return fmt.Errorf("config: gateway %q: obfs password must be at least %d bytes", g.Name, SalamanderMinLen)
 		}

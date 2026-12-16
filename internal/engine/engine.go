@@ -115,9 +115,10 @@ type GatewayStatus struct {
 	// network is reached through it.
 	Version  string `json:"version,omitempty"`
 	NodeOnly bool   `json:"node_only,omitempty"`
-	// Native: the entry is a plain Hysteria 2 server (Gateway.Native).
-	// Phase "unsupported": the server is a hy2scale node, which is joined
-	// by node access only; LatencyMs is still measured.
+	// Native: the server refused node access and is a plain Hysteria 2
+	// server (an exit only). Phase "unsupported": it refused node access
+	// and is a hy2scale node, which is not used then; LatencyMs is still
+	// measured.
 	Native bool `json:"native,omitempty"`
 }
 
@@ -324,7 +325,7 @@ func (e *Engine) Gateways() []GatewayStatus {
 			case !e.node.HasPeer(peer):
 				st.Connected = false // hello answered, not registered yet
 				st.Send = ""
-			case g.Native:
+			case st.Native:
 				st.Mode = ""
 			case e.node.IsRestricted(peer):
 				st.Mode = "restricted"
@@ -344,7 +345,7 @@ func (e *Engine) Gateways() []GatewayStatus {
 					st.TxRate, st.RxRate = r.TxRate, r.RxRate
 				}
 				st.Conns, st.ConnsUp = e.node.PeerConns(peer)
-				if !g.Native {
+				if !st.Native {
 					st.Version = versions[peer]
 					st.NodeOnly = !HasRooms(st.Version)
 				}
@@ -429,10 +430,6 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 	}
 }
 
-// ErrNotAccess: the gateway does not grant node access to these
-// credentials. The client never falls back to registering or plain hy2.
-var ErrNotAccess = errors.New("the gateway does not grant node access to this user")
-
 // join tries the gateway's addresses in order, then punches if configured.
 // It returns when the attachment ends.
 func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
@@ -441,7 +438,7 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var lastErr, refusal error
+	var lastErr error
 	for _, addr := range g.Addrs {
 		ra, factory, err := e.resolveGateway(ctx, addr, time.Duration(g.HopInterval)*time.Second)
 		if err != nil {
@@ -456,32 +453,14 @@ func (e *Engine) join(ctx context.Context, gs *gatewayState) (string, error) {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			continue
 		}
-		if g.Native {
-			answered, err := e.attachNative(ctx, gs, client, addr, send)
-			if answered || ctx.Err() != nil {
-				return addr, err
-			}
-			lastErr = fmt.Errorf("%s: %w", addr, err)
-			continue
-		}
 		answered, err := e.attachGateway(ctx, gs, client, addr, send)
 		if answered || g.Punch == nil || ctx.Err() != nil {
 			return addr, err
 		}
-		if errors.Is(err, ErrNotAccess) {
-			refusal = fmt.Errorf("direct %s: %w", addr, err)
-		}
 		lastErr = err
 	}
 	if g.Punch != nil && ctx.Err() == nil {
-		addr, err := e.joinPunched(ctx, gs, tlsCfg)
-		e.mu.Lock()
-		answered := gs.st.Connected
-		e.mu.Unlock()
-		if !answered && refusal != nil && err != nil {
-			err = fmt.Errorf("%w; punch: %w", refusal, err)
-		}
-		return addr, err
+		return e.joinPunched(ctx, gs, tlsCfg)
 	}
 	return "", lastErr
 }
@@ -548,7 +527,7 @@ func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyc
 		answered = true
 		e.setStatus(gs, func(s *GatewayStatus) {
 			s.Connected, s.Since, s.Addr, s.LastErr, s.Send = true, time.Now(), addr, "", send
-			s.Actual = ""
+			s.Actual, s.Native = "", false
 			if actual != g.Name {
 				s.Actual = actual
 			}
@@ -560,8 +539,10 @@ func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyc
 		go e.fetchAttrs(ctx, actual)
 		return true
 	})
-	if errors.Is(err, node.ErrAccessRefused) {
-		err = ErrNotAccess
+	if errors.Is(err, node.ErrAccessRefused) && ctx.Err() == nil {
+		// a plain Hysteria 2 server refuses the hello too: an exit then
+		// (a hy2scale node without node access for this user is not used)
+		return e.attachNative(ctx, gs, client, addr, send)
 	}
 	return answered, err
 }
