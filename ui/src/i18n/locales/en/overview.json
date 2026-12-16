@@ -51,5 +51,17 @@
   "overview.portableClose": "Close",
   "overview.act.invite": "Invite",
   "overview.act.flushDns": "Flush DNS",
-  "overview.act.flushed": "DNS cache flushed"
+  "overview.act.flushed": "DNS cache flushed",
+  "overview.topApps": "Top apps",
+  "overview.noApps": "No app traffic",
+  "overview.capture": "Capture",
+  "overview.cap.way": "Mode",
+  "overview.cap.prefixes": "Prefixes",
+  "overview.cap.hosts": "Host routes",
+  "overview.cap.off": "Not capturing",
+  "overview.forwards": "Forwards",
+  "overview.noForwards": "No forwards",
+  "overview.fwdConns": "{{count}} conns",
+  "overview.recentLogs": "Recent warnings",
+  "overview.noLogs": "No warnings"
 }

@@ -51,5 +51,17 @@
   "overview.portableClose": "关闭",
   "overview.act.invite": "邀请成员",
   "overview.act.flushDns": "刷新 DNS",
-  "overview.act.flushed": "DNS 缓存已刷新"
+  "overview.act.flushed": "DNS 缓存已刷新",
+  "overview.topApps": "热门应用",
+  "overview.noApps": "暂无应用流量",
+  "overview.capture": "流量接管",
+  "overview.cap.way": "方式",
+  "overview.cap.prefixes": "地址段",
+  "overview.cap.hosts": "主机路由",
+  "overview.cap.off": "未接管",
+  "overview.forwards": "转发",
+  "overview.noForwards": "暂无转发",
+  "overview.fwdConns": "{{count}} 个连接",
+  "overview.recentLogs": "最近警告",
+  "overview.noLogs": "暂无警告"
 }

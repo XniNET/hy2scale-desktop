@@ -51,5 +51,17 @@
   "overview.portableClose": "닫기",
   "overview.act.invite": "멤버 초대",
   "overview.act.flushDns": "DNS 비우기",
-  "overview.act.flushed": "DNS 캐시를 비웠습니다"
+  "overview.act.flushed": "DNS 캐시를 비웠습니다",
+  "overview.topApps": "상위 앱",
+  "overview.noApps": "앱 트래픽 없음",
+  "overview.capture": "트래픽 캡처",
+  "overview.cap.way": "방식",
+  "overview.cap.prefixes": "주소 대역",
+  "overview.cap.hosts": "호스트 경로",
+  "overview.cap.off": "캡처하지 않음",
+  "overview.forwards": "포워딩",
+  "overview.noForwards": "포워딩 없음",
+  "overview.fwdConns": "연결 {{count}}개",
+  "overview.recentLogs": "최근 경고",
+  "overview.noLogs": "경고 없음"
 }

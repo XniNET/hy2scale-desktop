@@ -2,7 +2,8 @@
 .ov-page{container-type:inline-size;flex:1;--ov-gap:16px;gap:var(--ov-gap)}
 .ov-main,.ov-tiles{display:grid;gap:var(--ov-gap);grid-template-columns:1fr 2fr}
 .ov-main{flex:1 0 auto}
-.ov-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* the tiles: as many columns as the width allows (the first row on the first screen, the rest below) */
+.ov-tiles{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));overflow:hidden}
 .ov-page .hy-card{min-width:0;margin:0}
 .ov-hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .ov-page{--ov-gap:0px}
@@ -10,7 +11,9 @@
    Only window height changes the top spacing. Extra rows grow downwards. */
 .ov-hero{background:none;border:none;border-radius:0;box-shadow:none;justify-content:flex-start;padding-top:max(12px,calc(32px + (100dvh - 600px) * .42))}
 .win-content .ov-page .hy-card{margin:0;border:none;padding:var(--ov-pad,18px 22px)}
-.win-content .ov-page .hy-card:not(:first-child){border-left:1px solid var(--border-light)}
+.win-content .ov-main>.hy-card:not(:first-child){border-left:1px solid var(--border-light)}
+/* each tile draws its right and bottom line (the box clips them at its edges): right for any column count and a part-filled last row */
+.win-content .ov-tiles>.ov-tile{box-shadow:1px 0 0 var(--border-light),0 1px 0 var(--border-light)}
 .ov-tiles{border-top:1px solid var(--border-light)}
 :where(.ov-page button:not(.hy-seg button)){border:none;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .ov-page button:disabled{opacity:.5;cursor:default}
@@ -188,15 +191,11 @@ button.ov-metric:hover :is(.ov-metric-label,.ov-metric-value){color:var(--primar
 @container(max-width:690px){
   .ov-main{grid-template-columns:1fr}
   .ov-hero{padding-block:16px}
-  .ov-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ov-destinations{grid-column:1/-1}
   .ov-traffic .hy-card-header{flex-wrap:wrap}
   .ov-traffic .ov-chart{min-height:160px}
-  .win-content .ov-page :is(.ov-traffic,.ov-destinations):not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
+  .win-content .ov-main>.ov-traffic{border-left:none;border-top:1px solid var(--border-light)}
 }
 @container(max-width:460px){
-  .ov-tiles{grid-template-columns:1fr}
-  .win-content .ov-page .ov-tile:not(:first-child){border-left:none;border-top:1px solid var(--border-light)}
   .ov-metric-value{font-size:16px}
   .ov-metric+.ov-metric{padding-left:6px}
   .ov-metric-value small{font-size:10px}
@@ -207,3 +206,9 @@ button.ov-metric:hover :is(.ov-metric-label,.ov-metric-value){color:var(--primar
 
 /* the mode's ways, in the mode's colour, centred under it */
 .ov-hero .ov-seg{--seg-tone:var(--tone);align-self:center}
+
+/* the newer tiles: key and value rows (capture), log lines */
+.ov-kv-k{color:var(--text-secondary);font-weight:500}
+.ov-warn{color:var(--c-orange);font-weight:600}
+.ov-log .ov-tile-name{font-weight:400;font-size:12.5px}
+.ov-apps .ov-dest{gap:8px}
