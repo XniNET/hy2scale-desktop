@@ -57,5 +57,6 @@
   "flows.col.egress": "Exit IP",
   "flows.detail": "Connection",
   "flows.f.processPath": "Program",
-  "flows.kinds": "Kind"
+  "flows.kinds": "Kind",
+  "flows.reason.unusable": "Rule group unusable"
 }

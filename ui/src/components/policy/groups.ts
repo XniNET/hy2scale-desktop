@@ -2,9 +2,28 @@
 // The root rules (config.policy) are the default group; a group has the
 // same sets and primary set (direct), so the set editors work on either
 // through a scope: '' for the default group, else the group's id.
-import type { Config, RuleGroup } from '@/api';
+import { useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
+import { getRulesCheck, type Config, type RuleGroup, type SetIssue, type SetIssues } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
+import { useConfig } from '@/hooks/useConfig';
 import { emptyPolicy } from './shared';
+
+/** The sets that cannot be used, per group ('' = default), as the service checks the saved rules. */
+export function useRulesCheck(): Record<string, SetIssues> {
+  const { data: doc } = useConfig();
+  const { data } = useQuery({ queryKey: ['rules-check', doc?.revision], queryFn: getRulesCheck, enabled: !!doc, staleTime: Infinity });
+  return data ?? {};
+}
+
+/** Why a set cannot be used, in words (set names from its group's rules). */
+export function issueText(t: TFunction, issue: SetIssue, p: PolicyConfig | null | undefined): string {
+  const names = new Map([...(p?.policies ?? []), ...(p?.conditions ?? [])].map((s) => [s.id, s.name]));
+  const chain = issue.chain.map((id) => names.get(id) ?? id).join(' › ');
+  if (issue.reason === 'depth') return t('policy.unusable.depth', { max: p?.max_depth || 16, chain });
+  if (issue.reason === 'cycle') return t('policy.unusable.cycle', { chain });
+  return t('policy.unusable.uses', { name: names.get(issue.chain[1]) ?? issue.chain[1] });
+}
 
 /** '' = the default group (the root rules), else a rule group's id. */
 export type Scope = string;

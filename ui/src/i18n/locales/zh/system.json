@@ -68,5 +68,7 @@
   "settings.blockDoh": "阻止加密 DNS",
   "settings.blockDohHint": "拒绝发往常见 DoH/DoT 服务器的连接，让域名规则生效。",
   "settings.bbrProfile": "出站 BBR 档位",
-  "settings.bbrProfileDesc": "未用 Brutal 的发送方向"
+  "settings.bbrProfileDesc": "未用 Brutal 的发送方向",
+  "settings.rules": "规则",
+  "settings.maxDepthHint": "超出层数的策略集和条件集不可用。"
 }

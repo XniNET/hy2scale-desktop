@@ -5,6 +5,7 @@ import type { Cause } from '@/api';
 import type { PolicyConfig, PolicySet } from '@/api/policy';
 import { useLive } from '@/store/live';
 import { ruleAt, ruleById, ruleLabel } from './shared';
+import { UNUSABLE_SET } from '@/components/flows/flowUtils';
 
 /** A cause as text ("Work › Rule 2.1"). */
 export function causeText(c: Cause, policy: PolicyConfig | null | undefined, t: (k: string, o?: Record<string, unknown>) => string): string {
@@ -14,6 +15,8 @@ export function causeText(c: Cause, policy: PolicyConfig | null | undefined, t: 
 /** A cause's set and rule as names ("Work › Rule 2.1"); the set when known. */
 function resolveCause(c: Cause, policy: PolicyConfig | null | undefined, t: ReturnType<typeof useTranslation>['t']): { set?: PolicySet; text: string } {
   if (!c.policy) return { text: t(`policy.cap.reason.${c.reason}`, { defaultValue: c.reason }) };
+  // the rule group in use cannot take traffic: everything is taken to be rejected
+  if (c.policy === UNUSABLE_SET) return { text: t('flows.reason.unusable') };
   const set = policy?.policies?.find((p) => p.id === c.policy);
   const parts = (c.path || '').split('.').filter(Boolean);
   const otherwise = parts[parts.length - 1] === 'default';

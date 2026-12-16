@@ -98,11 +98,13 @@ export default function Hero() {
   // that mode (connecting until the service is on), off as off
   const raw = st?.state.state ?? 'off';
   const state = c.mode === 'off' ? (raw === 'error' ? 'error' : 'off') : raw === 'on' ? 'on' : 'connecting';
-  const cls = state === 'connecting' ? 'busy' : state === 'on' ? c.mode : state;
+  // in use, a rule group that cannot take traffic rejects every flow: shown red
+  const blocked = state === 'on' && c.mode === 'rule' && c.unusable;
+  const cls = state === 'connecting' ? 'busy' : blocked ? 'blocked' : state === 'on' ? c.mode : state;
   const action = t(c.mode === 'off' ? 'overview.turnOn' : 'overview.turnOff');
   const exits = c.exit.join(', ') || t('overview.noExits');
   const groupName = c.groups.find((g) => g.id === c.group)?.name ?? t('policy.group.default');
-  const sub = state === 'on' ? elapsed(st?.state.since)
+  const sub = blocked ? t('conn.groupUnusable') : state === 'on' ? elapsed(st?.state.since)
     : state === 'error' ? st?.state.error : state === 'off' ? t('conn.offSub') : t('conn.switching');
 
   return (
@@ -141,7 +143,7 @@ export default function Hero() {
                       <button type="button" className="mbr-menu-row" key={g.id || '-'} aria-pressed={c.group === g.id}
                         data-testid={`ov-group-${g.id || 'default'}`}
                         onClick={() => { c.choose({ mode: 'rule', group: g.id }); close(); }}>
-                        <span>{g.name}</span>{c.group === g.id && <IconCheck size={14} />}
+                        <span className={c.groupUnusable(g.id) ? 'ov-group-bad' : undefined}>{g.name}</span>{c.group === g.id && <IconCheck size={14} />}
                       </button>
                     ))}
                   </>

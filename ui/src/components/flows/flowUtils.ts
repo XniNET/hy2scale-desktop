@@ -95,3 +95,6 @@ export function topDestinations(flows: Flows | null, limit: number): TopDest[] {
   }
   return [...map.values()].filter((d) => d.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, limit);
 }
+
+/** The policy set standing in for a rule group that cannot take traffic (it rejects every flow). */
+export const UNUSABLE_SET = '__unusable';

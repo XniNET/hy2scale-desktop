@@ -23,7 +23,7 @@ export default function ModeCapsule() {
     const on = mode === m;
     const disabled = m === 'global' && !exitable;
     return (
-      <button type="button" className={clsx('mode-seg', m, on && 'on')} disabled={disabled || busy} onClick={() => press(m)}
+      <button type="button" className={clsx('mode-seg', m, on && 'on', m === 'rule' && c.unusable && 'bad')} disabled={disabled || busy} onClick={() => press(m)}
         aria-label={t(modeKey(m, rules, scope))} data-testid={`mode-${m}`}>
         {icon}
         {on && <span className="mode-name">{t(modeKey(m, rules, scope))}</span>}
@@ -114,7 +114,8 @@ function ModePanel({ c }: { c: Capture }) {
           <span className="mode-label">{t('mode.ruleGroup')}</span>
           <div className="mode-chips" data-testid="mode-groups">
             {[{ id: '', name: t('policy.group.default') }, ...groups].map((g) => (
-              <button type="button" key={g.id || '-'} disabled={!modes} className={clsx('mode-chip', mode === 'rule' && group === g.id && 'on')}
+              <button type="button" key={g.id || '-'} disabled={!modes} className={clsx('mode-chip', mode === 'rule' && group === g.id && 'on', c.groupUnusable(g.id) && 'bad')}
+                title={c.groupUnusable(g.id) ? t('policy.unusable.group') : undefined}
                 data-testid={`mode-group-${g.id || 'default'}`}
                 onClick={(e) => { e.stopPropagation(); choose({ mode: 'rule', group: g.id }); }}>{g.name}</button>
             ))}

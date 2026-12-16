@@ -231,5 +231,10 @@
   "policy.group.current": "사용 중",
   "policy.group.use": "이 그룹 사용",
   "policy.group.setCount": "규칙 세트 {{count}}개",
-  "policy.group.deleteConfirm": "규칙 그룹 \"{{name}}\"과(와) 그 안의 모든 규칙 세트를 삭제할까요?"
+  "policy.group.deleteConfirm": "규칙 그룹 \"{{name}}\"과(와) 그 안의 모든 규칙 세트를 삭제할까요?",
+  "policy.unusable.badge": "사용 불가",
+  "policy.unusable.group": "주요 정책 세트를 사용할 수 없어 사용 중에는 모든 연결이 거부됩니다",
+  "policy.unusable.depth": "{{max}}단계 초과: {{chain}}",
+  "policy.unusable.cycle": "순환 참조: {{chain}}",
+  "policy.unusable.uses": "사용할 수 없는 \"{{name}}\"을(를) 사용함"
 }

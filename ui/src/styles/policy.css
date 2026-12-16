@@ -18,6 +18,7 @@
 .rule-group-card.open{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset,0 0 0 4px color-mix(in srgb,var(--primary) 14%,transparent);background:color-mix(in srgb,var(--primary) 4%,var(--surface))}
 /* table view: every row keeps the toggle's room, so names line up under a group's */
 .pset-toggle-room{visibility:hidden;pointer-events:none}
+.hy-row-card.unusable{border-color:color-mix(in srgb,var(--red) 45%,var(--border))}
 .rule-group-new{border-style:dashed;color:var(--text-muted);justify-content:center}
 .rule-group-new .pset-name strong{font-weight:500}
 
@@ -148,3 +149,4 @@
 /* a set's entry in the side list: its references and its rule count, each with its icon */
 .pset-dirmeta{display:inline-flex;align-items:center;gap:8px}
 .pset-refbadge,.pset-rulecount{display:inline-flex;align-items:center;gap:3px;color:var(--text-muted);font-size:11px;cursor:default}
+.flow-unusable{color:var(--red)}

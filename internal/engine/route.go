@@ -336,7 +336,7 @@ func (e *Engine) ExplainInGroup(ctx context.Context, group, network, host string
 	if p == nil {
 		p = policy.NewConfig()
 	}
-	prog := policy.Compile(p)
+	prog := policy.Compile(usablePolicy(p))
 	return e.explainTarget(ctx, network, host, ip, port, func(ctx context.Context, c *policy.Conn) policy.Decision {
 		if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
 			return policy.Decision{Reason: reasonOverlay}

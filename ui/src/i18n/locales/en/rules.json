@@ -231,5 +231,10 @@
   "policy.group.current": "In use",
   "policy.group.use": "Use this group",
   "policy.group.setCount": "{{count}} sets",
-  "policy.group.deleteConfirm": "Delete the rule group \"{{name}}\" and all its sets?"
+  "policy.group.deleteConfirm": "Delete the rule group \"{{name}}\" and all its sets?",
+  "policy.unusable.badge": "Unusable",
+  "policy.unusable.group": "Its primary set is unusable: all connections are rejected while it is in use",
+  "policy.unusable.depth": "Deeper than {{max}}: {{chain}}",
+  "policy.unusable.cycle": "A cycle: {{chain}}",
+  "policy.unusable.uses": "Uses \"{{name}}\", which is unusable"
 }

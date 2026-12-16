@@ -57,5 +57,6 @@
   "flows.col.egress": "出口 IP",
   "flows.detail": "连接详情",
   "flows.f.processPath": "程序位置",
-  "flows.kinds": "类型"
+  "flows.kinds": "类型",
+  "flows.reason.unusable": "规则组不可用"
 }

@@ -57,5 +57,6 @@
   "flows.col.egress": "출구 IP",
   "flows.detail": "연결 상세",
   "flows.f.processPath": "프로그램 위치",
-  "flows.kinds": "유형"
+  "flows.kinds": "유형",
+  "flows.reason.unusable": "규칙 그룹 사용 불가"
 }

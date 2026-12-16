@@ -7,7 +7,7 @@ import { currentLanguage, languages } from '@/components/PrefSwitcher';
 import { setThemePref, themeLabelKey, themePrefs, useTheme } from '@/theme';
 import { setReduceMotion, useMotion } from '@/motion';
 import { useLayoutStore } from '@/store/layout';
-import type { GeneralForm } from './forms';
+import { DEPTH_DEFAULT, type GeneralForm } from './forms';
 import { PartSave } from './PartSave';
 
 export default function GeneralTab({ form, onSave, inline }: { form: GeneralForm; onSave?: () => void; inline?: boolean }) {
@@ -37,6 +37,16 @@ export default function GeneralTab({ form, onSave, inline }: { form: GeneralForm
               onKeyDown={(e) => { if (e.key === 'Enter') onSave?.(); }} data-testid="settings-name" />
           </FormGroup>
           {inline && <PartSave form={form.dock} testId="settings-general-save" />}
+        </FormStack>
+      </Card>
+      <Card title={t('settings.rules')}>
+        <FormStack maxWidth={480} gap={18}>
+          <FormGroup label={t('policy.maxDepth')} hint={t('settings.maxDepthHint')}>
+            <Input type="number" min={2} max={64} value={form.depth} placeholder={String(DEPTH_DEFAULT)} error={form.depthBad}
+              onChange={(e) => form.setDepth(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onSave?.(); }}
+              style={{ maxWidth: 140 }} data-testid="settings-max-depth" />
+          </FormGroup>
+          {inline && <PartSave form={form.dock} testId="settings-rules-save" />}
         </FormStack>
       </Card>
       <Card title={t('settings.interface')}>

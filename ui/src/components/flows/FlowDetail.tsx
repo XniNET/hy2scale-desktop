@@ -6,7 +6,7 @@ import { fmtBytes } from '@/hooks/useFormat';
 import { fmtClock, fmtDur } from '@/utils/time';
 import { copyToClipboard } from '@/utils/clipboard';
 import { IPFlag } from '@/components/geo/CountryFlag';
-import { durSec, endMs, rulePos } from './flowUtils';
+import { UNUSABLE_SET, durSec, endMs, rulePos } from './flowUtils';
 import { ProtoBadge } from './FlowCells';
 import AppIcon from './AppIcon';
 import { useEgressOf } from './egress';
@@ -54,10 +54,12 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
   const mode = f.mode === 'quality' ? t('exit.modeStability') : f.mode === 'aggregate' ? t('exit.modeSpeed') : '';
 
   // the rule: set › rule, with its place and why
-  const set = f.policy_name || f.policy;
+  // (rejected because the rule group in use cannot take traffic: said so)
+  const unusable = f.policy === UNUSABLE_SET;
+  const set = unusable ? t('flows.reason.unusable') : f.policy_name || f.policy;
   // a rule without a name is shown by its position (#n below), not its id
-  const rule = f.rule_name || (rulePos(f) ? '' : f.rule);
-  const reason = f.reason ? t(`flows.reason.${f.reason}`, { defaultValue: f.reason }) : '';
+  const rule = unusable ? '' : f.rule_name || (rulePos(f) ? '' : f.rule);
+  const reason = unusable ? '' : f.reason ? t(`flows.reason.${f.reason}`, { defaultValue: f.reason }) : '';
 
   const stat = (label: string, value: React.ReactNode, cls?: string) => (
     <div className="fd-stat"><span>{label}</span><b className={cls}>{value}</b></div>

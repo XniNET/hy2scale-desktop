@@ -18,7 +18,14 @@ export interface Cause {
   full?: boolean;
 }
 
+/** Why a set cannot be used: a chain longer than the depth limit, a cycle, or a set it uses that cannot be. */
+export interface SetIssue { reason: 'depth' | 'cycle' | 'uses'; chain: string[] }
+/** A rule group's sets that cannot be used; unusable: its primary set is one (the group takes no traffic). */
+export interface SetIssues { policies?: Record<string, SetIssue>; conditions?: Record<string, SetIssue>; unusable?: boolean }
+
 export interface CaptureSummary {
+  /** the rule mode's group cannot take traffic: every flow its rules decide is rejected */
+  group_unusable?: boolean;
   mode: 'selective' | 'full';
   full4?: boolean;
   full6?: boolean;

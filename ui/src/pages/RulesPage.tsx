@@ -21,7 +21,7 @@ import ResponsiveActions from '@/components/ResponsiveActions';
 import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
-import { currentGroup, keepPrimary, scopePolicy, scopeTarget, type Scope } from '@/components/policy/groups';
+import { currentGroup, issueText, keepPrimary, scopePolicy, scopeTarget, useRulesCheck, type Scope } from '@/components/policy/groups';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
@@ -48,6 +48,8 @@ export default function RulesPage() {
   const policy = cfg?.policy ?? null;
   const groups = useMemo(() => cfg?.rule_groups ?? [], [cfg]);
   const using = currentGroup(cfg);
+  // sets that cannot be used (too deep, a cycle, using one), per group
+  const check = useRulesCheck();
   const activePolicy = scopePolicy(cfg, using);
   // country and network conditions need a GeoIP database (the client's store)
   const { data: geoStatus } = useQuery({ queryKey: ['geo-status'], queryFn: getGeoStatus, staleTime: 30_000 });
@@ -174,18 +176,27 @@ export default function RulesPage() {
   const setIcon = (kind: SetKind, size = 14) => (kind === 'policy'
     ? <IconPolicySet size={size} className="pset-icon policy" title={t('policy.kindPolicy')} />
     : <IconConditionSet size={size} className="pset-icon condition" title={t('policy.kindCondition')} />);
+  const issueOf = (r: SetRow) => (r.kind === 'policy' ? check[r.scope]?.policies : check[r.scope]?.conditions)?.[r.set.id];
   const setName = (r: SetRow) => (
     <span className="pset-name">
       {setIcon(r.kind)}
       <strong>{r.set.name}</strong>
       {r.primary && <Badge variant="blue">{t('policy.directEntryBadge')}</Badge>}
+      {issueOf(r) && (
+        <span title={issueText(t, issueOf(r)!, scopePolicy(cfg, r.scope))} data-testid="set-unusable">
+          <Badge variant="red">{t('policy.unusable.badge')}</Badge>
+        </span>
+      )}
     </span>
   );
   const groupName = (g: GroupRow) => (
     <span className="pset-name">
       <IconFolderOpen size={14} className="rule-group-icon" />
       <strong>{g.group.name}</strong>
-      {g.current && <Badge variant="green">{t('policy.group.current')}</Badge>}
+      {g.current && <Badge variant={check[g.group.id]?.unusable ? 'red' : 'green'}>{t('policy.group.current')}</Badge>}
+      {check[g.group.id]?.unusable && (
+        <span title={t('policy.unusable.group')} data-testid="group-unusable"><Badge variant="red">{t('policy.unusable.badge')}</Badge></span>
+      )}
     </span>
   );
   const kindBadge = (r: Row) => r.type === 'group'
@@ -232,7 +243,7 @@ export default function RulesPage() {
 
   // -------------------------------------------------------------- card view
   const setCard = (r: SetRow): RuleCard => ({
-    key: setKey(r), outline: r.scope || undefined, className: r.scope ? 'in-group' : undefined,
+    key: setKey(r), outline: r.scope || undefined, className: [r.scope && 'in-group', issueOf(r) && 'unusable'].filter(Boolean).join(' ') || undefined,
     title: setName(r),
     fields: [
       { key: 'rules', label: t('policy.rules'), value: r.set.rules.length },

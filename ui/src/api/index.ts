@@ -1,7 +1,7 @@
 import { daemon, shell } from './client';
 import type {
   DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, MemberRelayMode, RelayBudget, RelayUsage,
-  Forward, ForwardKind, Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Forward, ForwardKind, Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, SetIssues, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -24,6 +24,8 @@ export const getCapture = () => daemon.get<Capture>('/capture');
 /** What a configuration would capture, without applying it. */
 export const previewCapture = (config: Config) => daemon.post<CaptureSummary>('/capture/preview', { config });
 export const explain = (x: Explain) => daemon.post<Decision>('/explain', x);
+/** The sets that cannot be used, per rule group ('' = the default group). */
+export const getRulesCheck = () => daemon.get<Record<string, SetIssues>>('/rules/check');
 export const retryGateway = (name: string) => daemon.post<void>(`/gateways/${encodeURIComponent(name)}/retry`);
 export const flushDNS = () => daemon.post<void>('/dns/flush');
 /** GeoIP of up to 512 addresses (available: a database is loaded). */

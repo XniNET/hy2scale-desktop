@@ -303,5 +303,6 @@
   "web.forward": "前进",
   "web.frameNote": "其他站点的资源不经节点加载。",
   "mode.ruleGroup": "规则组",
-  "mode.groupNoRules": "此规则组没有规则。"
+  "mode.groupNoRules": "此规则组没有规则。",
+  "conn.groupUnusable": "规则组不可用，连接已全部拒绝"
 }

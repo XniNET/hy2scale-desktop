@@ -22,6 +22,9 @@
 .ov-hero.rule{--tone:var(--green);--ink:var(--c-green)}
 .ov-hero.global{--tone:var(--primary);--ink:var(--primary)}
 .ov-hero.error{--tone:var(--red);--ink:var(--c-red-strong)}
+/* on, but the rule group in use cannot take traffic: every flow rejected */
+.ov-hero.blocked{--tone:var(--red);--ink:var(--c-red-strong)}
+.ov-group-bad{color:var(--red)}
 .ov-hero.busy{--tone:var(--orange);--ink:var(--c-orange)}
 .ov-dial{position:relative;display:grid;place-items:center;width:calc(var(--dial) + 46px);aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--tone) 6%,transparent)}
 .ov-dial::before,.ov-dial::after{content:"";position:absolute;border-radius:50%;pointer-events:none}

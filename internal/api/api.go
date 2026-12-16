@@ -70,9 +70,12 @@ const (
 
 // CaptureSummary is the size of the capture set.
 type CaptureSummary struct {
-	Mode           string `json:"mode"`
-	CaptureMode    string `json:"capture_mode"`
-	Scope          string `json:"scope,omitempty"`
+	Mode        string `json:"mode"`
+	CaptureMode string `json:"capture_mode"`
+	Scope       string `json:"scope,omitempty"`
+	// GroupUnusable: the rule mode's group cannot take traffic (its
+	// primary set cannot be used): every flow the rules decide is rejected.
+	GroupUnusable  bool   `json:"group_unusable,omitempty"`
 	Full4          bool   `json:"full4,omitempty"`
 	Full6          bool   `json:"full6,omitempty"`
 	Prefixes       int    `json:"prefixes"`

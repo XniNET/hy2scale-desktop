@@ -8,7 +8,7 @@ import { configKey, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit/topology';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberExits } from '@/components/network/members';
-import { currentGroup, scopePolicy } from '@/components/policy/groups';
+import { currentGroup, scopePolicy, useRulesCheck } from '@/components/policy/groups';
 
 export type Mode = 'off' | 'rule' | 'global';
 // the rule mode's ways: members only, what the rules may match, everything
@@ -180,6 +180,8 @@ export function useCaptureMode() {
     if (intent.settled) { const id = setTimeout(() => tick((v) => v + 1), HOLD); return () => clearTimeout(id); }
   }, [t, reached, expired, intent.settled]);
   const shown = t ?? actual;
+  // groups whose primary set cannot be used (they reject every flow)
+  const check = useRulesCheck();
   // the rules of the group shown (the one chosen, before the service has it)
   const groupPolicy = scopePolicy(doc?.config, shown.group);
   const rules = rulesActive(groupPolicy);
@@ -229,6 +231,10 @@ export function useCaptureMode() {
     mode: shown.mode, scope: effScope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
     /** the rule group in use ('' = default) and the groups to choose from */
     group: shown.group, groups: doc?.config.rule_groups ?? [],
+    /** the group shown cannot take traffic: in the rule mode every flow is rejected */
+    unusable: !!check[shown.group]?.unusable,
+    /** whether a group ('' = default) cannot take traffic */
+    groupUnusable: (id: string) => !!check[id]?.unusable,
     /** the dynamic way takes over everything (rules by country and the like), and the rules that make it */
     dynamicFull, dynamicWhy,
     /** the rule mode shows as the members mode: no rules, or the members way */

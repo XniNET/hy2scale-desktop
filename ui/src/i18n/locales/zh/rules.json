@@ -231,5 +231,10 @@
   "policy.group.current": "使用中",
   "policy.group.use": "使用此规则组",
   "policy.group.setCount": "{{count}} 个规则集",
-  "policy.group.deleteConfirm": "删除规则组“{{name}}”及其中的全部规则集？"
+  "policy.group.deleteConfirm": "删除规则组“{{name}}”及其中的全部规则集？",
+  "policy.unusable.badge": "不可用",
+  "policy.unusable.group": "主要策略集不可用，使用时拒绝全部连接",
+  "policy.unusable.depth": "超过 {{max}} 层：{{chain}}",
+  "policy.unusable.cycle": "循环引用：{{chain}}",
+  "policy.unusable.uses": "用到了不可用的“{{name}}”"
 }

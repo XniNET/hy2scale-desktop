@@ -130,6 +130,8 @@
 .mode-seg.on{padding:0 11px 0 9px;color:#fff}
 .mode-seg.off.on{background:var(--text-muted)}
 .mode-seg.rule.on{background:var(--green)}
+/* the rule group in use cannot take traffic: every flow rejected */
+.mode-seg.rule.on.bad{background:var(--red)}
 .mode-seg.global.on{background:var(--primary)}
 .mode-sub{display:flex;font-weight:500;opacity:.9;padding-left:6px;border-left:1px solid rgba(255,255,255,.45)}
 /* the path: at most this wide; a longer one pans to its end and back */
@@ -168,6 +170,9 @@
 .mode-chip.on{border-color:var(--primary);background:var(--primary);color:#fff}
 .mode-chip.on .path-hops,.mode-chip.on .path-hops *{color:#fff}
 .mode-chip:disabled{opacity:.45;cursor:default}
+/* a rule group that cannot take traffic: greyed, still a choice */
+.mode-chip.bad{opacity:.55;border-style:dashed;color:var(--red)}
+.mode-chip.bad.on{opacity:1;border-style:solid;border-color:var(--red);background:var(--red);color:#fff}
 .mode-sep{height:1px;margin:6px 4px;background:var(--border-light)}
 
 /* ====== Search palette ====== */

@@ -55,7 +55,7 @@ export default function TrayPage() {
             {cm.groups.length > 0 && (
               <Select className="tray-exit" value={cm.group} aria-label={t('mode.ruleGroup')} data-testid="tray-group"
                 onChange={(e) => cm.choose({ mode: 'rule', group: e.target.value })}
-                options={[{ value: '', label: t('policy.group.default') }, ...cm.groups.map((g) => ({ value: g.id, label: g.name }))]} />
+                options={[{ value: '', label: cm.groupUnusable('') ? `${t('policy.group.default')} · ${t('policy.unusable.badge')}` : t('policy.group.default') }, ...cm.groups.map((g) => ({ value: g.id, label: cm.groupUnusable(g.id) ? `${g.name} · ${t('policy.unusable.badge')}` : g.name }))]} />
             )}
           </div>
         )}

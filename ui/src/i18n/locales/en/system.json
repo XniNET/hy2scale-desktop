@@ -68,5 +68,7 @@
   "settings.blockDoh": "Block encrypted DNS",
   "settings.blockDohHint": "Refuses DoH/DoT to well-known resolvers so domain rules apply.",
   "settings.bbrProfile": "Outbound BBR profile",
-  "settings.bbrProfileDesc": "Directions sent without Brutal"
+  "settings.bbrProfileDesc": "Directions sent without Brutal",
+  "settings.rules": "Rules",
+  "settings.maxDepthHint": "Sets nested deeper are unusable."
 }

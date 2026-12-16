@@ -68,5 +68,7 @@
   "settings.blockDoh": "암호화 DNS 차단",
   "settings.blockDohHint": "잘 알려진 DoH/DoT 서버로의 연결을 막아 도메인 규칙이 적용되게 합니다.",
   "settings.bbrProfile": "아웃바운드 BBR 프로필",
-  "settings.bbrProfileDesc": "Brutal 없이 보내는 방향"
+  "settings.bbrProfileDesc": "Brutal 없이 보내는 방향",
+  "settings.rules": "규칙",
+  "settings.maxDepthHint": "더 깊이 중첩된 세트는 사용할 수 없습니다."
 }

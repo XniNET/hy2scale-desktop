@@ -282,14 +282,26 @@ func (c *Config) groupPolicy(g RuleGroup) *policy.Config {
 
 // ActivePolicy is the rules the rule mode uses: the chosen group's (as a
 // policy block) or the default group (Config.Policy, nil without rules).
+// A group whose primary set cannot be used (CheckSets) rejects every flow.
 func (c *Config) ActivePolicy() *policy.Config {
-	if c.Capture.Group == "" {
-		return c.Policy
-	}
+	return usablePolicy(c.GroupRules(c.Capture.Group))
+}
+
+// GroupRules is a rule group's rules as a policy block, as written ("" or
+// an unknown group: the default group's).
+func (c *Config) GroupRules(group string) *policy.Config {
 	for _, g := range c.RuleGroups {
-		if g.ID == c.Capture.Group {
+		if group != "" && g.ID == group {
 			return c.groupPolicy(g)
 		}
 	}
 	return c.Policy
+}
+
+// ActiveUnusable reports whether the rule mode's group cannot take
+// traffic (its primary set cannot be used): every flow it decides is
+// rejected.
+func (c *Config) ActiveUnusable() bool {
+	p := c.GroupRules(c.Capture.Group)
+	return p != nil && p.Direct != "" && CheckSets(p).Unusable
 }

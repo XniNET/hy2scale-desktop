@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Badge, Tooltip } from '@hy2scale/ui';
 import type { FlowInfo } from '@/api';
-import { ruleText } from './flowUtils';
+import { UNUSABLE_SET, ruleText } from './flowUtils';
 import AppIcon from './AppIcon';
 import { PublicIP } from '@/components/geo/CountryFlag';
 
@@ -72,6 +72,8 @@ export function RouteCell({ f }: { f: FlowInfo }) {
 /** The rule that decided: "set › rule", Default, or a dash. */
 export function RuleCell({ f }: { f: FlowInfo }) {
   const { t } = useTranslation();
+  // rejected because the rule group in use cannot take traffic
+  if (f.policy === UNUSABLE_SET) return <span className="flow-unusable">{t('flows.reason.unusable')}</span>;
   if (f.reason === 'default') return <span>{t('flows.reason.default')}</span>;
   const text = ruleText(f);
   if (text) return <span>{text}</span>;

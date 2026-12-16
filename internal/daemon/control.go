@@ -490,6 +490,7 @@ func summarize(set *capture.Set, cfg *engine.Config) api.CaptureSummary {
 	s.CaptureMode = mode.Mode
 	if mode.Mode == engine.CaptureRule {
 		s.Scope = cfg.EffectiveScope()
+		s.GroupUnusable = cfg.ActiveUnusable()
 		// what the dynamic way would take over, whichever is chosen
 		if dyn := set.Dynamic; dyn != nil {
 			s.DynamicFullBy = drawsAll(dyn, p)
@@ -706,6 +707,15 @@ func (k *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.Status()) })
 	mux.HandleFunc("GET /v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.system()) })
 	mux.HandleFunc("GET /v1/tree", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.tree()) })
+	// the sets that cannot be used, per rule group ("" = the default group)
+	mux.HandleFunc("GET /v1/rules/check", func(w http.ResponseWriter, r *http.Request) {
+		cfg := k.c.Engine().Config()
+		out := map[string]engine.SetIssues{"": engine.CheckSets(cfg.GroupRules(""))}
+		for _, g := range cfg.RuleGroups {
+			out[g.ID] = engine.CheckSets(cfg.GroupRules(g.ID))
+		}
+		writeJSON(w, out)
+	})
 	mux.HandleFunc("GET /v1/manage", k.manage)
 	k.forwardRoutes(mux)
 	mux.HandleFunc("GET /v1/member-paths", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.memberPaths()) })

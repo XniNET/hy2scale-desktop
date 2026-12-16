@@ -8,6 +8,7 @@ import type { BBRProfile } from '@/api';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useServerFormInit } from '@/hooks/useFormInit';
 import { MTU_DEFAULT, validDNS, validMTU, validRemoteDNS } from './validate';
+import { emptyPolicy } from '@/components/policy/shared';
 
 type ConfigQuery = ReturnType<typeof useConfig>;
 
@@ -40,19 +41,33 @@ export interface DockForm {
   revert: () => void;
 }
 
+/** The depth limit of rule sets (every rule group): core's range and default. */
+export const DEPTH_DEFAULT = 16;
+const validDepth = (s: string) => s.trim() === '' || (/^\d+$/.test(s.trim()) && +s >= 2 && +s <= 64);
+
 export function useGeneralForm(q: ConfigQuery) {
-  const save = useSaveConfig();
+  const save = useSaveConfig({ checkCapture: true });
   const [name, setName] = useState('');
-  const saved = useRef('');
-  const seed = (v: string) => { saved.current = v; setName(v); };
-  const resync = useServerFormInit(q, (d) => seed(d.config.name || ''));
+  const [depth, setDepth] = useState('');
+  const saved = useRef({ name: '', depth: '' });
+  const seed = (n: string, d: string) => { saved.current = { name: n, depth: d }; setName(n); setDepth(d); };
+  const resync = useServerFormInit(q, (d) => seed(d.config.name || '', String(d.config.policy?.max_depth || DEPTH_DEFAULT)));
+  const depthChanged = (Number(depth.trim()) || DEPTH_DEFAULT) !== (Number(saved.current.depth) || DEPTH_DEFAULT);
   const dock: DockForm = {
-    dirty: name.trim() !== saved.current,
-    invalid: false,
-    save: async () => { await save((c) => { c.name = name.trim(); }); saved.current = name.trim(); resync(); },
-    revert: () => setName(saved.current),
+    dirty: name.trim() !== saved.current.name || depthChanged,
+    invalid: !validDepth(depth),
+    save: async () => {
+      const n = Number(depth.trim()) || DEPTH_DEFAULT;
+      await save((c) => {
+        c.name = name.trim();
+        if (depthChanged) (c.policy ??= emptyPolicy()).max_depth = n;
+      });
+      saved.current = { name: name.trim(), depth: String(n) };
+      resync();
+    },
+    revert: () => { setName(saved.current.name); setDepth(saved.current.depth); },
   };
-  return { name, setName, dock };
+  return { name, setName, depth, setDepth, depthBad: !validDepth(depth), dock };
 }
 
 export function useNetworkForm(q: ConfigQuery) {
