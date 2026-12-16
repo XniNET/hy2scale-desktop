@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
+import { AnimatePresence, motion } from 'framer-motion';
 
 export interface RuleCard {
   key: string;
@@ -13,10 +14,14 @@ export interface RuleCard {
   testId?: string;
 }
 
+// cards make way and come in with the same spring
+const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.8 } as const;
+
 /**
  * Rule sets and groups as cards, the table view's card look. An open
- * group's sets follow its card in the flow; one dashed line goes round the
- * group's cards, row by row (a group can run on into the next rows).
+ * group's sets follow its card in the flow (sliding in as the cards after
+ * them make way); one dashed line goes round the group's cards, row by row
+ * (a group can run on into the next rows).
  */
 export function RuleCards({ cards, open }: { cards: RuleCard[]; open: string[] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -25,17 +30,17 @@ export function RuleCards({ cards, open }: { cards: RuleCard[]; open: string[] }
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    // the cards' places in the grid (offsets: where they end up, whatever
+    // the animation's transforms show meanwhile)
     const measure = () => {
-      const origin = el.getBoundingClientRect();
       const gap = parseFloat(getComputedStyle(el).rowGap) || 12;
       // a little inside the gap: the outlines of two open groups next to each other stay apart
       const pad = gap / 2 - 1.5;
       const out: { id: string; d: string }[] = [];
       for (const id of open) {
-        const rects = [...el.querySelectorAll<HTMLElement>(`[data-outline="${CSS.escape(id)}"]`)].map((c) => {
-          const r = c.getBoundingClientRect();
-          return { l: r.left - origin.left, r: r.right - origin.left, t: r.top - origin.top, b: r.bottom - origin.top };
-        });
+        const rects = [...el.querySelectorAll<HTMLElement>(`[data-outline="${CSS.escape(id)}"]`)]
+          .filter((c) => !c.dataset.leaving)
+          .map((c) => ({ l: c.offsetLeft, r: c.offsetLeft + c.offsetWidth, t: c.offsetTop, b: c.offsetTop + c.offsetHeight }));
         if (!rects.length) continue;
         // rows: cards sharing a top
         const rows: { l: number; r: number; t: number; b: number }[] = [];
@@ -69,25 +74,29 @@ export function RuleCards({ cards, open }: { cards: RuleCard[]; open: string[] }
   return (
     <div className="hy-table-box cards">
       <div className="hy-cards rule-cards" ref={box}>
-        {cards.map((c) => (
-          <div key={c.key} data-outline={c.outline} data-testid={c.testId}
-            className={clsx('hy-row-card', c.onClick && 'hy-row-action', c.className)}
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest('button, a, input, [role=menu]') && e.target !== e.currentTarget) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              c.onClick?.({ x: r.left + 24, y: r.top + 20 });
-            }}>
-            <div className="hy-row-card-head"><div className="hy-row-card-title">{c.title}</div></div>
-            {c.fields.length > 0 && (
-              <dl className="hy-row-card-fields">
-                {c.fields.map((f) => (
-                  <div key={f.key} className="hy-row-card-field"><dt>{f.label}</dt><dd>{f.value}</dd></div>
-                ))}
-              </dl>
-            )}
-            {c.end && <div className="hy-row-card-end">{c.end}</div>}
-          </div>
-        ))}
+        <AnimatePresence initial={false} mode="popLayout">
+          {cards.map((c) => (
+            <motion.div key={c.key} layout="position" data-outline={c.outline} data-testid={c.testId}
+              initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14, transition: { duration: 0.12 } }}
+              transition={spring}
+              className={clsx('hy-row-card', c.onClick && 'hy-row-action', c.className)}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button, a, input, [role=menu]') && e.target !== e.currentTarget) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                c.onClick?.({ x: r.left + 24, y: r.top + 20 });
+              }}>
+              <div className="hy-row-card-head"><div className="hy-row-card-title">{c.title}</div></div>
+              {c.fields.length > 0 && (
+                <dl className="hy-row-card-fields">
+                  {c.fields.map((f) => (
+                    <div key={f.key} className="hy-row-card-field"><dt>{f.label}</dt><dd>{f.value}</dd></div>
+                  ))}
+                </dl>
+              )}
+              {c.end && <div className="hy-row-card-end">{c.end}</div>}
+            </motion.div>
+          ))}
+        </AnimatePresence>
         {paths.length > 0 && (
           <svg className="rule-group-outline" aria-hidden="true">
             {paths.map((p) => <path key={p.id} d={p.d} />)}

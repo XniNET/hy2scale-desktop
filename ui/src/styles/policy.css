@@ -6,13 +6,18 @@
 .rule-cards{position:relative}
 .rule-cards>.hy-row-card{position:relative;z-index:1}
 .rule-group-outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
-.rule-group-outline path{fill:color-mix(in srgb,var(--primary) 5%,transparent);stroke:color-mix(in srgb,var(--primary) 55%,var(--border));stroke-width:1.5;stroke-dasharray:6 4}
+.rule-group-outline path{fill:color-mix(in srgb,var(--primary) 5%,transparent);stroke:color-mix(in srgb,var(--primary) 55%,var(--border));stroke-width:1.5;stroke-dasharray:6 4;animation:rule-outline-in .32s ease .12s both;transition:d .3s ease}
+@keyframes rule-outline-in{from{opacity:0}to{opacity:1}}
 .rule-group-icon{color:var(--primary);flex:none}
 /* a set's kind by its icon: a signpost (policy set), a decision (condition set) */
 .pset-icon{flex:none}
 .pset-icon.policy{color:var(--green)}
 .pset-icon.condition{color:var(--orange)}
-.rule-group-card.open{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+/* an open group's own card lights up */
+.rule-group-card{transition:border-color .2s,box-shadow .2s,background .2s}
+.rule-group-card.open{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset,0 0 0 4px color-mix(in srgb,var(--primary) 14%,transparent);background:color-mix(in srgb,var(--primary) 4%,var(--surface))}
+/* table view: every row keeps the toggle's room, so names line up under a group's */
+.pset-toggle-room{visibility:hidden;pointer-events:none}
 .rule-group-new{border-style:dashed;color:var(--text-muted);justify-content:center}
 .rule-group-new .pset-name strong{font-weight:500}
 

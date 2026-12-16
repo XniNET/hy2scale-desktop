@@ -85,8 +85,10 @@ export default function RulesPage() {
   const [listMode, listAction] = useListView('rules');
   const tableView = listMode === 'table';
   // rows can be picked in the table view (cards have their own menu)
-  const selection = useSelection(useMemo(() => (tableView ? allSetRows.map(setKey) : []), [allSetRows, tableView]));
+  const selection = useSelection(useMemo(() => (tableView ? [...groups.map((g) => `group:${g.id}`), ...allSetRows.map(setKey)] : []), [groups, allSetRows, tableView]));
   const picked = allSetRows.filter((r) => selection.selected.has(setKey(r)));
+  const pickedGroups = groups.filter((g) => selection.selected.has(`group:${g.id}`));
+  const pickedCount = picked.length + pickedGroups.length;
   const save = useSaveConfig({ checkCapture: true });
   const confirm = useConfirm();
   const fail = (e: unknown) => {
@@ -106,13 +108,20 @@ export default function RulesPage() {
   };
   // deleting sets: refused while another set of their group still uses one
   // (being a group's primary set does not hold it: the next one takes over)
-  const removeSets = async (list: SetRow[]) => {
-    if (!list.length) return;
+  // deleting groups (with their sets) and sets in one go; a set of a group
+  // being deleted goes with it
+  const removeRows = async (groupList: RuleGroup[], setList: SetRow[]) => {
+    const goneGroups = new Set(groupList.map((g) => g.id));
+    const list = setList.filter((r) => !r.scope || !goneGroups.has(r.scope));
+    if (!list.length && !groupList.length) return;
     const ids = new Set(list.map((r) => `${r.scope}|${r.set.id}`));
     const blocking = list.flatMap((r) => r.refs.filter((f) => f.kind !== 'direct' && !ids.has(`${r.scope}|${f.id}`)))
       .filter((f, i, all) => all.findIndex((g) => g.kind === f.kind && g.id === f.id) === i);
     if (blocking.length) { toast.error(t('policy.inUse', { refs: refsList(blocking, t) })); return; }
-    const message = list.length === 1 ? t('policy.deleteConfirm', { name: list[0].set.name }) : t('policy.deleteManyConfirm', { count: list.length });
+    const count = list.length + groupList.length;
+    const message = count > 1 ? t('policy.deleteManyConfirm', { count })
+      : groupList.length ? t('policy.group.deleteConfirm', { name: groupList[0].name })
+      : t('policy.deleteConfirm', { name: list[0].set.name });
     if (!await confirm({ title: t('app.delete'), message, danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel') })) return;
     try {
       await save((c) => {
@@ -124,22 +133,18 @@ export default function RulesPage() {
           p.conditions = (p.conditions || []).filter((s) => !gone('condition', s.id));
           keepPrimary(p);
         }
+        if (goneGroups.size) {
+          c.rule_groups = (c.rule_groups ?? []).filter((x) => !goneGroups.has(x.id));
+          // the rule mode goes back to the default group
+          if (c.capture?.group && goneGroups.has(c.capture.group)) c.capture = { ...c.capture, group: undefined };
+        }
       });
       selection.clear();
       toast.success(t('policy.deleted'));
     } catch (e) { fail(e); }
   };
-  const removeGroup = async (g: RuleGroup) => {
-    if (!await confirm({ title: t('app.delete'), message: t('policy.group.deleteConfirm', { name: g.name }), danger: true, confirmText: t('app.delete'), cancelText: t('app.cancel') })) return;
-    try {
-      await save((c) => {
-        c.rule_groups = (c.rule_groups ?? []).filter((x) => x.id !== g.id);
-        // the rule mode goes back to the default group
-        if (c.capture?.group === g.id) c.capture = { ...c.capture, group: undefined };
-      });
-      toast.success(t('policy.deleted'));
-    } catch (e) { fail(e); }
-  };
+  const removeSets = (list: SetRow[]) => removeRows([], list);
+  const removeGroup = (g: RuleGroup) => removeRows([g], []);
 
   const menu = (content: (close: () => void) => ReactNode, testId: string) => (
     <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => <div className="mbr-menu">{content(close)}</div>}>
@@ -200,7 +205,7 @@ export default function RulesPage() {
               onClick={(e) => { e.stopPropagation(); toggleGroup(r.group.id); }}>
               <IconChevronRight size={18} strokeWidth={2.5} className={openGroups.has(r.group.id) ? 'rot-90' : undefined} />
             </button>
-          ) : null}
+          ) : <span className="hy-tree-toggle pset-toggle-room" aria-hidden="true" />}
           {r.type === 'group' ? groupName(r) : setName(r)}
         </TreeCell>
       ),
@@ -381,18 +386,25 @@ export default function RulesPage() {
       ) : (
         <>
         <ResponsiveActions selectedCount={selection.count} onClearSelection={selection.clear}>
-          {picked.length === 1 && picked[0].kind === 'policy' && !picked[0].primary && (
+          {/* one picked: its own actions; several (sets and groups mixed): delete */}
+          {pickedCount === 1 && picked.length === 1 && picked[0].kind === 'policy' && !picked[0].primary && (
             <Button size="sm" data-testid="sel-direct" onClick={() => setPrimary(picked[0].scope, picked[0].set.id)}>{t('policy.setDirect')}</Button>
           )}
-          <Button size="sm" variant="danger" data-testid="sel-delete" onClick={() => removeSets(picked)}>{t('app.bulkDelete')}</Button>
-          {picked.length === 1 && (
+          {pickedCount === 1 && pickedGroups.length === 1 && using !== pickedGroups[0].id && (
+            <Button size="sm" data-testid="sel-use" onClick={() => useGroup(pickedGroups[0].id)}>{t('policy.group.use')}</Button>
+          )}
+          <Button size="sm" variant="danger" data-testid="sel-delete" onClick={() => removeRows(pickedGroups, picked)}>{t('app.bulkDelete')}</Button>
+          {pickedCount === 1 && picked.length === 1 && (
             <Button size="sm" variant="success" data-testid="sel-edit" onClick={(e) => edit.show({ kind: picked[0].kind, set: picked[0].set, scope: picked[0].scope }, e)}>{t('app.edit')}</Button>
+          )}
+          {pickedCount === 1 && pickedGroups.length === 1 && (
+            <Button size="sm" variant="success" data-testid="sel-rename" onClick={(e) => groupEdit.show(pickedGroups[0], e)}>{t('app.rename')}</Button>
           )}
         </ResponsiveActions>
         <Card title={t('policy.sets')} count={rootRows.length + groups.length} noPadding>
           {tableView ? (
             <TreeTable id="policy.sets" columns={cols} nodes={nodes} selection={selection}
-              isSelectable={(n) => n.data.type === 'set'} emptyText={t('policy.noSets')}
+              emptyText={t('policy.noSets')}
               onRowClick={(n, _m, o) => (n.data.type === 'group' ? toggleGroup(n.data.group.id) : edit.show({ kind: n.data.kind, set: n.data.set, scope: n.data.scope }, o))} />
           ) : (
             <RuleCards cards={cards} open={openList} />
