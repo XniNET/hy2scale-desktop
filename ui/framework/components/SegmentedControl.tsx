@@ -26,6 +26,8 @@ export interface SegmentedControlProps<K extends string = string> {
   size?: 'sm' | 'md';
   /** Stretch to the row's width, the segments sharing it. */
   full?: boolean;
+  /** A pill track and pill segments (mode choices) instead of the squared look. */
+  round?: boolean;
   className?: string;
   'aria-label'?: string;
 }
@@ -37,10 +39,10 @@ const slide = { type: 'spring', stiffness: 520, damping: 40, mass: 0.9 } as cons
  * chosen segment a block in the primary colour (or its tone's) that slides
  * from one to the next. Its own width unless full.
  */
-export function SegmentedControl<K extends string = string>({ items, value, onChange, size = 'md', full, className, ...rest }: SegmentedControlProps<K>) {
+export function SegmentedControl<K extends string = string>({ items, value, onChange, size = 'md', full, round, className, ...rest }: SegmentedControlProps<K>) {
   const id = useId();
   return (
-    <div className={clsx('hy-seg', `hy-seg-${size}`, full && 'hy-seg-full', className)} role="radiogroup" aria-label={rest['aria-label']}>
+    <div className={clsx('hy-seg', `hy-seg-${size}`, full && 'hy-seg-full', round && 'hy-seg-round', className)} role="radiogroup" aria-label={rest['aria-label']}>
       {items.map((it) => {
         const on = value === it.key;
         const button = (

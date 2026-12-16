@@ -106,7 +106,7 @@ function ModePanel({ c }: { c: Capture }) {
           the ways stay: a group without rules has members only) */}
       {ways ? <IconSplit size={16} /> : <IconUsers size={16} />}<div className="mode-row-text"><b>{t(ways ? 'mode.rule' : 'mode.members')}</b>
         {ways ? (
-          <SegmentedControl size="sm" value={mode === 'rule' ? (rules ? scope : 'members') : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
+          <SegmentedControl round size="sm" value={mode === 'rule' ? (rules ? scope : 'members') : ''} onChange={(s) => choose({ mode: 'rule', scope: s as typeof scope })}
             items={SCOPES.map((s) => scopeItem(t, c, s))} />
         ) : <span>{t('mode.membersHint')}</span>}
         {/* the rule groups: the default one and the others */}
@@ -124,7 +124,7 @@ function ModePanel({ c }: { c: Capture }) {
     <div className={clsx('mode-row', mode === 'global' && 'on', !exitable && 'disabled')}>
       <IconGlobe size={16} /><div className="mode-row-text"><b>{t('mode.global')}</b>
         {!exitable && <span>{t('mode.noExit')}</span>}
-        <SegmentedControl size="sm" value={mode === 'global' ? lan : ''} onChange={(l) => choose({ mode: 'global', lan: l as typeof lan, exit })}
+        <SegmentedControl round size="sm" value={mode === 'global' ? lan : ''} onChange={(l) => choose({ mode: 'global', lan: l as typeof lan, exit })}
           items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`), disabled: !exitable }))} />
         <span className="mode-label">{t('mode.via')}</span>
         <div className="mode-chips">

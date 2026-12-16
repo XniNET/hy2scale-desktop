@@ -14,11 +14,11 @@ const ACTION_BADGE: Record<Decision['action'], 'blue' | 'green' | 'red' | 'orang
 };
 
 /**
- * Dry run of the direct entry: which rules a connection would pass
- * through from it, and where it ends. Part of the direct entry's dialog
- * (and of its pane in the console layout).
+ * Dry run of a rule group (its rules alone, from its primary set,
+ * whatever the mode in use): which rules a connection would pass through,
+ * and where it ends.
  */
-export function TestPanel({ policy }: { policy?: PolicyConfig | null }) {
+export function TestPanel({ policy, scope = '' }: { policy?: PolicyConfig | null; scope?: string }) {
   const { t } = useTranslation();
   const [host, setHost] = useState('');
   const [port, setPort] = useState('443');
@@ -32,7 +32,7 @@ export function TestPanel({ policy }: { policy?: PolicyConfig | null }) {
     setBusy(true);
     setErr('');
     try {
-      setRes(await explain({ host: host.trim(), port: net === 'icmp' ? 0 : Number(port) || 0, net }));
+      setRes(await explain({ host: host.trim(), port: net === 'icmp' ? 0 : Number(port) || 0, net, group: scope }));
     } catch (ex: unknown) {
       setRes(null);
       setErr(String((ex as Error)?.message || ex));

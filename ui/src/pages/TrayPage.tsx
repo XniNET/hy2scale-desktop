@@ -50,7 +50,7 @@ export default function TrayPage() {
         </div>
         {cm.mode === 'rule' && cm.modes && (cm.rules || cm.groups.length > 0) && (
           <div className="tray-sub">
-            <SegmentedControl size="sm" value={cm.rules ? cm.scope : 'members'} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
+            <SegmentedControl round size="sm" value={cm.rules ? cm.scope : 'members'} onChange={(s) => cm.choose({ mode: 'rule', scope: s })}
               items={SCOPES.map((s) => scopeItem(t, cm, s))} />
             {cm.groups.length > 0 && (
               <Select className="tray-exit" value={cm.group} aria-label={t('mode.ruleGroup')} data-testid="tray-group"
@@ -61,7 +61,7 @@ export default function TrayPage() {
         )}
         {cm.mode === 'global' && (
           <div className="tray-sub">
-            <SegmentedControl size="sm" value={cm.lan} onChange={(l) => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}
+            <SegmentedControl round size="sm" value={cm.lan} onChange={(l) => cm.choose({ mode: 'global', lan: l, exit: cm.exit })}
               items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`) }))} />
             <Select className="tray-exit" value={cm.exit[0] || ''} aria-label={t('mode.via')}
               onChange={(e) => cm.choose({ mode: 'global', exit: [e.target.value], lan: cm.lan })}

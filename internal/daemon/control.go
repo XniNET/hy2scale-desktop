@@ -643,14 +643,26 @@ func (k *Control) explain(ctx context.Context, x api.Explain) api.Decision {
 	defer cancel()
 	var d policy.Decision
 	var out api.Decision
+	// one rule group's rules alone, or the client's decision now
+	target := eng.ExplainTarget
+	if x.Group != nil {
+		group := *x.Group
+		target = func(ctx context.Context, network, host string, ip netip.Addr, port uint16) (policy.Decision, netip.Addr, error) {
+			return eng.ExplainInGroup(ctx, group, network, host, ip, port)
+		}
+	}
 	if err == nil {
 		ip = ip.Unmap()
-		d = eng.Explain(ctx, x.Net, "", ip, x.Port)
+		var gerr error
+		d, _, gerr = target(ctx, x.Net, "", ip, x.Port)
+		if gerr != nil {
+			out.Error = gerr.Error()
+		}
 		out.Captured = k.c.Capture().Contains(ip)
 	} else {
 		var chosen netip.Addr
 		var lerr error
-		d, chosen, lerr = eng.ExplainTarget(ctx, x.Net, host, netip.Addr{}, x.Port)
+		d, chosen, lerr = target(ctx, x.Net, host, netip.Addr{}, x.Port)
 		if lerr != nil {
 			out.Error = lerr.Error()
 		}

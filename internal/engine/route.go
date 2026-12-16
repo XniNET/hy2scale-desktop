@@ -314,6 +314,38 @@ func (e *Engine) Explain(ctx context.Context, network, host string, ip netip.Add
 // A name is resolved once unless an address is already supplied. On a
 // resolution error the decision can still match name-only rules.
 func (e *Engine) ExplainTarget(ctx context.Context, network, host string, ip netip.Addr, port uint16) (policy.Decision, netip.Addr, error) {
+	return e.explainTarget(ctx, network, host, ip, port, e.Decide)
+}
+
+// ExplainInGroup is ExplainTarget by one rule group's rules alone ("" =
+// the default group), whatever the mode in use. An unknown group: error.
+func (e *Engine) ExplainInGroup(ctx context.Context, group, network, host string, ip netip.Addr, port uint16) (policy.Decision, netip.Addr, error) {
+	cfg := e.cfg.Load()
+	p := cfg.Policy
+	if group != "" {
+		p = nil
+		for _, g := range cfg.RuleGroups {
+			if g.ID == group {
+				p = cfg.groupPolicy(g)
+			}
+		}
+		if p == nil {
+			return policy.Decision{}, netip.Addr{}, fmt.Errorf("no rule group %q", group)
+		}
+	}
+	if p == nil {
+		p = policy.NewConfig()
+	}
+	prog := policy.Compile(p)
+	return e.explainTarget(ctx, network, host, ip, port, func(ctx context.Context, c *policy.Conn) policy.Decision {
+		if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
+			return policy.Decision{Reason: reasonOverlay}
+		}
+		return prog.Evaluate(ctx, c, policy.Direct)
+	})
+}
+
+func (e *Engine) explainTarget(ctx context.Context, network, host string, ip netip.Addr, port uint16, decide func(context.Context, *policy.Conn) policy.Decision) (policy.Decision, netip.Addr, error) {
 	var err error
 	if !ip.IsValid() && host != "" {
 		var addrs []netip.Addr
@@ -329,5 +361,5 @@ func (e *Engine) ExplainTarget(ctx context.Context, network, host string, ip net
 	ip = ip.Unmap().WithZone("")
 	conn := e.conn(Flow{Network: network, Dst: netip.AddrPortFrom(ip, port)})
 	conn.DstHost = host
-	return e.Decide(ctx, conn), ip, err
+	return decide(ctx, conn), ip, err
 }

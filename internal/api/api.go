@@ -198,6 +198,9 @@ type Explain struct {
 	Net  string `json:"net"`  // tcp (default), udp, icmp
 	Host string `json:"host"` // a name or an address
 	Port uint16 `json:"port"`
+	// Group: the rules of this rule group alone ("" = the default group),
+	// whatever the mode in use; absent = as the client decides now.
+	Group *string `json:"group,omitempty"`
 }
 
 // Decision answers Explain.

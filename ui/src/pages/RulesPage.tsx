@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, Card, ClickCard, IconChevronRight, IconConditionSet, IconDownload, IconEllipsisVertical, IconFolderOpen, IconList, IconPlus, IconPolicySet, IconRoute, IconUpload,
+  Badge, Button, Card, ClickCard, IconChevronRight, IconConditionSet, IconDownload, IconEllipsisVertical, IconFolderOpen, IconList, IconPlay, IconPlus, IconPolicySet, IconUpload,
   TreeCell, TreeTable, toast, useConfirm, useModalState, useSelection, type TreeColumn, type TreeNode,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
@@ -11,7 +11,7 @@ import type { RuleGroup } from '@/api';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { ApiError, getGeoStatus } from '@/api';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
-import DirectModal, { DirectPane } from '@/components/policy/DirectModal';
+import TestModal, { TestPane } from '@/components/policy/DirectModal';
 import GroupModal from '@/components/policy/GroupModal';
 import { RuleCards, type RuleCard } from '@/components/policy/RuleCards';
 import { CaptureStrip } from '@/components/policy/CaptureStrip';
@@ -53,7 +53,7 @@ export default function RulesPage() {
   const { data: geoStatus } = useQuery({ queryKey: ['geo-status'], queryFn: getGeoStatus, staleTime: 30_000 });
   const geo = !!geoStatus?.available;
   const edit = useModalState<{ kind: SetKind; set: AnySet | null; scope: Scope }>();
-  const direct = useModalState();
+  const test = useModalState<Scope>();
   const groupEdit = useModalState<RuleGroup | null>();
   const io = useRulesImportExport(policy);
   // open groups (cards and table): remembered while the page is up
@@ -164,6 +164,7 @@ export default function RulesPage() {
     {!g.current && row(t('policy.group.use'), () => useGroup(g.group.id), close, 'group-menu-use')}
     {row(t('policy.newPolicy'), (e) => edit.show({ kind: 'policy', set: null, scope: g.group.id }, e), close, 'group-menu-new-policy')}
     {row(t('policy.newCondition'), (e) => edit.show({ kind: 'condition', set: null, scope: g.group.id }, e), close, 'group-menu-new-condition')}
+    {row(t('policy.test'), (e) => test.show(g.group.id, e), close, 'group-menu-test')}
     {row(t('policy.group.rename'), (e) => groupEdit.show(g.group, e), close, 'group-menu-rename')}
     <div className="mbr-menu-sep" />
     {row(t('app.delete'), () => removeGroup(g.group), close, 'group-menu-delete', true)}
@@ -272,7 +273,6 @@ export default function RulesPage() {
   const openList = [...openGroups].filter((id) => groups.some((g) => g.id === id));
 
   const newPolicy = (e: MouseEvent) => edit.show({ kind: 'policy', set: null, scope: '' }, e);
-  const directName = activePolicy?.policies?.find((p) => p.id === activePolicy.direct)?.name;
   const openFromStrip = (set: PolicySet, e: MouseEvent) => edit.show({ kind: 'policy', set, scope: using }, e);
 
   // console layout: the primary set and the sets are the panel's list, the
@@ -324,16 +324,17 @@ export default function RulesPage() {
         {menuRow('group', t('policy.group.new'), IconFolderOpen, (e) => groupEdit.show(null, e), close, 'rules-new-group')}
         {io.actions.map((x) => menuRow(x.key, String(x.label), x.key === 'import' ? IconUpload : IconDownload, (e) => x.onClick(e as MouseEvent<HTMLButtonElement>), close, x.testId))}
       </> },
-    !console_ && { key: 'direct', icon: <IconRoute size={16} />, label: `${t('policy.directEntry')} · ${directName ?? t('policy.directNone')}`,
-      testId: 'rules-direct', disabled: !activePolicy?.policies?.length, onClick: (e) => direct.show(undefined, e) },
+    // the default group's test (a group's own is in its menu)
+    { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test',
+      onClick: (e) => (console_ ? setPick({ kind: 'direct' }) : test.show('', e)) },
     listAction,
   ]);
   const panel = (
     <AreaList page title={t('nav.rules')}
       groups={[
         { key: 'entry', items: [{
-          key: 'direct', label: t('policy.directEntry'), lead: <IconRoute size={14} />,
-          meta: directName ?? t('policy.directNone'), active: pick.kind === 'direct', onClick: () => setPick({ kind: 'direct' }),
+          key: 'direct', label: t('policy.test'), lead: <IconPlay size={14} />,
+          active: pick.kind === 'direct', onClick: () => setPick({ kind: 'direct' }),
         }] },
         { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('', 'policy')),
           tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope: '' })}><IconPlus size={14} /></button> },
@@ -350,7 +351,8 @@ export default function RulesPage() {
   const modals = <>
     <SetModal {...edit.modalProps} kind={edit.data?.kind ?? 'policy'} editing={edit.data?.set ?? null}
       scope={edit.data?.scope ?? ''} policy={scopePolicy(cfg, edit.data?.scope ?? '')} geo={geo} />
-    <DirectModal {...direct.modalProps} policy={activePolicy} scope={using} />
+    <TestModal {...test.modalProps} scope={test.data ?? ''} policy={scopePolicy(cfg, test.data ?? '')}
+      groupName={test.data ? groups.find((g) => g.id === test.data)?.name : undefined} />
     <GroupModal {...groupEdit.modalProps} editing={groupEdit.data ?? null}
       onDone={(id) => { if (!groupEdit.data) setOpenGroups((o) => new Set(o).add(id)); }} />
     {io.modal}
@@ -362,7 +364,7 @@ export default function RulesPage() {
         {panel}
         <CaptureStrip policy={activePolicy} onOpen={(set) => setPick({ kind: 'policy', id: set.id, scope: using })} />
         {pick.kind === 'direct'
-          ? <DirectPane policy={activePolicy} scope={using} />
+          ? <TestPane policy={scopePolicy(cfg, '')} />
           : <SetPane key={`${pick.scope}|${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} scope={pick.scope}
               policy={pickedPolicy} geo={geo} onDone={(id) => setPick(id ? { kind: pick.kind, id, scope: pick.scope } : { kind: 'direct' })} />}
         {modals}

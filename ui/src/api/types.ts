@@ -311,6 +311,8 @@ export interface Explain {
   net?: 'tcp' | 'udp' | 'icmp';
   host: string;
   port: number;
+  /** by this rule group's rules alone ('' = default), whatever the mode; absent = as the client decides now */
+  group?: string;
 }
 
 export interface Decision {

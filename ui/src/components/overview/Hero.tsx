@@ -132,7 +132,7 @@ export default function Hero() {
         <ModeDetails mode={c.mode}>
           {c.mode === 'rule' && c.modes && (c.rules || c.groups.length > 0) && (
             <>
-              <SegmentedControl className="ov-seg" value={c.rules ? c.scope : 'members'} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
+              <SegmentedControl round className="ov-seg" value={c.rules ? c.scope : 'members'} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
                 items={SCOPES.map((s) => scopeItem(t, c, s))} />
               {c.groups.length > 0 && (
                 <ClickCard className="ov-exit-card" label={groupName} content={(close) => (
@@ -155,7 +155,7 @@ export default function Hero() {
           )}
           {c.mode === 'global' && (
             <>
-              <SegmentedControl className="ov-seg" value={c.lan} onChange={(l) => c.choose({ mode: 'global', lan: l })}
+              <SegmentedControl round className="ov-seg" value={c.lan} onChange={(l) => c.choose({ mode: 'global', lan: l })}
                 items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`) }))} />
               <ClickCard className="ov-exit-card" label={exits} content={(close) => (
                 <>
