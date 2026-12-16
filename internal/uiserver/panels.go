@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 
 // A panel is a node's own web panel (hy2scale's) opened in the app: a

@@ -11,14 +11,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/platform/darwin"
+	"github.com/xninet/hy2scale-desktop/internal/platform/darwin"
 )
 
 // The daemon is a launchd LaunchDaemon (root). The user interface runs
 // `hy2scaled install` once with administrator rights (osascript); updates
 // replace the binary and restart the job.
 const (
-	label      = "io.github.xninets.hy2scaled"
+	label      = "io.github.xninet.hy2scaled"
 	installDir = "/Library/Application Support/hy2scale"
 	plistPath  = "/Library/LaunchDaemons/" + label + ".plist"
 )

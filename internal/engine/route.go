@@ -12,7 +12,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/msess"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // Flow is one connection of this device handed to the engine.

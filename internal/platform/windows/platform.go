@@ -24,7 +24,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 type tunState struct {

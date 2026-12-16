@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/mesh"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 type meshTunRoute struct {

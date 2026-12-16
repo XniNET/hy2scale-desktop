@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/client"
+	"github.com/xninet/hy2scale-desktop/internal/client"
 )
 
 const (

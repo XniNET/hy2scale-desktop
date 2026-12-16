@@ -13,7 +13,7 @@ func setAutostart(app *application.App, enabled bool) error {
 		return app.Autostart.Disable()
 	}
 	return app.Autostart.EnableWithOptions(application.AutostartOptions{
-		Identifier: "io.github.xninets.hy2scale",
+		Identifier: "io.github.xninet.hy2scale",
 		Arguments:  []string{"--hidden"},
 	})
 }

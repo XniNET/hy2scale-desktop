@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 // Flow actions.

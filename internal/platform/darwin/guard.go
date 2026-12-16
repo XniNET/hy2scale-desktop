@@ -15,13 +15,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 	"golang.org/x/sys/unix"
 )
 
 const (
-	captureAnchor = "com.apple/io.github.xninets.hy2scaled.capture"
-	guardDir      = "/var/run/io.github.xninets.hy2scaled.capture"
+	captureAnchor = "com.apple/io.github.xninet.hy2scaled.capture"
+	guardDir      = "/var/run/io.github.xninet.hy2scaled.capture"
 	guardTable    = "hy2scale_capture"
 )
 

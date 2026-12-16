@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 type PacketRouteStatus struct {

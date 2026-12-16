@@ -5,7 +5,7 @@ package main
 import (
 	"os"
 
-	"github.com/xninets/hy2scale-desktop/internal/daemoncmd"
+	"github.com/xninet/hy2scale-desktop/internal/daemoncmd"
 	"golang.org/x/sys/windows/svc"
 )
 

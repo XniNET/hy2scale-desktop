@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 )

@@ -3,6 +3,6 @@
 // Windows, or in the foreground.
 package main
 
-import "github.com/xninets/hy2scale-desktop/internal/daemoncmd"
+import "github.com/xninet/hy2scale-desktop/internal/daemoncmd"
 
 func main() { daemoncmd.Main() }

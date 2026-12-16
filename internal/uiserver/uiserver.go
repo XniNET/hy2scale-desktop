@@ -29,7 +29,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 
 // Shell is what the app does natively for the front end.

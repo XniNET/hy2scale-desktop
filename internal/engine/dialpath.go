@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // DialPath dials target ("host:port") out of the exit at path ("G1",

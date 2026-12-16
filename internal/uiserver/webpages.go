@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 
 // A web page is a site opened in the app through a node: the daemon opens

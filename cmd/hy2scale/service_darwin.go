@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	daemonLabel = "io.github.xninets.hy2scaled"
+	daemonLabel = "io.github.xninet.hy2scaled"
 	daemonPlist = "/Library/LaunchDaemons/" + daemonLabel + ".plist"
 	daemonConf  = "/Library/Application Support/hy2scale/hy2scale.yaml"
 )

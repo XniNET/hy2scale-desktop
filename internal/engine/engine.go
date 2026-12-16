@@ -33,7 +33,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/proto"
 	"github.com/FrankoonG/hy2scale/core/udphop"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // Control is a socket control function (net.Dialer.Control).

@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/xninets/hy2scale-desktop/internal/wintundll"
+	"github.com/xninet/hy2scale-desktop/internal/wintundll"
 	"io"
 	"log"
 	"os"

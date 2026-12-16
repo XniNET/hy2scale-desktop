@@ -8,7 +8,7 @@ import (
 
 	"github.com/FrankoonG/hy2scale/core/proto"
 	"github.com/FrankoonG/hy2scale/core/punch"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // RoomProvider gives the client-network rooms on the node tree. It is a

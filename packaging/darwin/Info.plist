@@ -4,7 +4,7 @@
 <dict>
 	<key>CFBundleName</key><string>HY2 SCALE</string>
 	<key>CFBundleDisplayName</key><string>HY2 SCALE</string>
-	<key>CFBundleIdentifier</key><string>io.github.xninets.hy2scale</string>
+	<key>CFBundleIdentifier</key><string>io.github.xninet.hy2scale</string>
 	<key>CFBundleExecutable</key><string>hy2scale</string>
 	<key>CFBundleIconFile</key><string>appicon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>

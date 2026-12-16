@@ -8,7 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const loginLabel = "io.github.xninets.hy2scale"
+const loginLabel = "io.github.xninet.hy2scale"
 
 func loginAgentPath() (string, error) {
 	home, err := os.UserHomeDir()

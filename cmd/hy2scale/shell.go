@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
-	"github.com/xninets/hy2scale-desktop/internal/uiserver"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/uiserver"
 )
 
 var (

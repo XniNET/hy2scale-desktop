@@ -6,7 +6,7 @@ import BrandLogo from '@/components/BrandLogo';
 import { useLive } from '@/store/live';
 import { copyToClipboard } from '@/utils/clipboard';
 
-const CLIENT_URL = 'https://github.com/xninets/hy2scale-desktop';
+const CLIENT_URL = 'https://github.com/xninet/hy2scale-desktop';
 const CORE_URL = 'https://github.com/FrankoonG/hy2scale';
 
 function ExtLink({ url, children }: { url: string; children: React.ReactNode }) {

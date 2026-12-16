@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
 )
 
 // ManageUpgrade is the Upgrade token of GET /v1/manage.

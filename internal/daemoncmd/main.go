@@ -26,9 +26,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/client"
-	"github.com/xninets/hy2scale-desktop/internal/daemon"
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/client"
+	"github.com/xninet/hy2scale-desktop/internal/daemon"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 
 // Main is hy2scaled: the daemon, or one of its service commands (os.Args).

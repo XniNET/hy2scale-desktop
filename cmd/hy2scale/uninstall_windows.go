@@ -15,9 +15,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
 
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
-	"github.com/xninets/hy2scale-desktop/internal/uiserver"
-	"github.com/xninets/hy2scale-desktop/ui"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/uiserver"
+	"github.com/xninet/hy2scale-desktop/ui"
 )
 
 // runUninstaller is the uninstall window (uninstall.exe starts it from a
@@ -40,7 +40,7 @@ func runUninstaller() {
 		Icon:    appIcon,
 		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "io.github.xninets.hy2scale.uninstall",
+			UniqueID:               "io.github.xninet.hy2scale.uninstall",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { sh.showWindow() },
 		},
 		OnShutdown: cancel,

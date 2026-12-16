@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/proto"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // ErrManageRestricted: the gateway grants restricted access, which does

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
-	"github.com/xninets/hy2scale-desktop/internal/client/datagram"
-	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
-	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/xninets/hy2scale-desktop/internal/netstack"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/client/datagram"
+	"github.com/xninet/hy2scale-desktop/internal/dnssrv"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/netstack"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 // handler serves the flows of one capture session.

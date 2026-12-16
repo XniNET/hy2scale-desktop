@@ -30,8 +30,8 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/node"
-	"github.com/xninets/hy2scale-desktop/internal/client"
-	"github.com/xninets/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/client"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
 )
 
 // Status is the daemon's state at a glance.

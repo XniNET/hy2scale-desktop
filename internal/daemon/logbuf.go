@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/api"
+	"github.com/xninet/hy2scale-desktop/internal/api"
 )
 
 // LogBuf keeps the daemon's recent log lines for the control API and

@@ -21,11 +21,11 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/xninets/hy2scale-desktop/internal/api"
-	"github.com/xninets/hy2scale-desktop/internal/daemon"
-	"github.com/xninets/hy2scale-desktop/internal/ipc"
-	"github.com/xninets/hy2scale-desktop/internal/uiserver"
-	"github.com/xninets/hy2scale-desktop/ui"
+	"github.com/xninet/hy2scale-desktop/internal/api"
+	"github.com/xninet/hy2scale-desktop/internal/daemon"
+	"github.com/xninet/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/uiserver"
+	"github.com/xninet/hy2scale-desktop/ui"
 )
 
 // Version of the app; set at build time (-ldflags -X main.Version=).
@@ -70,7 +70,7 @@ func main() {
 		},
 		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "io.github.xninets.hy2scale",
+			UniqueID: "io.github.xninet.hy2scale",
 			// a copy started while another runs tells it what it is; a
 			// newer one takes over (secondInstance)
 			OnSecondInstanceLaunch: sh.secondInstance,

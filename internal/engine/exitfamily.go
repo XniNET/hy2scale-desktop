@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/proto"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // Families: the address families a way out carries.

@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/mesh"
-	"github.com/xninets/hy2scale-desktop/internal/api"
+	"github.com/xninet/hy2scale-desktop/internal/api"
 )
 
 // PublicIP finds this device's public IPv4 and IPv6 addresses as seen when

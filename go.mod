@@ -1,4 +1,4 @@
-module github.com/xninets/hy2scale-desktop
+module github.com/xninet/hy2scale-desktop
 
 go 1.27.0
 

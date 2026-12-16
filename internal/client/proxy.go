@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/loopproxy"
+	"github.com/xninet/hy2scale-desktop/internal/loopproxy"
 )
 
 type proxyListener struct {

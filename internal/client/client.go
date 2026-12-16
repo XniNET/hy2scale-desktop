@@ -24,12 +24,12 @@ import (
 
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/sockmark"
-	"github.com/xninets/hy2scale-desktop/internal/capture"
-	"github.com/xninets/hy2scale-desktop/internal/dnssrv"
-	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/xninets/hy2scale-desktop/internal/netstack"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/capture"
+	"github.com/xninet/hy2scale-desktop/internal/dnssrv"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/netstack"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 // The client's own addresses, inside the TUN: the benchmark range

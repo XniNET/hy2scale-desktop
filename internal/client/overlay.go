@@ -8,8 +8,8 @@ import (
 	"net/netip"
 	"slices"
 
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 type ruleSession struct {

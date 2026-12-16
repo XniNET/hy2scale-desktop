@@ -28,17 +28,17 @@ import (
 	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
-	"github.com/xninets/hy2scale-desktop/internal/api"
-	"github.com/xninets/hy2scale-desktop/internal/capture"
-	"github.com/xninets/hy2scale-desktop/internal/client"
-	"github.com/xninets/hy2scale-desktop/internal/engine"
-	"github.com/xninets/hy2scale-desktop/internal/geostore"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/api"
+	"github.com/xninet/hy2scale-desktop/internal/capture"
+	"github.com/xninet/hy2scale-desktop/internal/client"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/geostore"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 	"go.yaml.in/yaml/v3"
 )
 
 // Version of this client; set at build time
-// (-ldflags -X github.com/xninets/hy2scale-desktop/internal/daemon.Version=).
+// (-ldflags -X github.com/xninet/hy2scale-desktop/internal/daemon.Version=).
 var Version = "0.1.0-dev"
 
 // File is the configuration file.

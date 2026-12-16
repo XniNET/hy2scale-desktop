@@ -11,7 +11,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/exitdns"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
-	"github.com/xninets/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/overlay"
 )
 
 // The exit mode's DNS, when no remote DNS is set, is answered by the exit

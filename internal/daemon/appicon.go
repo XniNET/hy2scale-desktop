@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/xninets/hy2scale-desktop/internal/client"
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/client"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 const appIconCacheMax = 512

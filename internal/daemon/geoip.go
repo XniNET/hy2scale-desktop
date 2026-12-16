@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/FrankoonG/hy2scale/core/geoip"
-	"github.com/xninets/hy2scale-desktop/internal/geostore"
+	"github.com/xninet/hy2scale-desktop/internal/geostore"
 )
 
 // GeoDir is the GeoIP databases' directory, next to the configuration.

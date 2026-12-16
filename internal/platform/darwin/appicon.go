@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xninets/hy2scale-desktop/internal/platform"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 var _ platform.AppIconer = (*darwinPlatform)(nil)
