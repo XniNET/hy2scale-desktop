@@ -148,7 +148,7 @@ export default function Hero() {
                     ))}
                   </>
                 )}>
-                  <button type="button" className="ov-exit" data-testid="ov-group">
+                  <button type="button" className="ov-exit ov-group" data-testid="ov-group">
                     {t('mode.ruleGroup')}<span>{groupName}</span><IconChevronDown size={14} />
                   </button>
                 </ClickCard>

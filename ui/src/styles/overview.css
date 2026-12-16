@@ -62,6 +62,8 @@
 .ov-exit{display:flex;align-items:center;gap:8px;width:min(100%,212px);min-height:30px;padding:4px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-secondary);font-size:12px}
 .ov-exit svg,.ov-exit-card svg{flex:none}
 .ov-exit span{margin-left:auto;font:600 12px var(--mono);color:var(--primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a rule group by its name: the text font (paths keep the code font) */
+.ov-exit.ov-group span{font:600 12.5px var(--font)}
 .ov-exit-card{min-width:156px;max-width:320px;overflow-wrap:anywhere}
 .ov-exit-card .mbr-menu-row{justify-content:space-between}
 .ov-exit-card .mbr-menu-row[aria-pressed=true]{color:var(--primary)}
