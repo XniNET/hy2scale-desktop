@@ -36,6 +36,13 @@
 .area-panel-list{display:flex;flex-direction:column;gap:2px;padding:8px}
 .area-panel-group{display:flex;flex-direction:column;gap:2px}
 .area-panel-group+.area-panel-group{margin-top:6px}
+/* the page's actions (the title bar's in the tabs layout), first, as buttons */
+.area-actions{padding:8px 8px 7px;border-bottom:1px solid var(--border-light)}
+.area-action{width:100%;border:none;background:none;font:inherit;text-align:left;color:var(--text-secondary)}
+.area-action svg{flex:none}
+.area-action:disabled{opacity:.45;cursor:default}
+.area-action.danger{color:var(--red)}
+.area-action-more{margin-left:auto;color:var(--text-muted)}
 .area-panel-label{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted)}
 .area-panel-item{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 10px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text);font-size:13px;position:relative;outline:none}
 .area-panel-item:hover,.area-panel-item:focus-visible{background:var(--surface-hover)}
@@ -726,3 +733,19 @@ body[data-dock] .win-content .hy-table-box,body[data-dock] .win-content .set-bod
 .web-note{display:inline-flex;color:var(--text-muted);cursor:default}
 input.web-addr{border:1px solid transparent;outline:none;font-family:inherit}
 input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
+
+/* A line at the top of a page, under the title bar (TopBanner): run
+   without installing (info), rules taking over everything (warn) */
+.top-banner{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 16px;background:var(--primary-light);color:var(--text);font-size:12.5px;border-bottom:1px solid var(--border)}
+.layout-console .top-banner{border:1px solid var(--border);border-radius:var(--radius)}
+.top-banner.warn{background:var(--orange-bg)}
+.top-banner-body{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.top-banner-link{display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.top-banner-link b{color:var(--primary);font-weight:600}
+.top-banner-link:hover b{text-decoration:underline}
+.top-banner.warn .pcap-title{color:var(--c-orange);font-weight:600}
+.top-banner-close{display:grid;place-items:center;padding:3px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
+.top-banner-close:hover{background:var(--surface-hover);color:var(--text)}
+/* tabs layout: a page's banner sits flush under the title bar, across the window (the overview has no padding to undo) */
+.layout-tabs .win-content .hy-page>.top-banner:first-child{margin:-24px -24px 0}
+.layout-tabs .win-content .ov-page>.top-banner:first-child{margin:0}

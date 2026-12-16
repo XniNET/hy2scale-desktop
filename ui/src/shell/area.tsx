@@ -6,7 +6,9 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
+import { HoverCard, IconChevronRight } from '@hy2scale/ui';
 import { useCrumbs } from '@/store/crumbs';
+import { useBarActions } from '@/store/barActions';
 
 export type Layout = 'tabs' | 'console';
 
@@ -59,8 +61,33 @@ export function AreaList({ title, count, tools, groups, empty, page }: {
     useCrumbs.getState().set({ count, current });
   }, [crumb, count, current]);
   useEffect(() => (crumb ? () => useCrumbs.getState().set(null) : undefined), [crumb]);
+  // the page's actions (the title bar's in the tabs layout) as the first
+  // section: a button each, further choices on hover
+  const actions = useBarActions((x) => x.actions);
+  useEffect(() => {
+    if (!crumb) return;
+    useBarActions.setState({ panel: true });
+    return () => useBarActions.setState({ panel: false });
+  }, [crumb]);
   return (
     <AreaPanel>
+      {crumb && actions.length > 0 && (
+        <div className="area-panel-group area-actions" data-testid="panel-actions">
+          {actions.map((a) => {
+            const row = (
+              <button type="button" key={a.id} disabled={a.disabled} data-testid={a.testId}
+                className={clsx('area-panel-item area-action', a.active && 'active', a.danger && 'danger')}
+                onClick={(e) => a.onClick?.(e)}>
+                {a.icon}<span className="area-panel-name">{a.label}</span>
+                {a.menu && <IconChevronRight size={13} className="area-action-more" />}
+              </button>
+            );
+            return a.menu
+              ? <HoverCard key={a.id} side="right" className="wb-action-menu" content={(close) => a.menu!(close)}>{row}</HoverCard>
+              : row;
+          })}
+        </div>
+      )}
       {(!page || tools) && (
         <div className="area-panel-head">
           {!page && <span>{title}</span>}

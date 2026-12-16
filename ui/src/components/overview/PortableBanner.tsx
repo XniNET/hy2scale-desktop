@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { IconX } from '@hy2scale/ui';
+import TopBanner from '@/components/TopBanner';
 import { getShellInfo } from '@/api';
 import { DEMO_PORTABLE } from '@/pages/WelcomePage';
 
@@ -28,14 +28,11 @@ export default function PortableBanner() {
   const [hidden, setHidden] = useState(() => sessionStorage.getItem(HIDDEN) === '1');
   if (!portable || hidden) return null;
   return (
-    <div className="ov-portable" role="status" data-testid="portable-banner">
-      <button type="button" className="ov-portable-text" onClick={() => navigate(INSTALL_PATH)}>
+    <TopBanner testId="portable-banner" closeLabel={t('overview.portableClose')}
+      onClose={() => { sessionStorage.setItem(HIDDEN, '1'); setHidden(true); }}>
+      <button type="button" className="top-banner-link" onClick={() => navigate(INSTALL_PATH)}>
         {t('overview.portable')}<b>{t('overview.portableInstall')}</b>
       </button>
-      <button type="button" className="ov-portable-close" aria-label={t('overview.portableClose')}
-        onClick={() => { sessionStorage.setItem(HIDDEN, '1'); setHidden(true); }}>
-        <IconX size={14} />
-      </button>
-    </div>
+    </TopBanner>
   );
 }

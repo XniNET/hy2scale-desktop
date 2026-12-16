@@ -302,6 +302,7 @@ export default function RulesPage() {
     key: `${scope}|${set.id}`,
     label: set.name,
     lead: setIcon(kind),
+    muted: !!(kind === 'policy' ? check[scope]?.policies : check[scope]?.conditions)?.[set.id],
     meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(scopePolicy(cfg, scope), set.id)} />
       <span className="pset-rulecount" title={t('policy.rules')}><IconList size={11} />{set.rules.length}</span></span>,
     active: isPicked(scope, kind, set.id),
@@ -340,21 +341,20 @@ export default function RulesPage() {
       onClick: (e) => (console_ ? setPick({ kind: 'direct' }) : test.show('', e)) },
     listAction,
   ]);
+  // the directory by rule group: the default group first, then the others,
+  // each with its policy and condition sets (the page's actions above them)
+  const groupTools = (scope: Scope) => (
+    <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope })}><IconPlus size={14} /></button>
+  );
+  const groupLabel = (name: string, scope: Scope) => [name, using === scope && t('policy.group.current'), check[scope]?.unusable && t('policy.unusable.badge')].filter(Boolean).join(' · ');
   const panel = (
     <AreaList page title={t('nav.rules')}
       groups={[
-        { key: 'entry', items: [{
-          key: 'direct', label: t('policy.test'), lead: <IconPlay size={14} />,
-          active: pick.kind === 'direct', onClick: () => setPick({ kind: 'direct' }),
-        }] },
-        { key: 'policy', label: t('policy.kindPolicy'), items: (policy?.policies || []).map(setItem('', 'policy')),
-          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope: '' })}><IconPlus size={14} /></button> },
-        { key: 'condition', label: t('policy.kindCondition'), items: (policy?.conditions || []).map(setItem('', 'condition')),
-          tools: <button type="button" className="wb-icon" title={t('policy.newCondition')} onClick={() => setPick({ kind: 'condition', id: null, scope: '' })}><IconPlus size={14} /></button> },
+        { key: 'group:', label: groupLabel(t('policy.group.default'), ''), tools: groupTools(''),
+          items: [...(policy?.policies || []).map(setItem('', 'policy')), ...(policy?.conditions || []).map(setItem('', 'condition'))] },
         ...groups.map((g) => ({
-          key: `group:${g.id}`, label: g.name,
+          key: `group:${g.id}`, label: groupLabel(g.name, g.id), tools: <>{groupTools(g.id)}{groupMenu({ type: 'group', group: g, current: using === g.id })}</>,
           items: [...(g.policies || []).map(setItem(g.id, 'policy')), ...(g.conditions || []).map(setItem(g.id, 'condition'))],
-          tools: <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope: g.id })}><IconPlus size={14} /></button>,
         })),
       ]} />
   );

@@ -10,6 +10,8 @@ import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
 import ModeCapsule from './ModeCapsule';
 import { useBarActions } from '@/store/barActions';
+
+const NO_ACTIONS: ReturnType<typeof useBarActions.getState>['actions'] = [];
 import { nextKey, useNavCycles } from '@/store/navCycle';
 import { usePages } from '@/store/pages';
 import { pageLabel, useClosePage } from '@/components/PagesHost';
@@ -86,7 +88,10 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   // up to that width: the centred row never moves.
   const prefsMenu = useLayoutStore((x) => x.prefsMenu);
   const heroModes = useHeroModes((x) => x.visible);
-  const pageActions = useBarActions((x) => x.actions);
+  // (in the console layout a page's directory lists them as its first section)
+  const allActions = useBarActions((x) => x.actions);
+  const inPanel = useBarActions((x) => x.panel) && layout === 'console';
+  const pageActions = inPanel ? NO_ACTIONS : allActions;
   // a page filtered by the search shows its words in place of the button
   const scope = useSearchScope((x) => x.scope);
   const filtering = scope?.setQuery && scope.query?.trim() ? scope : null;

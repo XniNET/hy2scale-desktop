@@ -27,6 +27,8 @@ interface Registered extends BarAction { id: string }
 interface State {
   owner: string | null;
   actions: Registered[];
+  /** the page's directory panel (console layout) lists the actions as its first section: the bar does not */
+  panel: boolean;
   set: (owner: string, actions: Registered[]) => void;
   clear: (owner: string) => void;
 }
@@ -34,6 +36,7 @@ interface State {
 export const useBarActions = create<State>((set, get) => ({
   owner: null,
   actions: [],
+  panel: false,
   set: (owner, actions) => set({ owner, actions }),
   clear: (owner) => { if (get().owner === owner) set({ owner: null, actions: [] }); },
 }));

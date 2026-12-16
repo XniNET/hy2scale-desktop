@@ -1,6 +1,6 @@
 import { Fragment, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@hy2scale/ui';
+import TopBanner from '@/components/TopBanner';
 import type { Cause } from '@/api';
 import type { PolicyConfig, PolicySet } from '@/api/policy';
 import { useLive } from '@/store/live';
@@ -46,8 +46,8 @@ export function CaptureStrip({ policy, onOpen }: { policy: PolicyConfig | null |
   // shown only when rules make the capture take everything: which ones
   if (!full || causes.length === 0) return null;
   return (
-    <div className="pcap warn" data-testid="capture-strip">
-      <Badge variant="orange">{t('conn.mode.full')}</Badge>
+    <TopBanner tone="warn" testId="capture-strip">
+      <b className="pcap-title">{t('conn.mode.full')}</b>
       {fam && <span className="pcap-fam mono">{fam}</span>}
       {(
         <span className="pcap-causes">
@@ -66,6 +66,6 @@ export function CaptureStrip({ policy, onOpen }: { policy: PolicyConfig | null |
           })}
         </span>
       )}
-    </div>
+    </TopBanner>
   );
 }
