@@ -53,7 +53,15 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 		// as an exit, members' DNS is answered with this device's own resolvers
 		// (core has none to fall back to on Windows)
 		manager.SetExitResolvers(c.Engine().OwnResolvers)
+		// as an exit, the host's routes and gateways are refused like its
+		// addresses (core reads routes only on Linux)
+		if source := exitHostSource(c.Platform()); source != nil {
+			manager.SetExitHost(source)
+		}
 	}
+	// relay and STUN names resolved over DNS over HTTPS, not the (maybe
+	// polluted) system resolver, as the node does
+	mesh.SetPublicResolver(mesh.DoHResolver())
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
 	k.startGeoStore()
@@ -232,15 +240,18 @@ type joinNetwork struct {
 }
 
 type patchNetwork struct {
-	Public     *bool           `json:"public"`
-	Name       *string         `json:"name"`
-	IPv4Range  *string         `json:"ipv4_range"`
-	MyIPv4     *string         `json:"my_ipv4"`
-	Enabled    *bool           `json:"enabled"`
-	AllowExit  *bool           `json:"allow_exit"`
-	AllowRelay *bool           `json:"allow_relay"`
-	DERP       json.RawMessage `json:"derp"`
-	Exit       json.RawMessage `json:"exit"`
+	Public    *bool   `json:"public"`
+	Name      *string `json:"name"`
+	IPv4Range *string `json:"ipv4_range"`
+	MyIPv4    *string `json:"my_ipv4"`
+	Enabled   *bool   `json:"enabled"`
+	AllowExit *bool   `json:"allow_exit"`
+	// AllowExitLAN: as an exit, members may also reach this host's own
+	// networks (its LAN, its addresses)
+	AllowExitLAN *bool           `json:"allow_exit_lan"`
+	AllowRelay   *bool           `json:"allow_relay"`
+	DERP         json.RawMessage `json:"derp"`
+	Exit         json.RawMessage `json:"exit"`
 }
 
 func decodeOverlayJSON(dec *json.Decoder, target any) bool {
@@ -288,7 +299,29 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			k.showSavedSwitches(items)
 		}
 		k.explainNoRooms(items)
-		writeJSON(w, nonNil(items))
+		// host_conflict: why this host keeps a network off (its range
+		// overlaps an address or route the host already has), as the node
+		// allow_exit_lan: the saved switch (the view does not carry it)
+		type view struct {
+			overlay.NetworkView
+			AllowExitLAN bool   `json:"allow_exit_lan"`
+			HostConflict string `json:"host_conflict,omitempty"`
+		}
+		var conflicts map[string]string
+		if k.c != nil {
+			conflicts = k.c.OverlayHostConflicts()
+		}
+		k.mu.Lock()
+		lan := map[string]bool{}
+		for _, network := range k.file.Overlay.Networks {
+			lan[network.NetworkID] = network.AllowExitLAN
+		}
+		k.mu.Unlock()
+		out := make([]view, 0, len(items))
+		for _, item := range items {
+			out = append(out, view{item, lan[item.ID], conflicts[item.Name]})
+		}
+		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /v1/networks/create", func(w http.ResponseWriter, r *http.Request) {
 		var req createNetwork
@@ -372,13 +405,14 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		writeJSON(w, view)
 	})
 	mux.HandleFunc("PUT /v1/networks/{id}/members/{device}/congestion", func(w http.ResponseWriter, r *http.Request) {
+		// Only the sending side is set here: the member sets (and signs)
+		// how it sends to this device, shown as Receive.
 		var req struct {
-			Send    mesh.CongestionSetting `json:"send"`
-			Receive mesh.CongestionSetting `json:"receive"`
+			Send mesh.CongestionSetting `json:"send"`
 		}
 		if readOverlayJSON(w, r, &req) {
 			k.withOverlayController(w, func(controller *mesh.Controller) error {
-				return controller.SetMemberCongestion(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")), req.Send, req.Receive)
+				return controller.SetMemberCongestion(r.PathValue("id"), mesh.DeviceID(r.PathValue("device")), req.Send)
 			})
 		}
 	})
@@ -568,7 +602,7 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("public rendezvous is a device setting"))
 		return
 	}
-	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowRelay: req.AllowRelay}
+	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowExitLAN: req.AllowExitLAN, AllowRelay: req.AllowRelay}
 	if req.DERP != nil {
 		patch.DERP = &derp
 	}

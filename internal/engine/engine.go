@@ -31,6 +31,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/node"
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/proto"
+	"github.com/FrankoonG/hy2scale/core/punch/portmap"
 	"github.com/FrankoonG/hy2scale/core/udphop"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
 	"github.com/xninet/hy2scale-desktop/internal/overlay"
@@ -50,12 +51,18 @@ type Options struct {
 	Upstreams func() []string
 	// Logf logs (nil = log.Printf).
 	Logf func(format string, args ...any)
+	// PortmapDescription: this install's UPnP mappings' description
+	// (PortmapDescription; "" = core's default).
+	PortmapDescription string
 }
 
 // Engine is one running client.
 type Engine struct {
 	members atomic.Pointer[overlay.Manager]
 	opts    Options
+	// portmap: one client for every punch, so its live leases are known
+	// to the cleanup
+	portmap *portmap.Client
 	cfg     atomic.Pointer[Config]
 
 	node  *node.Node
@@ -158,7 +165,7 @@ func New(cfg *Config, opts Options) (*Engine, error) {
 	if opts.Logf == nil {
 		opts.Logf = log.Printf
 	}
-	e := &Engine{opts: opts, gateways: map[string]*gatewayState{}}
+	e := &Engine{opts: opts, gateways: map[string]*gatewayState{}, portmap: newPortmap(opts)}
 	e.cfg.Store(cfg)
 	name := cfg.Name
 	if name == "" {
@@ -221,6 +228,7 @@ func (e *Engine) Run(ctx context.Context) {
 	go e.node.RunAttrs(ctx) // the gateways' attributes (egress)
 	e.syncGateways()
 	go e.watchPunch(ctx)
+	go e.cleanPortmaps(ctx)
 	<-ctx.Done()
 	e.mu.Lock()
 	for _, g := range e.gateways {

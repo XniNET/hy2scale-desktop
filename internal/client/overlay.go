@@ -155,11 +155,18 @@ func OverlaySystemState(manager *overlay.Manager) []OverlaySystemNetwork {
 
 func (c *Client) overlaySystem(want *platform.Config) {
 	state := OverlaySystemState(c.overlay.Load())
+	conflicts := map[string]string{}
+	defer func() { c.setHostConflicts(conflicts) }()
 	if len(state) == 0 {
 		return
 	}
 	var domains []string
 	var routesActive bool
+	own := -1
+	if c.tun != nil {
+		own = c.tun.Index()
+	}
+	var host []netip.Prefix
 	for _, network := range state {
 		if network.Name == "" {
 			if network.IPv4Prefix.IsValid() {
@@ -168,6 +175,16 @@ func (c *Client) overlaySystem(want *platform.Config) {
 				want.Routes = append(want.Routes, network.IPv6Prefix)
 			}
 			continue
+		}
+		// a network whose ranges overlap what the host uses stays off it
+		if network.IPv4Prefix.IsValid() || network.IPv6Prefix.IsValid() {
+			if host == nil {
+				host = c.hostPrefixes(own)
+			}
+			if why := hostConflict(network, host); why != "" {
+				conflicts[network.Name] = why
+				continue
+			}
 		}
 		domains = append(domains, network.Name)
 		if network.IPv4.IsValid() && network.IPv6.IsValid() {

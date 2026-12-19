@@ -3,7 +3,7 @@ module github.com/xninet/hy2scale-desktop
 go 1.27.0
 
 require (
-	github.com/FrankoonG/hy2scale/core v0.0.0-20261215014023-6bded389f5be
+	github.com/FrankoonG/hy2scale/core v0.0.0-20261218201559-cd629d6fff68
 	github.com/apernet/hysteria/core/v2 v2.14.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/coder/websocket v1.8.14
@@ -13,6 +13,7 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v3 v3.1.0
 	go.yaml.in/yaml/v3 v3.0.5
+	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2
@@ -34,7 +35,6 @@ require (
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/stretchr/objx v0.5.3 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
@@ -43,4 +43,4 @@ require (
 
 // hysteria with hy2scale's BBR fix (no PROBE_RTT stalls on steady
 // app-limited links); drop once upstream has it. Same commit as the core pin.
-replace github.com/apernet/hysteria/core/v2 => github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261215014023-6bded389f5be
+replace github.com/apernet/hysteria/core/v2 => github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261218201559-cd629d6fff68

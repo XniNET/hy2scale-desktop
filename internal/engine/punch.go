@@ -12,7 +12,6 @@ import (
 
 	"github.com/FrankoonG/hy2scale/core/proto"
 	"github.com/FrankoonG/hy2scale/core/punch"
-	"github.com/FrankoonG/hy2scale/core/punch/portmap"
 	"github.com/FrankoonG/hy2scale/core/udphop"
 	hyclient "github.com/apernet/hysteria/core/v2/client"
 )
@@ -80,7 +79,7 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		}
 		return e.node.DialVia(ctx, path, proto.StreamPunch)
 	})
-	gatherer := punch.Gatherer{Call: call, Reflectors: e.punchReflectors(ctx, gateway.Name), Logf: e.opts.Logf}
+	gatherer := punch.Gatherer{Call: call, Reflectors: e.punchReflectors(ctx, gateway.Name), Logf: e.opts.Logf, AllowLoopback: PunchAllowLoopback}
 	if e.opts.Bypass != nil {
 		listen := net.ListenConfig{Control: e.opts.Bypass}
 		gatherer.Listen = func(network string, _ net.IP, port int) (net.PacketConn, error) {
@@ -88,9 +87,8 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		}
 	}
 	if !gateway.Punch.NoPortMap {
-		mapper := portmap.New(portmap.Options{Logf: e.opts.Logf})
 		gatherer.PortMap = func(ctx context.Context, local netip.AddrPort) (netip.AddrPort, func(), error) {
-			lease, err := mapper.Map(ctx, local, time.Hour)
+			lease, err := e.portmap.Map(ctx, local, time.Hour)
 			if err != nil {
 				return netip.AddrPort{}, nil, err
 			}

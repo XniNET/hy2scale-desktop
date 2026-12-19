@@ -1,6 +1,8 @@
 {
   "iface.unavailable": "Unavailable",
   "net.allowExit": "Exit for members",
+  "net.allowExitLAN": "LAN access via exit",
+  "net.allowExitLANHint": "Members using this exit may also reach this device's local networks.",
   "net.allowExitHint": "Members may send traffic out through this device.",
   "net.allowRelay": "Relay for members",
   "net.allowRelayHint": "Members may reach each other through this device.",
@@ -115,6 +117,7 @@
   "net.state.offline": "Offline",
   "net.state.online": "Online",
   "net.state.range_conflict": "Range conflict",
+  "net.state.host_conflict": "Overlaps local network",
   "net.state.room_error": "Room error",
   "net.state.waiting_for_room": "Waiting for room",
   "net.state.gateway_too_old": "Gateway too old",

@@ -44,8 +44,9 @@ export const checkMemberPathOf = (id: string, device: string, path: string) =>
   daemon.get<MemberPathCheck>(`${memberPathsPath(id, device)}/check?path=${encodeURIComponent(path)}`);
 const memberCongestionPath = (id: string, device: string) => `/networks/${encodeURIComponent(id)}/members/${encodeURIComponent(device)}/congestion`;
 export const getMemberCongestion = (id: string, device: string) => daemon.get<MemberCongestionView>(memberCongestionPath(id, device));
-export const setMemberCongestion = (id: string, device: string, send: MemberCongestionSetting, receive: MemberCongestionSetting) =>
-  daemon.put<void>(memberCongestionPath(id, device), { send, receive });
+/** Sets how this device sends to the member; the member sets the other way. */
+export const setMemberCongestion = (id: string, device: string, send: MemberCongestionSetting) =>
+  daemon.put<void>(memberCongestionPath(id, device), { send });
 export const getRelayUsage = () => daemon.get<RelayUsage>('/relay');
 export const getDirectSettings = () => daemon.get<DirectSettings>('/direct');
 export const getGeoStatus = () => daemon.get<GeoStatus>('/geoip/status');

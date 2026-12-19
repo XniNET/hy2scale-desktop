@@ -168,6 +168,8 @@ export function NetworkTools({ n, a, onEdit, extra }: { n: ClientNetwork; a: Net
       <Toggle size="sm" checked={n.enabled} onChange={(e) => a.patch(n.id, { enabled: e.target.checked })} aria-label={t('net.enabled')} /></label>
     <label className="net-switch" title={t('net.allowExitHint')}>{t('net.allowExit')}
       <Toggle size="sm" checked={n.allow_exit} onChange={(e) => a.patch(n.id, { allow_exit: e.target.checked })} aria-label={t('net.allowExit')} /></label>
+    {n.allow_exit && <label className="net-switch" title={t('net.allowExitLANHint')}>{t('net.allowExitLAN')}
+      <Toggle size="sm" checked={!!n.allow_exit_lan} onChange={(e) => a.patch(n.id, { allow_exit_lan: e.target.checked })} aria-label={t('net.allowExitLAN')} /></label>}
     <label className="net-switch" title={t('net.allowRelayHint')}>{t('net.allowRelay')}
       <Toggle size="sm" checked={!!n.allow_relay} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} aria-label={t('net.allowRelay')} /></label>
     {extra}
@@ -237,11 +239,13 @@ export function RoleBadge({ role }: { role?: string }) {
 export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const { t } = useTranslation();
   const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed' || n.state === 'left' || n.state === 'removed';
-  const status = n.state === 'waiting_for_room' && n.reason
+  // on but kept off this host: its range overlaps one the host uses
+  const host = n.enabled && !blocked && !!n.host_conflict;
+  const status = host ? t('net.state.host_conflict') : n.state === 'waiting_for_room' && n.reason
     ? t(`net.state.${n.reason}`, { defaultValue: t('net.state.waiting_for_room') })
     : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
   return <span className="net-title">{n.name}
-    <Badge variant={n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge></span>;
+    <Badge variant={host ? 'orange' : n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={host ? n.host_conflict : n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge></span>;
 }
 
 export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => void; a: NetworkActions }) {

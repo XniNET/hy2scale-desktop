@@ -1,6 +1,8 @@
 {
   "iface.unavailable": "不可用",
   "net.allowExit": "作为成员出口",
+  "net.allowExitLAN": "出口可访问局域网",
+  "net.allowExitLANHint": "经本机出口的成员也可访问本机所在的局域网。",
   "net.allowExitHint": "允许成员经本机出站。",
   "net.allowRelay": "为成员中继",
   "net.allowRelayHint": "允许成员经本机互相访问。",
@@ -115,6 +117,7 @@
   "net.state.offline": "离线",
   "net.state.online": "在线",
   "net.state.range_conflict": "网络范围冲突",
+  "net.state.host_conflict": "与本机网络重叠",
   "net.state.room_error": "房间错误",
   "net.state.waiting_for_room": "等待加入房间",
   "net.state.gateway_too_old": "网关版本过旧",

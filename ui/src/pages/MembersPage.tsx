@@ -422,11 +422,13 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void,
 /** This device's own switches in a network: exit and relay for members. */
 function SelfSwitches({ n, a, row }: { n: ClientNetwork; a: NetworkActions; row?: boolean }) {
   const { t } = useTranslation();
-  const one = (label: string, checked: boolean, key: 'allow_exit' | 'allow_relay') => (
+  const one = (label: string, checked: boolean, key: 'allow_exit' | 'allow_exit_lan' | 'allow_relay') => (
     <label className={row ? 'mbr-menu-row toggle' : 'net-switch'} key={key}><span>{label}</span>
       <Toggle size="sm" checked={checked} aria-label={label} onChange={(e) => a.patch(n.id, { [key]: e.target.checked })} /></label>
   );
-  return <>{one(t('net.allowExit'), n.allow_exit, 'allow_exit')}{one(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}</>;
+  return <>{one(t('net.allowExit'), n.allow_exit, 'allow_exit')}
+    {n.allow_exit && one(t('net.allowExitLAN'), !!n.allow_exit_lan, 'allow_exit_lan')}
+    {one(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}</>;
 }
 
 /** One room's members; a click opens a member's details and what can be done with it. */

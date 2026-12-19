@@ -493,10 +493,12 @@ export interface MemberCongestionView {
   device: string;
   send: MemberCongestionSetting;
   receive: MemberCongestionSetting;
-  /** 0, null and "" when never set */
+  /** this device's send record (0 and null when never set) */
   version: number;
   updated_at: string | null;
-  updated_by: string;
+  /** the member's send record, this device's receive */
+  receive_version: number;
+  receive_updated_at: string | null;
   /** this device's sending now, per live connection: route "direct", "room:<node>", "member:<device>", "custom:<path>" */
   active: {
     route: string;
@@ -570,6 +572,10 @@ export interface ClientNetwork {
   state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
   departure?: ClientMembershipEvent;
   reason?: string;
+  /** as an exit, members may also reach this host's own networks (its LAN) */
+  allow_exit_lan?: boolean;
+  /** why this host keeps the network off: its range overlaps an address or route the host already has */
+  host_conflict?: string;
   device: string;
   ipv4: string;
   ipv6: string;
@@ -592,6 +598,7 @@ export interface ClientNetworkPatch {
   my_ipv4?: string;
   enabled?: boolean;
   allow_exit?: boolean;
+  allow_exit_lan?: boolean;
   allow_relay?: boolean;
   derp?: string[];
   exit?: ClientNetworkExit | null;

@@ -23,11 +23,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/xninet/hy2scale-desktop/internal/client"
 	"github.com/xninet/hy2scale-desktop/internal/daemon"
+	"github.com/xninet/hy2scale-desktop/internal/engine"
 	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 
@@ -179,7 +181,8 @@ func runContext(parent context.Context, ready func(), wrap func(http.Handler) ht
 			return fmt.Errorf("clean up stale capture guard: %w", err)
 		}
 	}
-	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, OnLoss: f.Tun.OnLoss, Connect: f.Connect})
+	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, OnLoss: f.Tun.OnLoss, Connect: f.Connect,
+		PortmapDescription: engine.PortmapDescription(filepath.Dir(*cfgPath))})
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}

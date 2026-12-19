@@ -11,7 +11,7 @@ const MAX_MBPS = 100_000;
 
 /** One direction in the form: the rate as typed. */
 interface Dir { mode: MemberCongestionMode; profile: BBRProfile; mbps: string }
-interface Draft { send: Dir; receive: Dir }
+interface Draft { send: Dir }
 
 const fromSetting = (s: MemberCongestionSetting): Dir => ({ mode: s.mode || '', profile: s.profile || '', mbps: s.mbps ? String(s.mbps) : '' });
 const toSetting = (d: Dir): MemberCongestionSetting => (
@@ -116,8 +116,9 @@ export interface MemberTransportEditor {
 /**
  * How this device and a member send to each other on a direct route: upload
  * (this device → member) and download (member → this device), each default,
- * BBR (a profile) or Brutal (a rate). Either side may change it; the other
- * side receives it. The member's settings dialog shows it on its Transport tab.
+ * BBR (a profile) or Brutal (a rate). Each side sets only how it sends; the
+ * download is the member's upload, shown read only. The member's settings
+ * dialog shows it on its Transport tab.
  */
 export function useMemberTransportEditor(n: ClientNetwork, m: ClientMember | null): MemberTransportEditor {
   const { t } = useTranslation();
@@ -128,10 +129,10 @@ export function useMemberTransportEditor(n: ClientNetwork, m: ClientMember | nul
   const [draft, setDraft] = useState<Draft | null>(null);
   useEffect(() => { setDraft(null); }, [device]);
 
-  const saved: Draft | null = view ? { send: fromSetting(view.send), receive: fromSetting(view.receive) } : null;
+  const saved: Draft | null = view ? { send: fromSetting(view.send) } : null;
   const shown = draft ?? saved;
-  const dirty = !!draft && !!saved && !(same(draft.send, saved.send) && same(draft.receive, saved.receive));
-  const invalid = dirty && !!shown && (badRate(shown.send) || badRate(shown.receive));
+  const dirty = !!draft && !!saved && !same(draft.send, saved.send);
+  const invalid = dirty && !!shown && badRate(shown.send);
 
   const edit = (dir: keyof Draft, patch: Partial<Dir>) => {
     if (!shown) return;
@@ -140,7 +141,7 @@ export function useMemberTransportEditor(n: ClientNetwork, m: ClientMember | nul
   /** Saves the setting; throws on a refusal. */
   const save = async () => {
     if (!device || !draft || !dirty || invalid) return;
-    await setMemberCongestion(n.id, device, toSetting(draft.send), toSetting(draft.receive));
+    await setMemberCongestion(n.id, device, toSetting(draft.send));
     await qc.invalidateQueries({ queryKey: congestionKey(n, device) });
     setDraft(null);
   };
@@ -175,19 +176,21 @@ export function useMemberTransportEditor(n: ClientNetwork, m: ClientMember | nul
     );
   };
 
-  const by = view && (view.updated_by === n.device ? t('net.thisDevice') : names.member(view.updated_by));
   const body = (
     <div className="mcc" data-testid="member-cc">
       {!shown ? <div className="text-muted mcc-empty">{t('net.live.loading')}</div> : (
         <div className="mcc-rows">
           {row('send', t('net.cc.upload'), t('nodes.bbrDeviceDefault'))}
-          {row('receive', t('net.cc.download'), t('net.cc.followMember'))}
+          <div className="mcc-row" data-testid="member-cc-receive">
+            <span className="mcc-dir">{t('net.cc.download')}</span>
+            <span className="mcc-ro">{names.setting(view!.receive, t('net.cc.followMember'))}</span>
+          </div>
         </div>
       )}
       <Hint>{t('net.cc.note')}</Hint>
       {view && view.version > 0 && view.updated_at && (
         <div className="mcc-changed text-muted" data-testid="member-cc-changed">
-          {t('net.cc.changed', { by, time: new Date(view.updated_at).toLocaleString() })}
+          {t('net.cc.changed', { by: t('net.thisDevice'), time: new Date(view.updated_at).toLocaleString() })}
         </div>
       )}
     </div>

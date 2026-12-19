@@ -46,6 +46,7 @@
 .mcc-rows{display:flex;flex-direction:column;gap:10px}
 .mcc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mcc-dir{width:72px;flex:none;font-size:13px;color:var(--text-secondary)}
+.mcc-ro{font-size:13px;font-weight:500;line-height:32px}
 .mcc-row .mcc-mode{width:128px;flex:none}
 .mcc-row .mcc-value{width:180px;flex:none}
 .mcc-row .hy-select{height:36px;padding-top:0;padding-bottom:0}

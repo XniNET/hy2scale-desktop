@@ -56,6 +56,9 @@ type Options struct {
 	// OnLoss controls capture-loss protection (empty = block).
 	OnLoss string
 	Logf   func(format string, args ...any)
+	// PortmapDescription: this install's UPnP mappings' description
+	// (engine.PortmapDescription).
+	PortmapDescription string
 }
 
 // Client is one running client.
@@ -68,6 +71,8 @@ type Client struct {
 	plat       platform.Platform
 	processes  processLookup
 	eng        *engine.Engine
+	// hostCheck: member networks kept off the host (hostconflict.go)
+	hostCheck hostConflicts
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -173,6 +178,8 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 		Bypass:    opts.Platform.BypassControl(),
 		Upstreams: func() []string { return *c.uplinkDNS.Load() },
 		Logf:      opts.Logf,
+
+		PortmapDescription: opts.PortmapDescription,
 	})
 	if err != nil {
 		return nil, err

@@ -1,6 +1,8 @@
 {
   "iface.unavailable": "사용 불가",
   "net.allowExit": "구성원 출구",
+  "net.allowExitLAN": "출구로 LAN 접근",
+  "net.allowExitLANHint": "이 출구를 쓰는 구성원이 이 기기의 로컬 네트워크에도 접근합니다.",
   "net.allowExitHint": "구성원이 이 기기를 통해 나갈 수 있습니다.",
   "net.allowRelay": "구성원 중계",
   "net.allowRelayHint": "구성원이 이 기기를 거쳐 서로 연결할 수 있습니다.",
@@ -115,6 +117,7 @@
   "net.state.offline": "오프라인",
   "net.state.online": "온라인",
   "net.state.range_conflict": "네트워크 범위 충돌",
+  "net.state.host_conflict": "로컬 네트워크와 겹침",
   "net.state.room_error": "방 오류",
   "net.state.waiting_for_room": "방 입장 대기",
   "net.state.gateway_too_old": "게이트웨이 버전 낮음",
