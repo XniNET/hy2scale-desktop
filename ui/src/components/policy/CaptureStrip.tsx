@@ -14,6 +14,8 @@ export function causeText(c: Cause, policy: PolicyConfig | null | undefined, t: 
 
 /** A cause's set and rule as names ("Work › Rule 2.1"); the set when known. */
 function resolveCause(c: Cause, policy: PolicyConfig | null | undefined, t: ReturnType<typeof useTranslation>['t']): { set?: PolicySet; text: string } {
+  // a rule on the app: which app it is is known only per connection
+  if (!c.policy && c.reason === 'unmodeled' && c.path === 'field app') return { text: t('policy.cap.reason.app') };
   if (!c.policy) return { text: t(`policy.cap.reason.${c.reason}`, { defaultValue: c.reason }) };
   // the rule group in use cannot take traffic: everything is taken to be rejected
   if (c.policy === UNUSABLE_SET) return { text: t('flows.reason.unusable') };

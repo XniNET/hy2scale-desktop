@@ -54,6 +54,9 @@ type Options struct {
 	// PortmapDescription: this install's UPnP mappings' description
 	// (PortmapDescription; "" = core's default).
 	PortmapDescription string
+	// HostValues gives a flow's values of a host field (FieldApp), asked
+	// only when a rule needs them (nil: none).
+	HostValues func(ctx context.Context, f Flow, field string) []string
 }
 
 // Engine is one running client.

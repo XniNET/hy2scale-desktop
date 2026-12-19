@@ -28,7 +28,12 @@ var ErrIfaceUnavailable = policy.ErrIfaceUnavailable
 
 // conn is the policy's view of f.
 func (e *Engine) conn(f Flow) *policy.Conn {
+	var host func(ctx context.Context, field string) []string
+	if e.opts.HostValues != nil {
+		host = func(ctx context.Context, field string) []string { return e.opts.HostValues(ctx, f, field) }
+	}
 	return &policy.Conn{
+		HostValues: host,
 		SrcKind: policy.KindLocal,
 		SrcIP:   f.Src.Addr(),
 		SrcPort: f.Src.Port(),

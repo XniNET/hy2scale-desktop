@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { Button, HoverTip, IconButton, Input, MultiSelect, Select, SegmentedControl, IconX } from '@hy2scale/ui';
 import type { Cond, CondField } from '@/api/policy';
-import { FIELDS, fieldInfo, parseValues } from './shared';
+import { FIELDS, fieldInfo, parseAppValues, parseValues } from './shared';
 import { PlacePicker } from './PlacePicker';
+import { subscribeFlows, useLive } from '@/store/live';
 
 const MAX_DEPTH = 4;
 
@@ -139,7 +140,8 @@ function Node({ value, onChange, onRemove, depth, ctx, root }: {
               </span>
             )}>
               <span className="cond-values-wrap">
-                <ValuesInput values={inner.values} placeholder={info.placeholder} onChange={(v) => setInner({ ...inner, values: v })} />
+                <ValuesInput values={inner.values} placeholder={info.placeholder} onChange={(v) => setInner({ ...inner, values: v })}
+                  parse={info.input === 'app' ? parseAppValues : parseValues} />
               </span>
             </HoverTip>
   );
@@ -160,6 +162,8 @@ function Node({ value, onChange, onRemove, depth, ctx, root }: {
           ? <PlacePicker values={inner.values} onChange={(v) => setInner({ ...inner, values: v })} fallback={textInput} />
           : info.input === 'text'
           ? textInput
+          : info.input === 'app'
+          ? <div className="cond-app">{textInput}<SeenApps values={inner.values} onAdd={(v) => setInner({ ...inner, values: [...inner.values, v] })} /></div>
           : (
             <MultiSelect testId="cond-multi"
               options={(info.choices || []).map((c) => ({ value: c, label: c.toUpperCase() }))}
@@ -176,13 +180,39 @@ function Node({ value, onChange, onRemove, depth, ctx, root }: {
 }
 
 /** Free-text values; the typed text is kept while editing. */
-function ValuesInput({ values, placeholder, onChange }: { values: string[]; placeholder?: string; onChange: (v: string[]) => void }) {
+function ValuesInput({ values, placeholder, onChange, parse = parseValues }: {
+  values: string[]; placeholder?: string; onChange: (v: string[]) => void; parse?: (s: string) => string[];
+}) {
   const [text, setText] = useState(values.join(', '));
   useEffect(() => {
-    if (parseValues(text).join(',') !== values.join(',')) setText(values.join(', '));
+    if (parse(text).join(',') !== values.join(',')) setText(values.join(', '));
   }, [values.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Input value={text} placeholder={placeholder} data-testid="cond-values"
-      onChange={(e) => { setText(e.target.value); onChange(parseValues(e.target.value)); }} />
+      onChange={(e) => { setText(e.target.value); onChange(parse(e.target.value)); }} />
+  );
+}
+
+/** The programs seen in this device's connections, to add one as a value. */
+function SeenApps({ values, onAdd }: { values: string[]; onAdd: (v: string) => void }) {
+  const { t } = useTranslation();
+  useEffect(() => subscribeFlows(), []);
+  const data = useLive((s) => s.flows);
+  const apps = useMemo(() => {
+    // one entry per program name (any case), as the connections show it
+    const seen = new Map<string, string>();
+    for (const f of [...(data?.live ?? []), ...(data?.recent ?? [])]) {
+      const name = f.process?.replace(/\.exe$/i, '');
+      if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+    }
+    const have = new Set(values.map((v) => v.toLowerCase()));
+    return [...seen.entries()].filter(([key]) => !have.has(key)).map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b));
+  }, [data, values]);
+  if (!apps.length) return null;
+  return (
+    <Select className="cond-app-pick" value="" placeholder={t('policy.app.pick')} searchable testId="cond-app-pick"
+      onChange={(e) => e.target.value && onAdd(e.target.value)}
+      options={apps.map((name) => ({ value: name, label: name }))} />
   );
 }

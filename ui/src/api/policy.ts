@@ -5,7 +5,9 @@ import type { QualityTuning } from './quality';
 
 export type CondField =
   | 'src_kind' | 'user' | 'src_node' | 'src_ip' | 'src_port' | 'in_iface' | 'src_mac'
-  | 'proto' | 'dst_ip' | 'dst_port' | 'dst_domain' | 'dst_geo' | 'dst_asn';
+  | 'proto' | 'dst_ip' | 'dst_port' | 'dst_domain' | 'dst_geo' | 'dst_asn'
+  /** this device's own field: the program that opened the connection */
+  | 'app';
 
 export type Cond =
   | { type: 'all' | 'any'; items: Cond[] }

@@ -11,7 +11,7 @@ export function newSetId(kind: SetKind): string {
   return (kind === 'policy' ? 'ps_' : 'cs_') + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export type ValueInput = 'text' | 'choice' | 'place';
+export type ValueInput = 'text' | 'choice' | 'place' | 'app';
 
 export interface FieldInfo {
   field: CondField;
@@ -42,6 +42,12 @@ export const PROTOS = ['tcp', 'udp', 'icmp'];
 
 /** Fields of a connection this device decides on, in the order the editor offers them. */
 export const FIELDS: FieldInfo[] = [
+  { field: 'app', input: 'app', placeholder: 'chrome, C:\\Program Files\\App\\', syntax: [
+    { ex: 'chrome', key: 'policy.syntax.appName' },
+    { ex: 'C:\\Program Files\\App\\app.exe', key: 'policy.syntax.appPath' },
+    { ex: '/Applications/App.app/', key: 'policy.syntax.appFolder' },
+    { ex: 'chrom*', key: 'policy.syntax.appGlob' },
+  ] },
   { field: 'src_ip', input: 'text', placeholder: '192.0.2.0/24', syntax: IP_SYNTAX },
   { field: 'src_port', input: 'text', placeholder: '1024-65535', syntax: PORT_SYNTAX },
   { field: 'proto', input: 'choice', choices: PROTOS },
@@ -76,6 +82,9 @@ export const fieldInfo = (f: CondField): FieldInfo =>
 
 /** Values typed as one line: split on commas, spaces and new lines. */
 export const parseValues = (s: string) => s.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean);
+
+/** App values: split on commas and new lines only (paths have spaces). */
+export const parseAppValues = (s: string) => s.split(/[,\n]+/).map((v) => v.trim()).filter(Boolean);
 
 /** One-line description of a condition, for lists and collapsed rows. */
 export function describeCond(c: Cond | undefined, t: TFunction, names: { cond: Map<string, string> }): string {

@@ -152,3 +152,7 @@
 .flow-unusable{color:var(--red)}
 /* a card titled by an editable name (a set on the page) gives the name the header's room */
 .hy-card-title:has(>.hy-etitle){flex:1 1 auto;min-width:0;font-size:17px;color:var(--text);text-transform:none;letter-spacing:0}
+
+/* app values: the typed list, then a pick of the programs seen */
+.cond-app{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cond-app>.cond-app-pick{align-self:flex-start;width:180px;max-width:100%}

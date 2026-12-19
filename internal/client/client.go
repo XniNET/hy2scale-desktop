@@ -180,6 +180,7 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 		Logf:      opts.Logf,
 
 		PortmapDescription: opts.PortmapDescription,
+		HostValues:         c.hostValues,
 	})
 	if err != nil {
 		return nil, err

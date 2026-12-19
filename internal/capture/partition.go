@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -128,7 +129,10 @@ func (c *collector) leaf(field string, values []string) {
 			}
 		}
 	default:
-		if !modeled[field] && knownField(field) && c.unmodeled == "" {
+		// A host field (the app that opened a flow) is known only when the
+		// flow is there: any destination may match, so nothing can be left
+		// out of the capture.
+		if !modeled[field] && (knownField(field) || slices.Contains(policy.HostFields(), field)) && c.unmodeled == "" {
 			c.unmodeled = "field " + field
 		}
 		// Fixed fields (src_kind, user, ...), proto (four fixed classes),

@@ -1,10 +1,12 @@
 package client
 
 import (
+	"context"
 	"net/netip"
 	"sync"
 	"time"
 
+	"github.com/xninet/hy2scale-desktop/internal/engine"
 	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
@@ -28,6 +30,41 @@ type processLookup struct {
 	mu      sync.Mutex
 	cache   map[processKey]processResult
 	pending int
+}
+
+// hostValues gives the engine a flow's values of a host field: for the app
+// field, the program that opened it (looked up now, at most once per
+// socket within the cache's life). Only a rule that uses the field asks.
+func (c *Client) hostValues(_ context.Context, f engine.Flow, field string) []string {
+	if field != engine.FieldApp {
+		return nil
+	}
+	finder, ok := c.plat.(platform.ProcessFinder)
+	if !ok || (f.Src.Addr() != TunAddr4 && f.Src.Addr() != TunAddr6) {
+		return nil
+	}
+	key := processKey{f.Network, f.Src, f.Dst}
+	if f.Network == "udp" {
+		key.remote = netip.AddrPort{}
+	}
+	lookup := &c.processes
+	lookup.mu.Lock()
+	hit, found := lookup.cache[key]
+	lookup.mu.Unlock()
+	if !found || !time.Now().Before(hit.expires) {
+		process, ok := finder.FindProcess(f.Network, f.Src, f.Dst)
+		if !ok {
+			return nil
+		}
+		hit = processResult{process, time.Now().Add(processCacheTTL)}
+		lookup.mu.Lock()
+		if lookup.cache == nil || len(lookup.cache) >= processCacheMax {
+			lookup.cache = make(map[processKey]processResult)
+		}
+		lookup.cache[key] = hit
+		lookup.mu.Unlock()
+	}
+	return engine.AppValues(hit.process.Name, hit.process.Path)
 }
 
 func (c *Client) findFlowProcess(id uint64, network string, local, remote netip.AddrPort) {
