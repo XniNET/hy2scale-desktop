@@ -2,6 +2,7 @@ package client
 
 import (
 	"net/netip"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -71,6 +72,28 @@ func (h *hostRoutes) wanted() []netip.Prefix {
 		out = append(out, netip.PrefixFrom(a, a.BitLen()))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Addr().Less(out[j].Addr()) })
+	return out
+}
+
+// coveredBy reports whether every address is inside one of prefixes.
+func coveredBy(prefixes []netip.Prefix, addrs []netip.Addr) bool {
+	for _, a := range addrs {
+		a = a.Unmap()
+		if !slices.ContainsFunc(prefixes, func(p netip.Prefix) bool { return p.Contains(a) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// uncovered leaves out the host routes inside one of prefixes.
+func uncovered(hosts, prefixes []netip.Prefix) []netip.Prefix {
+	out := hosts[:0:0]
+	for _, h := range hosts {
+		if !coveredBy(prefixes, []netip.Addr{h.Addr()}) {
+			out = append(out, h)
+		}
+	}
 	return out
 }
 

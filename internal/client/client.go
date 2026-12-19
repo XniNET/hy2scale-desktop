@@ -324,9 +324,14 @@ func (c *Client) wantLocked() platform.Config {
 }
 
 func (c *Client) ruleRoutesLocked() []netip.Prefix {
-	routes := slices.Clone(c.set.Load().Prefixes)
+	set := c.set.Load().Prefixes
+	routes := slices.Clone(set)
 	routes = append(routes, c.extra...)
-	routes = append(routes, c.hosts.wanted()...)
+	// a host inside the capture set's own prefixes needs no route (nor
+	// guard filter) of its own: each change makes Windows authorize every
+	// connection again, and with rules that capture everything every new
+	// name would change them
+	routes = append(routes, uncovered(c.hosts.wanted(), set)...)
 	routes = append(routes, c.dohRoutes()...)
 	if manager := c.overlay.Load(); manager != nil {
 		routes = append(routes, overlayExitRoutes(manager)...)
@@ -433,6 +438,10 @@ func (c *Client) onAnswer(ctx context.Context, name string, addrs []netip.Addr, 
 	}
 	if !c.hosts.add(addrs, ttl) && (c.guard == nil || c.guardInstalled) {
 		return nil // every address already installed
+	}
+	if coveredBy(c.set.Load().Prefixes, addrs) && (c.guard == nil || c.guardInstalled) {
+		c.hosts.confirm(addrs) // already captured (and guarded) by the set
+		return nil
 	}
 	if err := c.applyLocked("dns", false); err != nil {
 		return fmt.Errorf("host routes for %s: %w", name, err)
@@ -725,11 +734,12 @@ func (c *Client) UplinkDNS() []string { return *c.uplinkDNS.Load() }
 // Analyzer exposes the capture analysis of the policy in effect.
 func (c *Client) Analyzer() *capture.Analyzer { return c.an.Load() }
 
-// HostRoutes lists the host routes installed for DNS answers.
+// HostRoutes lists the host routes installed for DNS answers (not those
+// the capture set's prefixes cover).
 func (c *Client) HostRoutes() []netip.Prefix {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.hosts.wanted()
+	return uncovered(c.hosts.wanted(), c.set.Load().Prefixes)
 }
 
 // stop releases the system state and forgets the TUN. Safe to call after
