@@ -219,6 +219,9 @@ jobs:
           set -eu
           DL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           link() { printf '[%s](%s/%s)' "$1" "$DL" "$2"; }
+          # "@word" in a commit message would mention (and list as a
+          # contributor) whoever has that GitHub name: shown as code instead
+          nomention() { sed -E 's/(^|[^`[:alnum:]])@([[:alnum:]][[:alnum:]-]*)/\1`@\2`/g'; }
           {
             echo "## hy2scale ${VERSION}"
             echo
@@ -230,7 +233,7 @@ jobs:
             if [ -s notes/highlights.md ]; then
               echo "### Highlights"
               echo
-              cat notes/highlights.md
+              nomention < notes/highlights.md
               echo
               echo "<sub>Summarised by an AI model from the changes below.</sub>"
               echo
@@ -239,11 +242,11 @@ jobs:
             if [ -n "$PREV" ]; then
               echo "<summary>Changes since ${PREV}</summary>"
               echo
-              git log "refs/tags/${PREV}..refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges
+              git log "refs/tags/${PREV}..refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges | nomention
             else
               echo "<summary>All changes</summary>"
               echo
-              git log "refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges
+              git log "refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges | nomention
             fi
             echo
             echo
