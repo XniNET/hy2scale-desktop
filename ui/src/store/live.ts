@@ -7,6 +7,7 @@ import type { ConfigDoc, Flows, LiveEvent, LogEntry, Status, Tree } from '@/api'
 import { getLogs, getTraffic } from '@/api';
 import { queryClient } from '@/queryClient';
 import { TrafficHistory } from './traffic';
+import { LogFeed } from './logFeed';
 
 const LOG_MAX = 2000;
 
@@ -42,25 +43,19 @@ export const useLive = create<LiveState>(() => ({
 
 let es: EventSource | null = null;
 let flowSubs = 0;
-let lastLogSeq = 0;
+const logFeed = new LogFeed(LOG_MAX);
 let primed = false;
 
 export const trafficHistory = new TrafficHistory();
 
 function addLogs(entries: LogEntry[]) {
-  const fresh = entries.filter((e) => e.seq > lastLogSeq);
-  if (!fresh.length) return;
-  lastLogSeq = fresh[fresh.length - 1].seq;
-  useLive.setState((s) => {
-    const logs = s.logs.concat(fresh);
-    return { logs: logs.length > LOG_MAX ? logs.slice(logs.length - LOG_MAX) : logs };
-  });
+  if (logFeed.add(entries)) useLive.setState({ logs: logFeed.lines });
 }
 
 /** Fetches what the stream does not replay: the log so far and the traffic history. */
 async function prime() {
   try {
-    const [logs, traffic] = await Promise.all([getLogs(lastLogSeq), getTraffic()]);
+    const [logs, traffic] = await Promise.all([getLogs(logFeed.last), getTraffic()]);
     addLogs(logs);
     trafficHistory.backfill(traffic);
     useLive.setState((s) => ({ trafficSync: s.trafficSync + 1 }));
@@ -88,6 +83,11 @@ function onEvent(ev: LiveEvent) {
       const at = Date.now();
       const { up_rate, down_rate } = ev.data.traffic;
       trafficHistory.add(Math.floor(at / 1000), up_rate, down_rate);
+      if (logFeed.daemon(ev.data.started)) {
+        // another daemon (an update, a restart): its log is its own
+        primed = false;
+        useLive.setState({ logs: [] });
+      }
       useLive.setState({ status: ev.data, connected: true, daemonDown: false, daemonError: undefined, at });
       if (first || !primed) prime();
       followConfig(ev.data.config_revision);
@@ -180,5 +180,6 @@ export function subscribeFlows(): () => void {
 
 /** Clears the log view (the daemon keeps its own). */
 export function clearLogs() {
+  logFeed.clear();
   useLive.setState({ logs: [] });
 }
