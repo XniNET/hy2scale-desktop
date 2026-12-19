@@ -225,7 +225,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		if err := relaunchInstalled(); err != nil {
 			return nil, err
 		}
-		go func() { time.Sleep(300 * time.Millisecond); s.app.Quit() }()
+		go func() { time.Sleep(300 * time.Millisecond); quitApp(s.app) }()
 		return s.Info(), nil
 	case "install-service", "update-service", "uninstall-service", "restart-service", "start-service", "allow-account":
 		s.mu.Lock()
@@ -263,7 +263,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		if name == "uninstall-service" && runsInstalled() {
 			// the installed app is gone with the service
-			go func() { time.Sleep(300 * time.Millisecond); s.app.Quit() }()
+			go func() { time.Sleep(300 * time.Millisecond); quitApp(s.app) }()
 		}
 		if name != "uninstall-service" {
 			// the command succeeded; the daemon takes a moment to
@@ -306,13 +306,13 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		return nil, nil
 	case "hide":
 		if s.uninstalling { // the uninstall window closes for good
-			go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
+			go func() { time.Sleep(100 * time.Millisecond); quitApp(s.app) }()
 			return nil, nil
 		}
-		s.win.Hide()
+		s.hideWindow()
 		return nil, nil
 	case "quit":
-		go func() { time.Sleep(100 * time.Millisecond); s.app.Quit() }()
+		go func() { time.Sleep(100 * time.Millisecond); quitApp(s.app) }()
 		return nil, nil
 	case "focus-app":
 		// the keyboard back to the app's page (a site's native web view,
@@ -335,6 +335,7 @@ func (s *shell) showWindow() {
 	if s.win == nil {
 		return
 	}
+	setDockShown(true)
 	s.win.Show()
 	s.win.UnMinimise()
 	s.win.Focus()

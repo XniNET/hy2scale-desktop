@@ -77,6 +77,9 @@ func main() {
 			AdditionalData:         instanceData(),
 		},
 		OnShutdown: cancel,
+		// macOS: the Dock's Quit and Command-Q put the window away; the
+		// tray's Quit quits (quitApp)
+		ShouldQuit: sh.shouldQuit,
 	})
 	sh.app = app
 
@@ -121,11 +124,22 @@ func main() {
 			keep.changed(winSize{w, h})
 		}
 	})
-	// Closing the window keeps the app (and the tray) running.
+	// Closing the window keeps the app (and the tray) running; on macOS
+	// the Dock icon goes with the window.
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		win.Hide()
+		sh.hideWindow()
 		e.Cancel()
 	})
+	// macOS: opening the app again (Finder, Spotlight) shows the window
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		sh.showWindow()
+	})
+	// started at login: only the menu bar icon
+	if startHidden() {
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			setDockShown(false)
+		})
+	}
 
 	tray := app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
@@ -214,7 +228,7 @@ func newTrayMenu(app *application.App, sh *shell) *trayMenu {
 	t.toggle = t.menu.Add(tr("connect")).OnClick(func(*application.Context) { t.flip() })
 	t.open = t.menu.Add(tr("open")).OnClick(func(*application.Context) { sh.showWindow() })
 	t.menu.AddSeparator()
-	t.quit = t.menu.Add(tr("quit")).OnClick(func(*application.Context) { app.Quit() })
+	t.quit = t.menu.Add(tr("quit")).OnClick(func(*application.Context) { quitApp(app) })
 	return t
 }
 

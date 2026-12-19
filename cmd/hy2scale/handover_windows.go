@@ -36,7 +36,7 @@ func (s *shell) secondInstance(d application.SecondInstanceData) {
 		s.showWindow()
 		return
 	}
-	go func() { time.Sleep(200 * time.Millisecond); s.app.Quit() }()
+	go func() { time.Sleep(200 * time.Millisecond); quitApp(s.app) }()
 }
 
 // keepInstalled: the newer copy is not installed after all; the installed
@@ -45,7 +45,7 @@ func (s *shell) keepInstalled() error {
 	if err := relaunchInstalled(); err != nil {
 		return err
 	}
-	go func() { time.Sleep(200 * time.Millisecond); s.app.Quit() }()
+	go func() { time.Sleep(200 * time.Millisecond); quitApp(s.app) }()
 	return nil
 }
 
