@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"net"
 	"net/netip"
 	"slices"
 )
@@ -20,6 +21,50 @@ type HostReader interface {
 // wider routes, so the capture guard leaves them alone.
 type OnLinkReader interface {
 	OnLink() ([]netip.Prefix, error)
+}
+
+// ConnectedNetworks lists the networks of the host's interface addresses
+// (the LANs it sits on), leaving out the interfaces own reports (this
+// process's Tuns), loopback, link-local addresses and single-address
+// (point-to-point) ones. A wide route another VPN puts on its interface
+// is not among them: only the network around an address of an interface.
+func ConnectedNetworks(own func(index int) bool) ([]netip.Prefix, error) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, ifi := range ifs {
+		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagLoopback != 0 || own(ifi.Index) {
+			continue
+		}
+		addrs, err := ifi.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			p, err := netip.ParsePrefix(n.String())
+			if err != nil {
+				continue
+			}
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
+			if p.IsSingleIP() || p.Bits() == 0 || p.Addr().IsLinkLocalUnicast() || p.Addr().IsLoopback() {
+				continue
+			}
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b netip.Prefix) int {
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c
+		}
+		return a.Bits() - b.Bits()
+	})
+	return slices.Compact(out), nil
 }
 
 // HostNetworks are the networks the host reaches through its own

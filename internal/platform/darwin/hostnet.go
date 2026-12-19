@@ -3,8 +3,19 @@
 package darwin
 
 import (
+	"net/netip"
+
 	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
+
+// OnLink lists the networks of the other interfaces' addresses: the capture
+// guard leaves them alone (their routes keep that traffic off the Tun).
+func (p *darwinPlatform) OnLink() ([]netip.Prefix, error) {
+	return platform.ConnectedNetworks(func(index int) bool {
+		_, own := p.tuns.Load(index)
+		return own
+	})
+}
 
 // HostNetworks reads every route not on a Tun opened here: its destination
 // (cloned and link-layer entries left out) and its gateway when that is an
