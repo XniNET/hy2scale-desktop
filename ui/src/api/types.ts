@@ -569,7 +569,7 @@ export interface ClientNetwork {
   allow_relay: boolean;
   derp: string[];
   exit: ClientNetworkExit | null;
-  state: 'off' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
+  state: 'off' | 'offline' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
   departure?: ClientMembershipEvent;
   reason?: string;
   /** as an exit, members may also reach this host's own networks (its LAN) */

@@ -646,12 +646,18 @@ func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 			}
 		}
 	}
-	if connected == 0 || old < connected {
+	// with no gateway at all there is no node to serve the room either
+	reason := "no_room_node"
+	switch {
+	case connected > 0 && old == connected:
+		reason = "gateway_too_old"
+	case connected > 0:
 		return
 	}
 	for i := range items {
-		if items[i].Enabled && items[i].State == "waiting_for_room" && items[i].Reason == "" {
-			items[i].Reason = "gateway_too_old"
+		waiting := items[i].State == "waiting_for_room" || items[i].State == "no_derp"
+		if items[i].Enabled && waiting && items[i].Reason == "" {
+			items[i].Reason = reason
 		}
 	}
 }

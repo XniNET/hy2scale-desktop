@@ -5,12 +5,13 @@ import { EditableTitle,
   Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Tabs, Textarea, Toggle, useConfirm, useToast,
 } from '@hy2scale/ui';
 import {
-  createNetwork, createNetworkInvite, forgetNetworkMember, joinNetwork, leaveNetwork, patchNetwork, removeNetworkMember,
+  connect, createNetwork, createNetworkInvite, forgetNetworkMember, joinNetwork, leaveNetwork, patchNetwork, removeNetworkMember,
   setNetworkMemberRole, transferNetwork,
   type ClientMember, type ClientNetwork, type ClientNetworkPatch, type InviteExpiry,
 } from '@/api';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PathHops } from '@/components/flows/FlowCells';
+import { useLive } from '@/store/live';
 
 /** How a member is reached. */
 export function MemberPath({ m }: { m: ClientMember }) {
@@ -241,11 +242,16 @@ export function NetworkTitle({ n }: { n: ClientNetwork }) {
   const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed' || n.state === 'left' || n.state === 'removed';
   // on but kept off this host: its range overlaps one the host uses
   const host = n.enabled && !blocked && !!n.host_conflict;
-  const status = host ? t('net.state.host_conflict') : n.state === 'waiting_for_room' && n.reason
-    ? t(`net.state.${n.reason}`, { defaultValue: t('net.state.waiting_for_room') })
-    : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
+  // on, but the main switch keeps every network offline (a join waits too)
+  const running = useLive((s) => { const st = s.status?.state.state; return st === 'on' || st === 'connecting'; });
+  const switchOff = n.enabled && !blocked && n.state === 'offline' && !running;
+  const status = host ? t('net.state.host_conflict') : switchOff ? t('net.state.switch_off')
+    : (n.state === 'waiting_for_room' || n.state === 'no_derp') && n.reason
+      ? t(`net.state.${n.reason}`, { defaultValue: t(`net.state.${n.state}`) })
+      : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
   return <span className="net-title">{n.name}
-    <Badge variant={host ? 'orange' : n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={host ? n.host_conflict : n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge></span>;
+    <Badge variant={host ? 'orange' : n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={host ? n.host_conflict : n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge>
+    {switchOff && <Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); void connect(); }}>{t('net.switchOn')}</Button>}</span>;
 }
 
 export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => void; a: NetworkActions }) {
