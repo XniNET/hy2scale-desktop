@@ -296,7 +296,7 @@ jobs:
             echo "## hy2scale ${VERSION}"
             echo
             echo "- **Windows** (x64, portable): $(link "hy2scale-${VERSION}-windows-amd64-portable.exe" "hy2scale-${VERSION}-windows-amd64-portable.exe"), run as it is or installed from the app"
-            echo "- **macOS**: $(link "Apple silicon" "hy2scale-${VERSION}-macos-arm64.dmg") · $(link Intel "hy2scale-${VERSION}-macos-amd64.dmg"); drag hy2scale to Applications. The app is not signed yet: open it from the context menu the first time"
+            echo "- **macOS**: $(link "Apple silicon" "hy2scale-${VERSION}-macos-arm64.dmg") · $(link Intel "hy2scale-${VERSION}-macos-amd64.dmg"); drag hy2scale to Applications. The app is not signed by a registered developer yet: the first time, allow it in System Settings › Privacy & Security (Open Anyway)"
             echo
             echo "$(link Checksums checksums-sha256.txt)"
             echo

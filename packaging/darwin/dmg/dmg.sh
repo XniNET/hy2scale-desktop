@@ -13,6 +13,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/src"
 cp -R "$app" "$work/src/"
+# Seal the whole bundle with an ad-hoc signature: the Go linker signs only
+# each executable, and on Apple silicon a downloaded bundle without a seal
+# is reported as damaged. Sealed, it is an app of an unidentified
+# developer, which Privacy & Security lets the user open. (A Developer ID
+# signature and notarization would remove the prompt.)
+bundle="$work/src/$(basename "$app")"
+codesign --force --deep --sign - "$bundle"
+codesign --verify --deep --strict "$bundle"
 # one picture for both densities (the @2x one on Retina screens)
 tiffutil -cathidpicheck "$here/background.png" "$here/background@2x.png" -out "$work/background.tiff" >/dev/null
 rm -f "$out"
