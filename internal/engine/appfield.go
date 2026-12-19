@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
@@ -89,6 +90,11 @@ func MatchApp(v, got string) bool {
 		if !strings.Contains(got, "/") {
 			return false
 		}
+		// a macOS app bundle (as the file picker gives it) is the folder of
+		// the programs inside it
+		if strings.HasSuffix(v, ".app") {
+			v += "/"
+		}
 		if strings.HasSuffix(v, "/") {
 			return strings.HasPrefix(got, v) || globMatch(v+"*", got)
 		}
@@ -122,6 +128,58 @@ func AppValues(name, file string) []string {
 		}
 	}
 	return out
+}
+
+// UsesApp reports whether a rule of c (the default group or any other, in
+// nested flows too) names value on the app field.
+func (c *Config) UsesApp(value string) bool {
+	var inCond func(x *policy.Condition) bool
+	inCond = func(x *policy.Condition) bool {
+		if x == nil {
+			return false
+		}
+		switch x.Type {
+		case policy.CondAll, policy.CondAny:
+			for i := range x.Items {
+				if inCond(&x.Items[i]) {
+					return true
+				}
+			}
+		case policy.CondNot:
+			return inCond(x.Item)
+		case policy.CondMatch:
+			return x.Field == FieldApp && slices.Contains(x.Values, value)
+		}
+		return false
+	}
+	var inRules func(rules []policy.Rule) bool
+	inRules = func(rules []policy.Rule) bool {
+		for _, r := range rules {
+			if inCond(r.When) || inRules(r.Then.Rules) {
+				return true
+			}
+		}
+		return false
+	}
+	inSets := func(sets ...[]policy.Set) bool {
+		for _, list := range sets {
+			for _, s := range list {
+				if inRules(s.Rules) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if p := c.Policy; p != nil && inSets(p.Conditions, p.Policies) {
+		return true
+	}
+	for _, g := range c.RuleGroups {
+		if inSets(g.Conditions, g.Policies) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsFold(list []string, s string) bool {

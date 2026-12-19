@@ -29,7 +29,8 @@ func (k *Control) appIcon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("no path"))
 		return
 	}
-	if !k.flowProcessPath(path) {
+	// only programs this device has seen or a rule names: never any file
+	if !k.flowProcessPath(path) && !k.c.Engine().Config().UsesApp(path) {
 		writeErr(w, http.StatusNotFound, errors.New("no flow from this program"))
 		return
 	}

@@ -30,7 +30,7 @@ export { Autocomplete } from './components/Autocomplete';
 export { MultiSelect } from './components/MultiSelect';
 export { CheckSelect } from './components/CheckSelect';
 export type { CheckSelectProps, CheckSelectOption } from './components/CheckSelect';
-export type { MultiSelectProps, MultiSelectOption } from './components/MultiSelect';
+export type { MultiSelectProps, MultiSelectOption, MultiSelectAction } from './components/MultiSelect';
 export type { AutocompleteProps } from './components/Autocomplete';
 export { SegmentedControl } from './components/SegmentedControl';
 export type { SegmentedControlProps, SegmentedItem } from './components/SegmentedControl';

@@ -198,6 +198,8 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		return nil, nil
 	case "save-file":
 		return s.saveFile(args)
+	case "pick-app":
+		return s.pickApp(args)
 	case "open-file":
 		return s.openFile(args)
 	case "keep-installed":

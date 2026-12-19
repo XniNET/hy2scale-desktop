@@ -58,6 +58,33 @@ func (s *shell) saveFile(args json.RawMessage) (any, error) {
 	return map[string]any{"path": path}, nil
 }
 
+// pickApp asks for a program (an .exe on Windows, an app bundle on macOS)
+// for a rule by app, and gives its path; nothing is read.
+func (s *shell) pickApp(args json.RawMessage) (any, error) {
+	var a struct {
+		Title string `json:"title"`
+	}
+	_ = json.Unmarshal(args, &a)
+	d := s.app.Dialog.OpenFile().CanChooseFiles(true).SetTitle(a.Title)
+	if s.win != nil {
+		d.AttachToWindow(s.win)
+	}
+	for _, f := range appFilters() {
+		d.AddFilter(f.Name, f.Pattern)
+	}
+	if dir := appsDir(); dir != "" {
+		d.SetDirectory(dir)
+	}
+	path, err := d.PromptForSingleSelection()
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return map[string]any{"cancelled": true}, nil
+	}
+	return map[string]any{"path": filepath.Clean(path)}, nil
+}
+
 // openFile asks for a file and reads it (text, at most maxOpen bytes).
 func (s *shell) openFile(args json.RawMessage) (any, error) {
 	var a struct {

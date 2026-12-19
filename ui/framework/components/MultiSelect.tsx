@@ -23,8 +23,20 @@ export interface MultiSelectOption {
   disabled?: boolean;
 }
 
+/** An entry at the top of the list that does something instead of being chosen (choose a file). */
+export interface MultiSelectAction {
+  key: string;
+  label: string;
+  icon?: React.ReactNode;
+  onClick: () => void;
+}
+
 export interface MultiSelectProps {
   options: MultiSelectOption[];
+  /** Entries above the options; a click runs one and closes the list. */
+  actions?: MultiSelectAction[];
+  /** Each option's detail on a line of its own under its label (long details: paths). */
+  detailBelow?: boolean;
   value: string[];
   onChange: (value: string[]) => void;
   /** Shown when nothing is selected. */
@@ -45,7 +57,7 @@ const MAX_HEIGHT = 300;
  * options stay selected and show as tags.
  */
 export function MultiSelect({
-  options, value, onChange, placeholder, disabled, className, searchable = true, testId,
+  options, actions, detailBelow, value, onChange, placeholder, disabled, className, searchable = true, testId,
 }: MultiSelectProps) {
   const L = useUiLabels();
   const [open, setOpen] = useState(false);
@@ -164,14 +176,28 @@ export function MultiSelect({
                 </div>
               )}
               <div className="hy-multi-list" role="listbox" aria-multiselectable>
+                {!q && actions?.map((a) => (
+                  <button key={a.key} type="button" className="hy-multi-item hy-multi-action" data-testid={testId ? `${testId}-${a.key}` : undefined}
+                    onClick={() => { setOpen(false); a.onClick(); }}>
+                    {a.icon}
+                    <span className="hy-multi-item-label">{a.label}</span>
+                  </button>
+                ))}
                 {shown.length === 0 && <div className="hy-multi-empty">{L.noResults}</div>}
                 {shown.map((o) => (
-                  <label key={o.value} className={clsx('hy-multi-item', selected.has(o.value) && 'on', o.disabled && 'disabled')}>
+                  <label key={o.value} className={clsx('hy-multi-item', selected.has(o.value) && 'on', o.disabled && 'disabled', detailBelow && o.detail && 'stacked')}>
                     <input type="checkbox" checked={selected.has(o.value)} disabled={o.disabled} onChange={() => toggle(o.value)} />
                     {!q && <OptionTreeLines tree={o.tree} />}
                     {o.icon}
-                    <span className="hy-multi-item-label">{o.label}</span>
-                    {o.detail && <span className="hy-multi-item-detail">{o.detail}</span>}
+                    {detailBelow && o.detail ? (
+                      <span className="hy-multi-item-text">
+                        <span className="hy-multi-item-label">{o.label}</span>
+                        <span className="hy-multi-item-detail">{o.detail}</span>
+                      </span>
+                    ) : <>
+                      <span className="hy-multi-item-label">{o.label}</span>
+                      {o.detail && <span className="hy-multi-item-detail">{o.detail}</span>}
+                    </>}
                   </label>
                 ))}
               </div>

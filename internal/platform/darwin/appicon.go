@@ -33,7 +33,8 @@ func (*darwinPlatform) AppIcon(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("appicon: path is not absolute")
 	}
-	for dir := filepath.Dir(filepath.Clean(path)); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
+	// path itself may be the bundle (an app chosen for a rule)
+	for dir := filepath.Clean(path); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
 		if !strings.HasSuffix(dir, ".app") {
 			continue
 		}
