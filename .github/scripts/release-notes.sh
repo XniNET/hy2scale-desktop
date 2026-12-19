@@ -21,7 +21,13 @@ warn() { echo "::warning::release notes: $*"; exit 0; }
 [ -n "${RELEASE_AI_KEY:-}" ] && [ -n "${RELEASE_AI_BASE_URL:-}" ] || { echo "release notes: not configured"; exit 0; }
 BASE="${RELEASE_AI_BASE_URL%/}"
 # The API's address stays private (the log of a public repository is
-# public): nothing here prints it, and curl runs without its own messages.
+# public): nothing here prints it, curl runs without its own messages, and
+# what is derived from the secrets (which the runner masks as they are) is
+# masked as well: the address without its last slash and its host.
+HOST="$(printf '%s' "$BASE" | sed -E 's#^[A-Za-z]+://##; s#[/:?].*$##')"
+mask() { printf '::%s-%s::%s\n' add mask "$1"; } # the runner's add-mask command
+mask "$BASE"
+[ -z "$HOST" ] || mask "$HOST"
 
 RANGE="$2"
 [ -n "$1" ] && RANGE="$1..$2"
