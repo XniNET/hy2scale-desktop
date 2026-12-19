@@ -590,6 +590,9 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 			f := c.eng.GlobalFamilies()
 			return f.V4, f.V6
 		},
+		// under the rules, an address the rules send to an exit without
+		// its family is not given out
+		KeepAddr: c.eng.AnswerCarried,
 		OnAnswer: func(name string, addrs []netip.Addr, ttl time.Duration) error {
 			return c.onAnswer(ctx, name, addrs, ttl)
 		},

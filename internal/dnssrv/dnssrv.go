@@ -39,6 +39,10 @@ type Server struct {
 	// (so the application uses the other family rather than fail), and so
 	// does an HTTPS record, whose address hints would bring it back.
 	Families func() (v4, v6 bool)
+	// KeepAddr (optional) decides each A and AAAA record of an answer for
+	// name: a false one is left out of the answer (an address the way out
+	// cannot reach in its family; the application then uses the others).
+	KeepAddr func(ctx context.Context, name string, addr netip.Addr) bool
 }
 
 // typeHTTPS is the HTTPS record (RFC 9460), which carries address hints.
@@ -107,6 +111,13 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 	var m dnsmessage.Message
 	if err := m.Unpack(resp); err != nil || !answers(q, m) {
 		return failure(q, dnsmessage.RCodeServerFailure), nil
+	}
+	if s.KeepAddr != nil && m.RCode == dnsmessage.RCodeSuccess {
+		if kept, changed := s.keepAddrs(ctx, m); changed {
+			if b, err := kept.Pack(); err == nil {
+				m, resp = kept, b
+			}
+		}
 	}
 	if s.OnAnswer != nil && m.RCode == dnsmessage.RCodeSuccess {
 		name := normalize(q.Questions[0].Name.String())
@@ -185,6 +196,30 @@ func truncated(resp []byte) bool {
 
 // addresses collects the A / AAAA records reachable from qname along the
 // answer's CNAME chain, with the smallest TTL of the records used.
+// keepAddrs leaves out of m the A and AAAA records KeepAddr refuses, each
+// decided for the name asked; changed reports whether any was.
+func (s *Server) keepAddrs(ctx context.Context, m dnsmessage.Message) (dnsmessage.Message, bool) {
+	name := normalize(m.Questions[0].Name.String())
+	var answers []dnsmessage.Resource
+	changed := false
+	for _, a := range m.Answers {
+		var addr netip.Addr
+		switch r := a.Body.(type) {
+		case *dnsmessage.AResource:
+			addr = netip.AddrFrom4(r.A)
+		case *dnsmessage.AAAAResource:
+			addr = netip.AddrFrom16(r.AAAA).Unmap()
+		}
+		if addr.IsValid() && !s.KeepAddr(ctx, name, addr) {
+			changed = true
+			continue
+		}
+		answers = append(answers, a)
+	}
+	m.Answers = answers
+	return m, changed
+}
+
 func addresses(m dnsmessage.Message, qname dnsmessage.Name) ([]netip.Addr, time.Duration) {
 	names := map[string]bool{normalize(qname.String()): true}
 	var ttl uint32

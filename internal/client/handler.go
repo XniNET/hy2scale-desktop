@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -262,7 +263,9 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		return
 	}
 	if err != nil {
-		if deny, reject := engine.IsDeny(err); deny && reject {
+		// a reject, or an exit without the address's family: unreachable,
+		// so the application tries another address (QUIC: TCP) at once
+		if deny, reject := engine.IsDeny(err); deny && reject || errors.Is(err, engine.ErrNoFamily) {
 			h.stack.Unreachable(src, dst, 17)
 		}
 		return // dropped, or unreachable

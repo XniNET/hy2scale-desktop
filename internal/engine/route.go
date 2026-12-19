@@ -85,6 +85,9 @@ func globalDecision(cfg *Config) policy.Decision {
 }
 
 func (e *Engine) dialExit(ctx context.Context, decision policy.Decision, network, target string, sourcePort uint16) (net.Conn, []string, error) {
+	if err := e.familyRefused(decision, target); err != nil {
+		return nil, nil, err
+	}
 	dial := func(single policy.Decision) (net.Conn, []string, error) {
 		if overlay.IsMemberPath(single.Terminal.Paths[0]) {
 			path := single.Terminal.Paths[0]
@@ -197,6 +200,11 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 		case policy.TermExit:
 			if overlay.IsMemberPath(d.Terminal.Paths[0]) {
 				return exit.Route{}, nil
+			}
+			// an address (no name sniffed) the exit cannot reach in its
+			// family: refused now, not after the exit's own attempt
+			if err := e.familyRefused(d, addr); err != nil {
+				return exit.Route{}, err
 			}
 			return routeOf(d), nil
 		}
