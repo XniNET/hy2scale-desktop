@@ -34,8 +34,12 @@ RANGE="$2"
 LOG="$(git log "$RANGE" --no-merges --format='- %s%n%b' | grep -v '^[[:space:]]*$' | head -c 60000)"
 [ -n "$LOG" ] || { echo "release notes: no commits"; exit 0; }
 
-MODELS="$(curl -fs --max-time 30 -H "Authorization: Bearer ${RELEASE_AI_KEY}" "${BASE}/models")" \
-  || warn "could not list the models"
+# on failure only curl's exit code and the HTTP status are told
+MODELS="$(curl -s --max-time 30 -w '\n%{http_code}' -H "Authorization: Bearer ${RELEASE_AI_KEY}" "${BASE}/models")"
+RC=$?
+CODE="$(printf '%s' "$MODELS" | tail -n1)"
+MODELS="$(printf '%s' "$MODELS" | sed '$d')"
+[ "$RC" -eq 0 ] && [ "$CODE" = 200 ] || warn "could not list the models (curl exit ${RC}, HTTP ${CODE:-none})"
 IDS="$(printf '%s' "$MODELS" | jq -r '.data[].id' 2>/dev/null)"
 MODEL="$(printf '%s\n' "$IDS" | grep -i 'luna$' | sort -V | tail -n1)"
 [ -n "$MODEL" ] || MODEL="$(printf '%s\n' "$IDS" | grep -i 'luna' | sort -V | tail -n1)"
@@ -52,9 +56,12 @@ Answer with one JSON object only: {"notes": [{"kind": "new" or "fix", "en": "...
 
 BODY="$(jq -n --arg m "$MODEL" --arg s "$SYSTEM" --arg u "$LOG" \
   '{model: $m, messages: [{role: "system", content: $s}, {role: "user", content: $u}]}')"
-RESP="$(curl -fs --max-time 300 -H "Authorization: Bearer ${RELEASE_AI_KEY}" \
-  -H 'Content-Type: application/json' -d "$BODY" "${BASE}/chat/completions")" \
-  || warn "the request to ${MODEL} failed"
+RESP="$(curl -s --max-time 300 -w '\n%{http_code}' -H "Authorization: Bearer ${RELEASE_AI_KEY}" \
+  -H 'Content-Type: application/json' -d "$BODY" "${BASE}/chat/completions")"
+RC=$?
+CODE="$(printf '%s' "$RESP" | tail -n1)"
+RESP="$(printf '%s' "$RESP" | sed '$d')"
+[ "$RC" -eq 0 ] && [ "$CODE" = 200 ] || warn "the request to ${MODEL} failed (curl exit ${RC}, HTTP ${CODE:-none})"
 
 # the JSON object of the answer (a fenced block is unwrapped)
 CONTENT="$(printf '%s\n' "$RESP" | jq -r '.choices[0].message.content // empty' 2>/dev/null \

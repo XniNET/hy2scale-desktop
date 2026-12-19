@@ -1,15 +1,17 @@
 name: Release
 
-# Runs only on the code of a release tag (vX.Y.Z, or vX.Y.Z-suffix for a
-# pre-release): a tag push, or a manual run started from the tag itself
-# ("Use workflow from" = the tag). Builds the Windows and macOS packages
-# from the tag and publishes them as a GitHub release.
+# On a release tag (vX.Y.Z, or vX.Y.Z-suffix for a pre-release): builds the
+# Windows program and the macOS disk images from the tag and publishes them
+# as a GitHub release. Started by hand from a branch ("Use workflow from" =
+# the branch) it is a dry run: everything is built and kept as artifacts of
+# the run, nothing is published.
 #
 # Jobs and what they may touch:
-#   version  reads the tag and the previous one      read-only token
-#   notes    summarises the commits                  the release AI secrets
-#   build    builds the UI and the packages          read-only token
-#   release  publishes the GitHub release            contents: write
+#   version  reads the tag (or the branch) and the previous tag   read-only token
+#   notes    summarises the commits                    the release AI secrets
+#   build    builds the UI, the Windows program and the macOS apps  read-only token
+#   dmg      packs the macOS apps into disk images (macOS)          read-only token
+#   release  publishes the GitHub release (tags only)              contents: write
 on:
   push:
     tags:
@@ -27,6 +29,9 @@ env:
   # wintun.dll, embedded in the Windows program (signed by WireGuard LLC)
   WINTUN_URL: https://www.wintun.net/builds/wintun-0.14.1.zip
   WINTUN_SHA256: 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+  # create-dmg, which has Finder lay out the disk image window
+  CREATE_DMG_URL: https://github.com/create-dmg/create-dmg/archive/refs/tags/v1.3.0.tar.gz
+  CREATE_DMG_SHA256: c50d2bc97c3d6292642bac55f530d247eaf4bf65ee605f26b4caf339383e381c
 
 jobs:
   version:
@@ -36,6 +41,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      ref: ${{ steps.v.outputs.ref }}
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
       prev: ${{ steps.v.outputs.prev }}
@@ -47,31 +53,41 @@ jobs:
       - id: v
         env:
           REF_TYPE: ${{ github.ref_type }}
-          TAG: ${{ github.ref_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN: ${{ github.run_number }}
         run: |
           set -eu
-          if [ "$REF_TYPE" != tag ]; then
-            echo "::error::run this workflow from a release tag (Use workflow from: <tag>)"
-            exit 1
+          if [ "$REF_TYPE" = tag ]; then
+            TAG="$REF_NAME"
+            if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+              echo "::error::not a release tag: $TAG"
+              exit 1
+            fi
+            VERSION="${TAG#v}"
+            REF="refs/tags/$TAG"
+            # a release is compared with the previous release, a pre-release
+            # with the previous tag of any kind
+            case "$VERSION" in
+              *-*) PRE=true; PREV="$(git describe --tags --abbrev=0 "${REF}^" 2>/dev/null || true)" ;;
+              *) PRE=false; PREV="$(git describe --tags --abbrev=0 --exclude '*-*' "${REF}^" 2>/dev/null || true)" ;;
+            esac
+          else
+            # dry run: the source version without its suffix, then ci.N
+            TAG=""
+            BASE="$(sed -n 's/^var Version = "\([0-9]*\.[0-9]*\.[0-9]*\).*"$/\1/p' internal/daemon/control.go)"
+            VERSION="${BASE:-0.0.0}-ci.${RUN}"
+            REF="$(git rev-parse HEAD)"
+            PRE=true
+            PREV="$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
           fi
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-            echo "::error::not a release tag: $TAG"
-            exit 1
-          fi
-          VERSION="${TAG#v}"
-          # a release is compared with the previous release, a pre-release
-          # with the previous tag of any kind
-          case "$VERSION" in
-            *-*) PRE=true; PREV="$(git describe --tags --abbrev=0 "refs/tags/${TAG}^" 2>/dev/null || true)" ;;
-            *) PRE=false; PREV="$(git describe --tags --abbrev=0 --exclude '*-*' "refs/tags/${TAG}^" 2>/dev/null || true)" ;;
-          esac
           {
             echo "tag=$TAG"
+            echo "ref=$REF"
             echo "version=$VERSION"
             echo "prerelease=$PRE"
             echo "prev=$PREV"
           } >> "$GITHUB_OUTPUT"
-          echo "version $VERSION, pre-release $PRE, previous ${PREV:-none}"
+          echo "version $VERSION, pre-release $PRE, previous ${PREV:-none}, ${TAG:+tag $TAG}${TAG:-dry run}"
 
   # ─── What changed (the release AI secrets; never fails the release) ──
   notes:
@@ -91,12 +107,12 @@ jobs:
           RELEASE_AI_KEY: ${{ secrets.RELEASE_AI_KEY }}
           RELEASE_AI_BASE_URL: ${{ secrets.RELEASE_AI_BASE_URL }}
           PREV: ${{ needs.version.outputs.prev }}
-          TAG: ${{ needs.version.outputs.tag }}
+          REF: ${{ needs.version.outputs.ref }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           PREV_REF=""
           [ -z "$PREV" ] || PREV_REF="refs/tags/$PREV"
-          bash .github/scripts/release-notes.sh "$PREV_REF" "refs/tags/$TAG" "$VERSION" notes
+          bash .github/scripts/release-notes.sh "$PREV_REF" "$REF" "$VERSION" notes
       - name: Keep an empty result
         run: |
           mkdir -p notes
@@ -109,9 +125,9 @@ jobs:
           path: notes/
           if-no-files-found: error
 
-  # ─── Packages (no secrets) ─────────────────────────────────────────
+  # ─── Programs (no secrets) ─────────────────────────────────────────
   build:
-    name: Build packages
+    name: Build programs
     needs: [version, notes]
     runs-on: ubuntu-latest
     permissions:
@@ -155,6 +171,7 @@ jobs:
           unzip -p "$RUNNER_TEMP/wintun.zip" wintun/bin/amd64/wintun.dll > internal/wintundll/wintun.dll
           ls -l internal/wintundll/wintun.dll
 
+      # one file, run as it is (an installer would be -setup)
       - name: Windows
         run: |
           set -eux
@@ -164,32 +181,81 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" \
             -o internal/uninstaller/uninstall.exe ./cmd/hy2scale-uninstall
           GOOS=windows GOARCH=amd64 go build -trimpath -tags "embedwintun embeduninstall" \
-            -ldflags "-s -w -H windowsgui -X $V" -o "out/hy2scale-$VERSION-windows-amd64.exe" ./cmd/hy2scale
+            -ldflags "-s -w -H windowsgui -X $V" -o "out/hy2scale-$VERSION-windows-amd64-portable.exe" ./cmd/hy2scale
 
-      - name: macOS
+      # the app bundles, kept with their modes in a tar for the dmg job
+      - name: macOS apps
         run: |
           set -eux
           V="github.com/xninet/hy2scale-desktop/internal/daemon.Version=$VERSION"
+          mkdir -p apps
           for arch in amd64 arm64; do
             bin="$RUNNER_TEMP/bin-darwin-$arch"; pkg="$RUNNER_TEMP/pkg-darwin-$arch"
             mkdir -p "$bin" "$pkg"
             GOOS=darwin GOARCH=$arch go build -trimpath -tags purego -ldflags "-s -w -X $V" -o "$bin/hy2scale" ./cmd/hy2scale
             GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "-s -w -X $V" -o "$bin/hy2scaled" ./cmd/hy2scaled
             sh packaging/package.sh darwin "$bin" "$pkg" "$VERSION"
-            tar -C "$pkg" -czf "out/hy2scale-$VERSION-macos-$arch.tar.gz" hy2scale.app
+            tar -C "$pkg" -cf "apps/macos-$arch.tar" hy2scale.app
           done
-          (cd out && sha256sum -- * > checksums-sha256.txt && cat checksums-sha256.txt)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: packages
+          name: windows
+          path: out/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-apps
+          path: apps/
+          if-no-files-found: error
+
+  # ─── macOS disk images (no secrets) ───────────────────────────────
+  dmg:
+    name: macOS disk images
+    needs: [version, build]
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/darwin/dmg
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: macos-apps
+          path: apps
+      - name: create-dmg
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/create-dmg.tgz" "$CREATE_DMG_URL"
+          echo "$CREATE_DMG_SHA256  $RUNNER_TEMP/create-dmg.tgz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/create-dmg"
+          tar -xzf "$RUNNER_TEMP/create-dmg.tgz" -C "$RUNNER_TEMP/create-dmg" --strip-components 1
+      - name: Disk images
+        run: |
+          set -eux
+          mkdir -p out
+          for arch in amd64 arm64; do
+            rm -rf "$RUNNER_TEMP/app-$arch"; mkdir -p "$RUNNER_TEMP/app-$arch"
+            tar -xf "apps/macos-$arch.tar" -C "$RUNNER_TEMP/app-$arch"
+            CREATE_DMG="$RUNNER_TEMP/create-dmg/create-dmg" sh packaging/darwin/dmg/dmg.sh \
+              "$RUNNER_TEMP/app-$arch/hy2scale.app" "out/hy2scale-$VERSION-macos-$arch.dmg"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos
           path: out/
           if-no-files-found: error
 
-  # ─── GitHub release ────────────────────────────────────────────────
+  # ─── GitHub release (tags only) ───────────────────────────────────
   release:
     name: Publish release
-    needs: [version, notes, build]
+    if: github.ref_type == 'tag'
+    needs: [version, notes, build, dmg]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -206,13 +272,17 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: packages
+          pattern: "{windows,macos}"
+          merge-multiple: true
           path: release
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notes
           path: notes
+
+      - name: Checksums
+        run: (cd release && sha256sum -- * > checksums-sha256.txt && cat checksums-sha256.txt)
 
       - name: Release notes
         run: |
@@ -225,8 +295,8 @@ jobs:
           {
             echo "## hy2scale ${VERSION}"
             echo
-            echo "- **Windows** (x64): $(link "hy2scale-${VERSION}-windows-amd64.exe" "hy2scale-${VERSION}-windows-amd64.exe"), run as it is or installed from the app"
-            echo "- **macOS**: $(link "Apple silicon" "hy2scale-${VERSION}-macos-arm64.tar.gz") · $(link Intel "hy2scale-${VERSION}-macos-amd64.tar.gz"); the app is not signed yet: open it from the context menu the first time"
+            echo "- **Windows** (x64, portable): $(link "hy2scale-${VERSION}-windows-amd64-portable.exe" "hy2scale-${VERSION}-windows-amd64-portable.exe"), run as it is or installed from the app"
+            echo "- **macOS**: $(link "Apple silicon" "hy2scale-${VERSION}-macos-arm64.dmg") · $(link Intel "hy2scale-${VERSION}-macos-amd64.dmg"); drag hy2scale to Applications. The app is not signed yet: open it from the context menu the first time"
             echo
             echo "$(link Checksums checksums-sha256.txt)"
             echo
