@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,7 +41,7 @@ func (c *Client) hostValues(_ context.Context, f engine.Flow, field string) []st
 		return nil
 	}
 	finder, ok := c.plat.(platform.ProcessFinder)
-	if !ok || (f.Src.Addr() != TunAddr4 && f.Src.Addr() != TunAddr6) {
+	if !ok || !c.ownSource(f.Src.Addr()) {
 		return nil
 	}
 	key := processKey{f.Network, f.Src, f.Dst}
@@ -67,9 +68,22 @@ func (c *Client) hostValues(_ context.Context, f engine.Flow, field string) []st
 	return engine.AppValues(hit.process.Name, hit.process.Path)
 }
 
+// ownSource: a is an address this client gives its Tun, so a flow from it
+// was opened by a program on this device. The system may pick any of them
+// as a captured flow's source: macOS takes a member address when one is
+// on the Tun.
+func (c *Client) ownSource(a netip.Addr) bool {
+	a = a.Unmap()
+	if a == TunAddr4 || a == TunAddr6 {
+		return true
+	}
+	addrs := c.tunAddrs.Load()
+	return addrs != nil && slices.Contains(*addrs, a)
+}
+
 func (c *Client) findFlowProcess(id uint64, network string, local, remote netip.AddrPort) {
 	finder, ok := c.plat.(platform.ProcessFinder)
-	if !ok || (local.Addr() != TunAddr4 && local.Addr() != TunAddr6) {
+	if !ok || !c.ownSource(local.Addr()) {
 		return
 	}
 	key := processKey{network, local, remote}

@@ -73,6 +73,8 @@ type Client struct {
 	eng        *engine.Engine
 	// hostCheck: member networks kept off the host (hostconflict.go)
 	hostCheck hostConflicts
+	// tunAddrs: the addresses last given to the Tun (ownSource)
+	tunAddrs atomic.Pointer[[]netip.Addr]
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -376,6 +378,11 @@ func (c *Client) applyLocked(why string, repair bool) error {
 
 func (c *Client) applySystemLocked(report *platform.Report) error {
 	want := c.wantLocked()
+	addrs := make([]netip.Addr, 0, len(want.Addrs))
+	for _, p := range want.Addrs {
+		addrs = append(addrs, p.Addr().Unmap())
+	}
+	c.tunAddrs.Store(&addrs)
 	if c.guard != nil && c.rules.Load() == nil {
 		if err := c.guard.RemoveCaptureGuard(c.tun); err != nil {
 			return err
