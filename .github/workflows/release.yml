@@ -1,0 +1,262 @@
+name: Release
+
+# Runs only on the code of a release tag (vX.Y.Z, or vX.Y.Z-suffix for a
+# pre-release): a tag push, or a manual run started from the tag itself
+# ("Use workflow from" = the tag). Builds the Windows and macOS packages
+# from the tag and publishes them as a GitHub release.
+#
+# Jobs and what they may touch:
+#   version  reads the tag and the previous one      read-only token
+#   notes    summarises the commits                  the release AI secrets
+#   build    builds the UI and the packages          read-only token
+#   release  publishes the GitHub release            contents: write
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: "1.27"
+  # wintun.dll, embedded in the Windows program (signed by WireGuard LLC)
+  WINTUN_URL: https://www.wintun.net/builds/wintun-0.14.1.zip
+  WINTUN_SHA256: 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+
+jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      prev: ${{ steps.v.outputs.prev }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: v
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if [ "$REF_TYPE" != tag ]; then
+            echo "::error::run this workflow from a release tag (Use workflow from: <tag>)"
+            exit 1
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::not a release tag: $TAG"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          # a release is compared with the previous release, a pre-release
+          # with the previous tag of any kind
+          case "$VERSION" in
+            *-*) PRE=true; PREV="$(git describe --tags --abbrev=0 "refs/tags/${TAG}^" 2>/dev/null || true)" ;;
+            *) PRE=false; PREV="$(git describe --tags --abbrev=0 --exclude '*-*' "refs/tags/${TAG}^" 2>/dev/null || true)" ;;
+          esac
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "prerelease=$PRE"
+            echo "prev=$PREV"
+          } >> "$GITHUB_OUTPUT"
+          echo "version $VERSION, pre-release $PRE, previous ${PREV:-none}"
+
+  # ─── What changed (the release AI secrets; never fails the release) ──
+  notes:
+    name: Release notes
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Summarise
+        continue-on-error: true
+        env:
+          RELEASE_AI_KEY: ${{ secrets.RELEASE_AI_KEY }}
+          RELEASE_AI_BASE_URL: ${{ secrets.RELEASE_AI_BASE_URL }}
+          PREV: ${{ needs.version.outputs.prev }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          PREV_REF=""
+          [ -z "$PREV" ] || PREV_REF="refs/tags/$PREV"
+          bash .github/scripts/release-notes.sh "$PREV_REF" "refs/tags/$TAG" "$VERSION" notes
+      - name: Keep an empty result
+        run: |
+          mkdir -p notes
+          [ -f notes/releases.generated.json ] || echo '{}' > notes/releases.generated.json
+          [ -f notes/highlights.md ] || : > notes/highlights.md
+          cat notes/releases.generated.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: notes
+          path: notes/
+          if-no-files-found: error
+
+  # ─── Packages (no secrets) ─────────────────────────────────────────
+  build:
+    name: Build packages
+    needs: [version, notes]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: notes
+          path: notes
+
+      # The programs embed ui/dist: the UI built from this commit, with
+      # this version's notes. Dependencies' install scripts never run.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+      - name: Build the UI
+        run: |
+          set -eux
+          cp notes/releases.generated.json ui/src/releases.generated.json
+          cd ui
+          npm ci --ignore-scripts
+          npm run build
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: wintun.dll
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/wintun.zip" "$WINTUN_URL"
+          echo "$WINTUN_SHA256  $RUNNER_TEMP/wintun.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/wintun.zip" wintun/bin/amd64/wintun.dll > internal/wintundll/wintun.dll
+          ls -l internal/wintundll/wintun.dll
+
+      - name: Windows
+        run: |
+          set -eux
+          sh packaging/winres.sh
+          V="github.com/xninet/hy2scale-desktop/internal/daemon.Version=$VERSION"
+          mkdir -p out
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" \
+            -o internal/uninstaller/uninstall.exe ./cmd/hy2scale-uninstall
+          GOOS=windows GOARCH=amd64 go build -trimpath -tags "embedwintun embeduninstall" \
+            -ldflags "-s -w -H windowsgui -X $V" -o "out/hy2scale-$VERSION-windows-amd64.exe" ./cmd/hy2scale
+
+      - name: macOS
+        run: |
+          set -eux
+          V="github.com/xninet/hy2scale-desktop/internal/daemon.Version=$VERSION"
+          for arch in amd64 arm64; do
+            bin="$RUNNER_TEMP/bin-darwin-$arch"; pkg="$RUNNER_TEMP/pkg-darwin-$arch"
+            mkdir -p "$bin" "$pkg"
+            GOOS=darwin GOARCH=$arch go build -trimpath -tags purego -ldflags "-s -w -X $V" -o "$bin/hy2scale" ./cmd/hy2scale
+            GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "-s -w -X $V" -o "$bin/hy2scaled" ./cmd/hy2scaled
+            sh packaging/package.sh darwin "$bin" "$pkg" "$VERSION"
+            tar -C "$pkg" -czf "out/hy2scale-$VERSION-macos-$arch.tar.gz" hy2scale.app
+          done
+          (cd out && sha256sum -- * > checksums-sha256.txt && cat checksums-sha256.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packages
+          path: out/
+          if-no-files-found: error
+
+  # ─── GitHub release ────────────────────────────────────────────────
+  release:
+    name: Publish release
+    needs: [version, notes, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PREV: ${{ needs.version.outputs.prev }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: release
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: notes
+          path: notes
+
+      - name: Release notes
+        run: |
+          set -eu
+          DL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          link() { printf '[%s](%s/%s)' "$1" "$DL" "$2"; }
+          {
+            echo "## hy2scale ${VERSION}"
+            echo
+            echo "- **Windows** (x64): $(link "hy2scale-${VERSION}-windows-amd64.exe" "hy2scale-${VERSION}-windows-amd64.exe"), run as it is or installed from the app"
+            echo "- **macOS**: $(link "Apple silicon" "hy2scale-${VERSION}-macos-arm64.tar.gz") · $(link Intel "hy2scale-${VERSION}-macos-amd64.tar.gz"); the app is not signed yet: open it from the context menu the first time"
+            echo
+            echo "$(link Checksums checksums-sha256.txt)"
+            echo
+            if [ -s notes/highlights.md ]; then
+              echo "### Highlights"
+              echo
+              cat notes/highlights.md
+              echo
+              echo "<sub>Summarised by an AI model from the changes below.</sub>"
+              echo
+            fi
+            echo "<details>"
+            if [ -n "$PREV" ]; then
+              echo "<summary>Changes since ${PREV}</summary>"
+              echo
+              git log "refs/tags/${PREV}..refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges
+            else
+              echo "<summary>All changes</summary>"
+              echo
+              git log "refs/tags/${TAG}" --pretty=format:"- %s (%h)" --no-merges
+            fi
+            echo
+            echo
+            echo "</details>"
+          } > notes.md
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          FLAGS=""
+          [ "$PRERELEASE" = true ] && FLAGS="--prerelease"
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --notes-file notes.md --verify-tag $FLAGS

@@ -39,7 +39,7 @@ import (
 
 // Version of this client; set at build time
 // (-ldflags -X github.com/xninet/hy2scale-desktop/internal/daemon.Version=).
-var Version = "0.1.0-dev"
+var Version = "1.0.0-dev"
 
 // File is the configuration file.
 type File struct {
