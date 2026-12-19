@@ -69,7 +69,6 @@ func checkGuardAttach() error {
 		{captureAnchor, "dummynet", ""},
 		{captureAnchor, "Anchors", ""},
 		{captureAnchor, "Tables", ""},
-		{"", "states", ""},
 	}
 	for _, anchor := range []string{"com.apple", "com.apple/200.AirDrop", "com.apple/250.ApplicationFirewall"} {
 		checks = append(checks, check{anchor, "nat", ""}, check{anchor, "dummynet", ""})
@@ -102,6 +101,16 @@ func checkGuardAttach() error {
 	}
 	if strings.Contains(interfaces, "(") {
 		return errors.New("capture guard: PF interface flags are set; set protection to Allow in Settings")
+	}
+	// Existing states would let their connections bypass the new rules.
+	// With the stock policy no rule keeps or needs them (an older guard
+	// left them: one that took only its current set's states), so they
+	// go rather than keep capture off until they expire.
+	killGuardStates()
+	if states, err := pf("", "-s", "states"); err != nil {
+		return err
+	} else if strings.TrimSpace(states) != "" {
+		return errors.New("capture guard: unsupported PF layout (-s states); set protection to Allow in Settings")
 	}
 	return nil
 }
@@ -189,26 +198,20 @@ func cleanupLockedGuard() error {
 	return os.Remove(path)
 }
 
-// killGuardStates drops the states the anchor's reply rules kept: their
-// sources are always in the captured set. Left behind, they outlive the
-// anchor and make the next attach refuse (it accepts no states) until
-// they expire, which for TCP takes hours.
+// killGuardStates drops the states the anchor's reply rules kept. Left
+// behind, they outlive the anchor and make the next attach refuse (it
+// accepts no states) until they expire, which for TCP takes hours. Their
+// sources are not only what the captured set holds now: a state made
+// while it was wider (rules that capture everything) or by the on-link
+// rule stays when the set shrinks. So every state goes: with the stock
+// policy no other rule keeps state, and with the anchor's rules gone no
+// rule blocks, so the connections pass on without them.
 func killGuardStates() {
-	if states, err := pf("", "-s", "states"); err != nil || states == "" {
+	if states, err := pf("", "-s", "states"); err != nil || strings.TrimSpace(states) == "" {
 		return
 	}
-	out, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "show")
-	if err != nil {
-		return
-	}
-	for _, entry := range strings.Fields(out) {
-		if _, err := netip.ParsePrefix(entry); err != nil {
-			if _, err := netip.ParseAddr(entry); err != nil {
-				continue
-			}
-		}
-		_, _ = pf("", "-k", entry)
-	}
+	_, _ = pf("", "-k", "0.0.0.0/0")
+	_, _ = pf("", "-k", "::/0")
 }
 
 func installGuard(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink) error {
