@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+
+	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 const (
@@ -60,6 +63,26 @@ func (c *Client) syncGuardLocked(prefixes []netip.Prefix) error {
 	}
 	c.guarded = prefixes
 	return nil
+}
+
+// guardExcludedLocked: what the guard must not block. The member networks
+// and, in global mode with the LAN direct, the private ranges; and the
+// networks on the host's other interfaces: their on-link routes win over
+// the Tun's wider ones, so that traffic never was captured (blocking it
+// would only cut the LAN off). Global mode with the LAN through the exit
+// keeps them blocked rather than let them go direct.
+func (c *Client) guardExcludedLocked() []netip.Prefix {
+	capture := c.eng.Config().Capture
+	excluded := append(c.overlayPrefixes(), capture.LANBypass()...)
+	if capture.Mode == engine.CaptureGlobal && capture.Defaults().LAN == engine.LANExit {
+		return excluded
+	}
+	if reader, ok := c.plat.(platform.OnLinkReader); ok {
+		if nets, err := reader.OnLink(); err == nil {
+			excluded = append(excluded, nets...)
+		}
+	}
+	return excluded
 }
 
 func excludeGuardPrefixes(prefixes, excluded []netip.Prefix) []netip.Prefix {

@@ -397,7 +397,7 @@ func (c *Client) applySystemLocked(report *platform.Report) error {
 		*report, err = c.plat.Apply(c.tun, want)
 		return err
 	}
-	excluded := append(c.overlayPrefixes(), c.eng.Config().Capture.LANBypass()...)
+	excluded := c.guardExcludedLocked()
 	next := excludeGuardPrefixes(c.ruleRoutesLocked(), excluded)
 	union := excludeGuardPrefixes(guardSet(c.guarded, next), excluded)
 	if err := c.syncGuardLocked(union); err != nil {

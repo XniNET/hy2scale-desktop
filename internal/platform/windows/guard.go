@@ -24,7 +24,13 @@ var (
 	procFwpmSubLayerGetByKey0  = modfwpuclnt.NewProc("FwpmSubLayerGetByKey0")
 	condNextHopInterface       = windows.GUID{Data1: 0x93ae8f5b, Data2: 0x7f6f, Data3: 0x4719, Data4: [8]byte{0x98, 0xc8, 0x14, 0xe9, 0x74, 0x29, 0xef, 0x04}}
 	condFlags                  = windows.GUID{Data1: 0x632ce23b, Data2: 0x5167, Data3: 0x435c, Data4: [8]byte{0x86, 0xd7, 0xe9, 0x03, 0x68, 0x4a, 0xa8, 0x0c}}
+	// FWPM_CONDITION_IP_LOCAL_INTERFACE: the interface of the socket's
+	// local address.
+	condLocalInterface = windows.GUID{Data1: 0x4cd62a49, Data2: 0x59c3, Data3: 0x4969, Data4: [8]byte{0xb7, 0xf3, 0xbd, 0xa5, 0xd3, 0x28, 0x90, 0xa4}}
 )
+
+// guardKinds: the exemptions installed per family (permit filters).
+const guardKinds = 4
 
 const (
 	fwpUint64        = 4
@@ -43,7 +49,7 @@ type guardFilter struct {
 type captureGuard struct {
 	engine     uintptr
 	sublayer   windows.GUID
-	exemptions [6]guardFilter
+	exemptions [2 * guardKinds]guardFilter
 	filters    map[netip.Prefix]guardFilter
 }
 
@@ -304,8 +310,15 @@ func (guard *captureGuard) installExemptions(luid uint64) error {
 			{"capture guard permit executable", fwpmFilterCondition0{fieldKey: condALEAppID, conditionValue: guardPointerValue(fwpByteBlobType, uintptr(unsafe.Pointer(appID)))}},
 			{"capture guard permit TUN", fwpmFilterCondition0{fieldKey: condNextHopInterface, conditionValue: guardPointerValue(fwpUint64, uintptr(unsafe.Pointer(&luid)))}},
 			{"capture guard permit loopback", fwpmFilterCondition0{fieldKey: condFlags, matchType: fwpMatchFlagsAll, conditionValue: fwpValue0{typ: fwpUint32, value: fwpFlagLoopback}}},
+			// When filters change, the system authorizes established
+			// connections again; with other filtering software installed
+			// (seen with an antivirus and a NetFilter driver) the next hop
+			// can be missing then. A connection from an address of the
+			// TUN (which can only leave through it) is let through by its
+			// local interface.
+			{"capture guard permit TUN source", fwpmFilterCondition0{fieldKey: condLocalInterface, conditionValue: guardPointerValue(fwpUint64, uintptr(unsafe.Pointer(&luid)))}},
 		} {
-			index := 3*family + kind
+			index := guardKinds*family + kind
 			if guard.exemptions[index].id != 0 {
 				continue
 			}

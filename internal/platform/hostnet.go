@@ -14,6 +14,14 @@ type HostReader interface {
 	HostNetworks() (HostNetworks, error)
 }
 
+// OnLinkReader is implemented by platforms that can list the networks
+// attached to the host's other interfaces (on-link routes, not on this
+// process's Tuns). Traffic to them takes those interfaces, not a Tun's
+// wider routes, so the capture guard leaves them alone.
+type OnLinkReader interface {
+	OnLink() ([]netip.Prefix, error)
+}
+
 // HostNetworks are the networks the host reaches through its own
 // interfaces and routes.
 type HostNetworks struct {
