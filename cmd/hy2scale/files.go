@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,7 +83,14 @@ func (s *shell) pickApp(args json.RawMessage) (any, error) {
 	if path == "" {
 		return map[string]any{"cancelled": true}, nil
 	}
-	return map[string]any{"path": filepath.Clean(path)}, nil
+	path = filepath.Clean(path)
+	out := map[string]any{"path": path}
+	// its icon now: the daemon serves icons only of programs it has seen
+	// or a saved rule names, and this one may be neither yet
+	if icon, err := programIcon(path); err == nil && len(icon) > 0 {
+		out["icon"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(icon)
+	}
+	return out, nil
 }
 
 // openFile asks for a file and reads it (text, at most maxOpen bytes).

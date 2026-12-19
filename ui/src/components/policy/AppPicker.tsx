@@ -4,7 +4,7 @@ import { MultiSelect, IconFolderOpen } from '@hy2scale/ui';
 import { shellAction } from '@/api';
 import { inAppWindow } from '@/shell/native';
 import { subscribeFlows, useLive } from '@/store/live';
-import AppIcon from '@/components/flows/AppIcon';
+import AppIcon, { rememberIcon } from '@/components/flows/AppIcon';
 
 /** A value of the app field as shown: a path by its program's name, a name as it is. */
 export function appLabel(value: string): string {
@@ -60,8 +60,10 @@ export function AppPicker({ values, onChange }: { values: string[]; onChange: (v
       fileRef.current?.click(); // a browser gives a file's name, not its path
       return;
     }
-    const r = await shellAction<{ cancelled?: boolean; path?: string }>('pick-app', { title: t('policy.app.browse') });
-    if (r && !r.cancelled && r.path) add(r.path);
+    const r = await shellAction<{ cancelled?: boolean; path?: string; icon?: string }>('pick-app', { title: t('policy.app.browse') });
+    if (!r || r.cancelled || !r.path) return;
+    if (r.icon) rememberIcon(r.path, r.icon);
+    add(r.path);
   };
 
   return (

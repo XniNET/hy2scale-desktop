@@ -161,7 +161,7 @@ export function MultiSelect({
             <motion.div
               ref={dropRef}
               className="hy-dropdown hy-multi-dropdown"
-              style={{ ...dropStyle, maxHeight: MAX_HEIGHT, transformOrigin: pos.flip ? 'bottom' : 'top' }}
+              style={{ ...dropStyle, maxHeight: Math.min(MAX_HEIGHT, pos.room), transformOrigin: pos.flip ? 'bottom' : 'top' }}
               initial={{ opacity: 0, scaleY: 0.6 }}
               animate={{ opacity: 1, scaleY: 1 }}
               exit={{ opacity: 0, scaleY: 0.6 }}

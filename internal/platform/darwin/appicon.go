@@ -29,7 +29,11 @@ const (
 // helper inside a bundle (Chrome's helper apps) without an icon of its own
 // takes the icon of an enclosing bundle. Programs outside a bundle and
 // bundles with only an asset catalog (Assets.car) have none.
-func (*darwinPlatform) AppIcon(path string) ([]byte, error) {
+func (*darwinPlatform) AppIcon(path string) ([]byte, error) { return ProgramIcon(path) }
+
+// ProgramIcon is AppIcon without a platform (the app's own process: the
+// icon of an app just chosen for a rule).
+func ProgramIcon(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("appicon: path is not absolute")
 	}

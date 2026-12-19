@@ -68,7 +68,11 @@ type bitmapInfo struct {
 // pixels (the shell scales the nearest image) and returns it as PNG. It
 // uses only file resources and GDI memory bitmaps, so it works in a
 // service's non-interactive session.
-func (*plat) AppIcon(path string) ([]byte, error) {
+func (*plat) AppIcon(path string) ([]byte, error) { return ProgramIcon(path) }
+
+// ProgramIcon is AppIcon without a platform (the app's own process: the
+// icon of a program just chosen for a rule).
+func ProgramIcon(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("appicon: path is not absolute")
 	}
