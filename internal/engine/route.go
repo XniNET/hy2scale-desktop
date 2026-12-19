@@ -151,6 +151,10 @@ func (e *Engine) dialHere(ctx context.Context, t policy.Terminal, network, addr 
 	if t.Type == policy.TermIface {
 		return nil, ErrIfaceUnavailable
 	}
+	// an address of a family the uplink has no route for: refused now
+	if err := e.hereRefused(addr); err != nil {
+		return nil, err
+	}
 	return e.dialBypass(ctx, network, addr)
 }
 

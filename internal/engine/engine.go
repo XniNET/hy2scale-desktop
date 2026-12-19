@@ -57,6 +57,9 @@ type Options struct {
 	// HostValues gives a flow's values of a host field (FieldApp), asked
 	// only when a rule needs them (nil: none).
 	HostValues func(ctx context.Context, f Flow, field string) []string
+	// HereFamilies reports the address families this device's own way out
+	// (its uplink) carries; known false when it cannot tell (nil: both).
+	HereFamilies func() (f Families, known bool)
 }
 
 // Engine is one running client.

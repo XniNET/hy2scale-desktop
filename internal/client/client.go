@@ -75,6 +75,8 @@ type Client struct {
 	hostCheck hostConflicts
 	// tunAddrs: the addresses last given to the Tun (ownSource)
 	tunAddrs atomic.Pointer[[]netip.Addr]
+	// uplinkFam: the uplink's families, read at most every few seconds
+	uplinkFam uplinkFamilyCache
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -183,6 +185,7 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 
 		PortmapDescription: opts.PortmapDescription,
 		HostValues:         c.hostValues,
+		HereFamilies:       c.uplinkFamilies,
 	})
 	if err != nil {
 		return nil, err

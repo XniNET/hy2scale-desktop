@@ -39,6 +39,40 @@ func (e *Engine) decisionFamilies(d policy.Decision) (Families, bool) {
 	return out, true
 }
 
+// hereFamilies: what this device's own way out carries (its uplink).
+func (e *Engine) hereFamilies() (Families, bool) {
+	if e.opts.HereFamilies == nil {
+		return All, false
+	}
+	return e.opts.HereFamilies()
+}
+
+// hereRefused: ErrNoFamily when target (host:port) is an address of a
+// family this device's uplink has no route for (no IPv6, say); a name is
+// resolved in a family it has.
+func (e *Engine) hereRefused(target string) error {
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil
+	}
+	if f, known := e.hereFamilies(); known && beyondLink(addr) && !f.carries(addr) {
+		return ErrNoFamily
+	}
+	return nil
+}
+
+// beyondLink: addr is reached through a default route, not on a network
+// the host is on (private, link-local, loopback): only such an address
+// needs the uplink's default route for its family.
+func beyondLink(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	return addr.IsGlobalUnicast() && !addr.IsPrivate()
+}
+
 // carries: f has a way out for addr.
 func (f Families) carries(addr netip.Addr) bool {
 	addr = addr.Unmap()
@@ -66,7 +100,8 @@ func (e *Engine) familyRefused(d policy.Decision, target string) error {
 // AnswerCarried reports whether addr, a DNS answer for name, has a way out
 // in its family under the rules: false when the rules send it (taken as a
 // TCP connection to port 443, the common case) to an exit whose nodes all
-// report lacking that family. Dropping such an answer makes applications
+// report lacking that family, or leave it to this device while its uplink
+// lacks it. Dropping such an answer makes applications
 // use the other family; a flow the rules decide otherwise is still refused
 // at once when it is opened (ErrNoFamily). The exit mode leaves out whole
 // families instead (GlobalFamilies); there and outside the rules: true.
@@ -85,9 +120,15 @@ func (e *Engine) AnswerCarried(ctx context.Context, name string, addr netip.Addr
 		GeoPlace: e.GeoPlace(),
 	}
 	d := e.decide(ctx, c, cfg)
-	if d.Reason == reasonOverlay {
+	switch {
+	case d.Reason == reasonOverlay, d.Terminal.Type == policy.TermDeny:
 		return true
+	case d.Terminal.Type == policy.TermExit:
+		f, known := e.decisionFamilies(d)
+		return !known || f.carries(addr)
 	}
-	f, known := e.decisionFamilies(d)
-	return !known || f.carries(addr)
+	// from this device: its uplink's families (full capture routes every
+	// family into the Tun, so applications take one the uplink may lack)
+	f, known := e.hereFamilies()
+	return !known || !beyondLink(addr) || f.carries(addr)
 }
