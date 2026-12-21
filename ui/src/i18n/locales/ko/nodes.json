@@ -122,7 +122,6 @@
   "net.state.waiting_for_room": "방 입장 대기",
   "net.state.gateway_too_old": "게이트웨이 버전 낮음",
   "net.state.switch_off": "메인 스위치 꺼짐",
-  "net.state.no_room_node": "방을 둘 노드 없음",
   "net.switchOn": "켜기",
   "net.thisDevice": "이 기기",
   "net.title": "클라이언트 네트워크",

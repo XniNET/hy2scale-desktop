@@ -122,7 +122,6 @@
   "net.state.waiting_for_room": "等待加入房间",
   "net.state.gateway_too_old": "网关版本过旧",
   "net.state.switch_off": "总开关已关闭",
-  "net.state.no_room_node": "无可承载房间的节点",
   "net.switchOn": "打开",
   "net.thisDevice": "本机",
   "net.title": "客户端网",

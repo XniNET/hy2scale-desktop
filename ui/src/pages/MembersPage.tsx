@@ -12,7 +12,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, can, canRemove, exitSummary, memberCount, onlineCount, others,
+  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, SwitchOnButton, useNetStatus, can, canRemove, exitSummary, memberCount, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
@@ -219,6 +219,7 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
       return () => ro.disconnect();
     }, [n.ipv6, on]);
     const live = n.enabled && n.state === 'online';
+    const status = useNetStatus(n);
     return (
       <div {...rest} ref={ref} role="button" tabIndex={0} className={clsx('mbr-room', on && 'on', !n.enabled && 'muted')}
         onClick={(e) => { onPick(); rest.onClick?.(e); }} onKeyDown={(e) => { if (e.key === 'Enter') onPick(); }} data-testid={`net-tab-${n.name}`}>
@@ -232,7 +233,10 @@ const RoomCard = forwardRef<HTMLDivElement, { n: ClientNetwork; on: boolean; onP
             </span>
           )}
         </span>
-        <span className="mbr-room-addr" title={n.ipv4 || undefined}>{n.ipv4 || '—'}</span>
+        {/* not online while on: why, in place of the IPv4 address */}
+        {n.enabled && !live
+          ? <span className="mbr-room-state">{status.text}{status.switchOff && <SwitchOnButton />}</span>
+          : <span className="mbr-room-addr" title={n.ipv4 || undefined}>{n.ipv4 || '—'}</span>}
         <span className={clsx('mbr-room-addr', on && shift > 0 && 'scroll')} ref={addrBox} title={n.ipv6 || undefined}>
           <span ref={addrText} style={{ '--shift': `${-shift}px`, '--dur': `${Math.max(4, shift / 18)}s` } as React.CSSProperties}>{n.ipv6 || '—'}</span>
         </span>

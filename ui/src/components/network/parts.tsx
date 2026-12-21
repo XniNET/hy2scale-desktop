@@ -237,7 +237,8 @@ export function RoleBadge({ role }: { role?: string }) {
   return null;
 }
 
-export function NetworkTitle({ n }: { n: ClientNetwork }) {
+/** What a network's state reads as, and whether the main switch keeps it off. */
+export function useNetStatus(n: ClientNetwork) {
   const { t } = useTranslation();
   const blocked = n.state === 'range_conflict' || n.state === 'membership_persistence_failed' || n.state === 'left' || n.state === 'removed';
   // on but kept off this host: its range overlaps one the host uses
@@ -245,13 +246,24 @@ export function NetworkTitle({ n }: { n: ClientNetwork }) {
   // on, but the main switch keeps every network offline (a join waits too)
   const running = useLive((s) => { const st = s.status?.state.state; return st === 'on' || st === 'connecting'; });
   const switchOff = n.enabled && !blocked && n.state === 'offline' && !running;
-  const status = host ? t('net.state.host_conflict') : switchOff ? t('net.state.switch_off')
+  const text = host ? t('net.state.host_conflict') : switchOff ? t('net.state.switch_off')
     : (n.state === 'waiting_for_room' || n.state === 'no_derp') && n.reason
       ? t(`net.state.${n.reason}`, { defaultValue: t(`net.state.${n.state}`) })
       : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
+  return { text: n.enabled || blocked ? text : t('net.disabled'), blocked, host, switchOff };
+}
+
+/** Turns the main switch on (a network kept offline by it). */
+export function SwitchOnButton() {
+  const { t } = useTranslation();
+  return <Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); void connect(); }}>{t('net.switchOn')}</Button>;
+}
+
+export function NetworkTitle({ n }: { n: ClientNetwork }) {
+  const s = useNetStatus(n);
   return <span className="net-title">{n.name}
-    <Badge variant={host ? 'orange' : n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={host ? n.host_conflict : n.state === 'range_conflict' ? n.reason : undefined}>{n.enabled || blocked ? status : t('net.disabled')}</span></Badge>
-    {switchOff && <Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); void connect(); }}>{t('net.switchOn')}</Button>}</span>;
+    <Badge variant={s.host ? 'orange' : n.enabled && n.state === 'online' ? 'green' : 'muted'}><span title={s.host ? n.host_conflict : n.state === 'range_conflict' ? n.reason : undefined}>{s.text}</span></Badge>
+    {s.switchOff && <SwitchOnButton />}</span>;
 }
 
 export function DERPModal({ n, onClose, a }: { n: ClientNetwork; onClose: () => void; a: NetworkActions }) {
