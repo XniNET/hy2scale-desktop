@@ -112,6 +112,7 @@
   "net.state.join_admitter_save_failed": "准入保存失败",
   "net.state.join_delivery_failed": "加入交付失败",
   "net.state.join_denied": "加入被拒绝",
+  "net.state.pending_join": "等待准入",
   "net.state.membership_persistence_failed": "成员状态待恢复",
   "net.state.no_derp": "无可用 DERP",
   "net.state.offline": "离线",

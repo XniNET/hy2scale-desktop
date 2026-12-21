@@ -112,6 +112,7 @@
   "net.state.join_admitter_save_failed": "가입 승인 저장 실패",
   "net.state.join_delivery_failed": "가입 전송 실패",
   "net.state.join_denied": "가입 거부됨",
+  "net.state.pending_join": "승인 대기 중",
   "net.state.membership_persistence_failed": "멤버십 복구 필요",
   "net.state.no_derp": "사용 가능한 DERP 없음",
   "net.state.offline": "오프라인",
