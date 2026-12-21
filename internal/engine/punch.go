@@ -95,8 +95,10 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 			return lease.External(), func() { lease.Close() }, nil
 		}
 	}
+	// Shapes: each attempt's checks look like pion's or libwebrtc's, as in
+	// hy2scale; a target that does not take part keeps pion's
 	initiator := punch.Initiator{Name: e.node.Name(), Gatherer: gatherer,
-		Birthday: punch.Birthday{Disable: gateway.Punch.NoBirthday}}
+		Birthday: punch.Birthday{Disable: gateway.Punch.NoBirthday}, Shapes: true}
 	result, err := initiator.Punch(ctx, request)
 	if err != nil {
 		return "", err
