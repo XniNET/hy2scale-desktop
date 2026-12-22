@@ -108,6 +108,20 @@ export function addressInUse(r: GatewayRow): string {
 const NAME_BANNED_RE = /[/\\\s\x00-\x1f\x7f]/;
 export const nameIsValid = (s: string) => !!s && !NAME_BANNED_RE.test(s);
 
+/** The entry `was` now: under its name, or renamed by the service (its server is the same). */
+export function findGateway(list: Gateway[] | undefined, was: Gateway): Gateway | undefined {
+  const server = (g: Gateway) => JSON.stringify([g.addrs ?? [], g.punch ? 1 : 0, g.password]);
+  return list?.find((g) => g.name === was.name) ?? list?.find((g) => server(g) === server(was));
+}
+
+/** The name a new entry goes by until its node gives its own: the host, made unique. */
+export function standInName(addr: string, taken: string[]): string {
+  const host = addr.replace(/:[\d,-]*$/, '').replace(/^\[|\]$/g, '').replace(/[/\\\s\x00-\x1f\x7f]/g, '') || 'node';
+  let name = host;
+  for (let n = 2; taken.includes(name); n++) name = `${host}-${n}`;
+  return name;
+}
+
 /** Renames the paths rooted at `from` (nested, disabled_paths, punch signalling) to `to`. */
 export function renamePaths(c: Config, from: string, to: string) {
   const re = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);

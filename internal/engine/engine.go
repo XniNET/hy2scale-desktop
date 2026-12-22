@@ -277,6 +277,7 @@ func (e *Engine) syncGateways() {
 			want[g.Name] = g
 		}
 	}
+	e.followRenames(want, cfg)
 	for name, g := range e.gateways {
 		// a change of the device's BBR profile reconnects the gateways
 		// that follow it
@@ -401,7 +402,6 @@ func (e *Engine) setStatus(gs *gatewayState, f func(*GatewayStatus)) {
 
 // joinLoop keeps one gateway joined until ctx ends.
 func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
-	g := gs.cfg
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -422,7 +422,7 @@ func (e *Engine) joinLoop(ctx context.Context, gs *gatewayState) {
 		if time.Since(start) > time.Minute {
 			backoff = 2 * time.Second
 		}
-		e.logf("gateway %s: %v (retry in %v)", g.Name, err, backoff)
+		e.logf("gateway %s: %v (retry in %v)", gs.cfg.Name, err, backoff)
 		wake := make(chan struct{}, 1)
 		retryAt := time.Now().Add(backoff)
 		e.setStatus(gs, func(s *GatewayStatus) {
@@ -547,7 +547,7 @@ func (e *Engine) attachGateway(ctx context.Context, gs *gatewayState, client hyc
 			}
 		})
 		if actual != g.Name {
-			e.logf("gateway %s reports the name %q: paths must use that name", g.Name, actual)
+			e.logf("gateway %s reports the name %q", g.Name, actual)
 		}
 		e.tree.Kick()
 		go e.fetchAttrs(ctx, actual)

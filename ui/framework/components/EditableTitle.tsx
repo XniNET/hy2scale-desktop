@@ -17,6 +17,8 @@ export interface EditableTitleProps {
   autoEdit?: boolean;
   /** Read only: the name shows, it cannot be changed. */
   disabled?: boolean;
+  /** Hover label while read only: why it cannot be changed. */
+  disabledHint?: string;
   /** An error under the name. */
   error?: string;
   /** Rewrites what is typed (e.g. lower case only). */
@@ -31,7 +33,7 @@ export interface EditableTitleProps {
  * it had when the editing began.
  */
 export function EditableTitle({
-  value, onChange, kicker, placeholder, editLabel, autoEdit, disabled, error, sanitize, maxLength, testId,
+  value, onChange, kicker, placeholder, editLabel, autoEdit, disabled, disabledHint, error, sanitize, maxLength, testId,
 }: EditableTitleProps) {
   const [editing, setEditing] = useState(!!autoEdit && !disabled);
   const before = useRef(value);
@@ -90,7 +92,7 @@ export function EditableTitle({
         />
       ) : (
         <button type="button" className="hy-etitle-text" onClick={start} disabled={disabled}
-          aria-label={disabled ? undefined : editLabel} title={disabled ? undefined : editLabel}>
+          aria-label={disabled ? undefined : editLabel} title={disabled ? disabledHint : editLabel}>
           <span className={clsx(!value && 'placeholder')}>{value || placeholder}</span>
           {!disabled && <IconPencil size={14} className="hy-etitle-pen" />}
         </button>

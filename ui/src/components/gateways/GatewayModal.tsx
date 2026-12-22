@@ -10,7 +10,7 @@ import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useDialogInit } from '@/hooks/useFormInit';
 import { treePaths } from '@/components/nodes/model';
 import { OrderedList, toListItems, fromListItems, type ListItem } from './OrderedList';
-import { nameIsValid, renamePaths, rulesReference } from './rows';
+import { findGateway, nameIsValid, renamePaths, rulesReference, standInName } from './rows';
 
 interface AddrItem { id: number; host: string; port: string }
 let addrNextId = 1;
@@ -131,8 +131,14 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     setAdvanced(!!(g.sni || g.ca || g.max_tx || g.max_rx || g.bbr_profile || g.obfs));
   });
 
-  // The node this gateway is: its reported name once connected.
-  const actual = editing ? gwStatus?.find((s) => s.name === editing.name)?.actual : undefined;
+  // The entry as it is now: the service renames it to the node's own name
+  // when it connects, also while this dialog is open.
+  const current = editing ? findGateway(cfgDoc?.config.gateways, editing) : undefined;
+  const st = editing ? gwStatus?.find((s) => s.name === (current ?? editing).name) : undefined;
+  const actual = st?.actual;
+  // a hy2scale node names itself; only a plain Hysteria 2 server is named here
+  const nameLocked = !!st?.connected && !st.native;
+  const shownName = nameLocked ? actual || st.name : name;
   const target = name.trim() || editing?.name || '';
   const signalOptions = useMemo(() => treePaths(tree, gwStatus ?? [])
     .filter((p) => p.includes('/') && (!target || [target, actual].includes(p.split('/').pop()))),
@@ -172,13 +178,18 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
 
   const handleSubmit = async () => {
     setNameError('');
-    const finalName = name.trim();
-    if (!finalName) { setNameError(t('gateways.nameRequired')); return; }
-    if (!nameIsValid(finalName)) { setNameError(t('nodes.nodeNameInvalid')); return; }
-    const others = (cfgDoc?.config.gateways ?? []).filter((g) => g.name !== editing?.name);
-    if (others.some((g) => g.name === finalName)) { setNameError(t('gateways.nameTaken')); return; }
+    const others = (cfgDoc?.config.gateways ?? []).filter((g) => g.name !== (current ?? editing)?.name).map((g) => g.name);
+    const typed = name.trim();
+    // the entry keeps its name unless another one was typed
+    const keep = nameLocked || typed === editing?.name;
+    if (!keep && typed) {
+      if (!nameIsValid(typed)) { setNameError(t('nodes.nodeNameInvalid')); return; }
+      if (others.includes(typed)) { setNameError(t('gateways.nameTaken')); return; }
+    }
     const addrs = validateAddrs();
     if (!addrs) return;
+    const finalName = (keep ? (current ?? editing)?.name : typed)
+      || standInName(punchSet && !addrs.length ? signals[0].split('/').pop() || '' : addrs[0], others);
     if (punchSet) {
       const ends = new Set([finalName, actual].filter(Boolean));
       const bad = signals.find((p) => !ends.has(p.split('/').pop() || ''));
@@ -218,18 +229,17 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     setLoading(true);
     // Paths start with the node's name: renaming the entry renames them
     // only while the node has not reported another name.
-    const oldRoot = editing ? (actual || editing.name) : '';
-    const renamed = !!editing && editing.name !== finalName && oldRoot === editing.name;
     let warnRules = false;
     try {
       await save((c) => {
         if (editing) {
-          const i = c.gateways.findIndex((g) => g.name === editing.name);
-          if (i < 0) throw new Error(t('gateways.gone', { name: editing.name }));
-          c.gateways[i] = entry;
-          if (renamed) {
-            renamePaths(c, editing.name, finalName);
-            warnRules = rulesReference(c, editing.name);
+          const now = findGateway(c.gateways, editing);
+          if (!now) throw new Error(t('gateways.gone', { name: editing.name }));
+          const was = now.name;
+          c.gateways[c.gateways.indexOf(now)] = keep ? { ...entry, name: was } : entry;
+          if (!keep && was !== finalName && (actual || was) === was) {
+            renamePaths(c, was, finalName);
+            warnRules = rulesReference(c, was);
           }
         } else {
           c.gateways = [...(c.gateways ?? []), entry];
@@ -249,8 +259,8 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     <Modal
       open={open}
       onClose={onClose}
-      title={<EditableTitle value={name} onChange={(v) => { setName(v); setNameError(''); }} kicker={t(editing ? 'gateways.editTitle' : 'gateways.addTitle')}
-        placeholder={t('gateways.nameHint')} editLabel={t('app.rename')} autoEdit={!editing} error={nameError || undefined}
+      title={<EditableTitle value={shownName} disabled={nameLocked} disabledHint={t('gateways.nameLocked')} onChange={(v) => { setName(v); setNameError(''); }} kicker={t(editing ? 'gateways.editTitle' : 'gateways.addTitle')}
+        placeholder={t('gateways.nameHint')} editLabel={t('app.rename')} error={nameError || undefined}
         testId="gateway-name-title" />}
       animateFrom={animateFrom}
       footer={

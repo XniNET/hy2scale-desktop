@@ -26,7 +26,7 @@ import NodesGraphView from '@/components/nodes/NodesGraphView';
 import GatewayModal from '@/components/gateways/GatewayModal';
 import GatewayImportModal from '@/components/gateways/GatewayImportModal';
 import GatewayDetailModal from '@/components/gateways/GatewayDetailModal';
-import { dropPaths, lastError, pathRoot, type GatewayRow } from '@/components/gateways/rows';
+import { dropPaths, findGateway, lastError, pathRoot, type GatewayRow } from '@/components/gateways/rows';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import { retryGateway, type Gateway } from '@/api';
 
@@ -137,7 +137,12 @@ export default function NodesPage() {
   const edit = useModalState<EditTarget>();
   const importer = useModalState();
   const gwDetail = useModalState<string>();
-  const gwDetailRow = gwRows.find((r) => r.cfg.name === gwDetail.data);
+  // the service may rename the entry shown to its node's own name
+  const gwShown = useRef<GatewayRow | undefined>(undefined);
+  const gwDetailRow = gwDetail.data === undefined || gwDetail.data === null ? undefined
+    : gwRows.find((r) => r.cfg.name === gwDetail.data)
+      ?? gwRows.find((r) => !!gwShown.current && r.cfg === findGateway(gwRows.map((x) => x.cfg), gwShown.current.cfg));
+  gwShown.current = gwDetailRow;
   const open = (key: string, from?: Parameters<typeof detail.show>[1]) => {
     const g = roots.find((r) => r.key === key)?.gw;
     if (g) gwDetail.show(g.cfg.name, from);

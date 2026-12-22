@@ -111,6 +111,7 @@ type Control struct {
 	file       *File
 	revFile    *File  // the file rev was worked out for
 	rev        string // its revision (configRevision)
+	namesRetry time.Time // adoptNames failed: not before (Sample only)
 	eventSlots chan struct{}
 	overlay    overlayControl
 	rendezvous rendezvousControl
@@ -168,6 +169,7 @@ func (k *Control) Sample(ctx context.Context) {
 			k.history = append(k.history, s)
 			k.tmu.Unlock()
 			k.reconcileOverlaySystem()
+			k.adoptNames()
 		}
 	}
 }
