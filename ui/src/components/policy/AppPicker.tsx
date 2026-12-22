@@ -5,6 +5,7 @@ import { shellAction } from '@/api';
 import { inAppWindow } from '@/shell/native';
 import { subscribeFlows, useLive } from '@/store/live';
 import AppIcon, { rememberIcon } from '@/components/flows/AppIcon';
+import { groupApps } from '@/components/flows/apps';
 
 /** A value of the app field as shown: a path by its program's name, a name as it is. */
 export function appLabel(value: string): string {
@@ -15,10 +16,17 @@ export function appLabel(value: string): string {
   return (bundle ?? parts[parts.length - 1] ?? value).replace(/\.(exe|app)$/i, '');
 }
 
+/** A program that is only a part of its app: from the app's bundle or folder, or a web view. */
+function isPartOf(program?: string, app?: string): boolean {
+  if (!program || !app || /\.xpc\/|\\msedgewebview2\.exe$/i.test(program)) return true;
+  const root = /\.app$/i.test(app) ? `${app}/` : app.slice(0, Math.max(app.lastIndexOf('/'), app.lastIndexOf('\\')) + 1);
+  return program.toLowerCase().startsWith(root.toLowerCase());
+}
+
 const isPath = (v: string) => /[\\/]/.test(v);
 
 /**
- * The apps a rule matches: the programs seen in this device's connections,
+ * The apps a rule matches: the apps seen in this device's connections,
  * each with its icon, name and path, and above them one entry that opens
  * the system's file picker to choose a program by hand.
  */
@@ -29,13 +37,16 @@ export function AppPicker({ values, onChange }: { values: string[]; onChange: (v
   const flows = useLive((s) => s.flows);
 
   const options = useMemo(() => {
-    // one entry per program: its path when known, else its name
+    // one entry per app (it covers its parts), then the programs run under
+    // it that are something of their own (a command in a terminal)
     const seen = new Map<string, { value: string; name: string; path?: string }>();
-    for (const f of [...(flows?.live ?? []), ...(flows?.recent ?? [])]) {
-      if (!f.process) continue;
-      const value = f.process_path || f.process;
-      const key = value.toLowerCase();
-      if (!seen.has(key)) seen.set(key, { value, name: f.process, path: f.process_path || undefined });
+    const list = (path: string | undefined, name: string, label = name) => {
+      const value = path || name;
+      if (value && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), { value, name: label, path: path || undefined });
+    };
+    for (const a of groupApps(flows?.live ?? [], flows?.recent ?? []).apps) {
+      list(a.path, a.name);
+      for (const p of a.programs) if (!isPartOf(p.path, a.path)) list(p.path, p.name, `${a.name} › ${appLabel(p.name)}`);
     }
     // the rule's own values stay listed (chosen by hand, or not seen lately)
     for (const v of values) {

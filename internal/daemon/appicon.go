@@ -49,7 +49,7 @@ func (k *Control) flowProcessPath(path string) bool {
 	live, recent := k.c.Flows()
 	for _, flows := range [][]client.FlowInfo{live, recent} {
 		for _, f := range flows {
-			if f.ProcessPath == path {
+			if f.ProcessPath == path || f.AppPath == path {
 				return true
 			}
 		}

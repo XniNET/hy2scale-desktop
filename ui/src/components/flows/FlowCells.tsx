@@ -3,6 +3,7 @@ import { Badge, Tooltip } from '@hy2scale/ui';
 import type { FlowInfo } from '@/api';
 import { UNUSABLE_SET, ruleText } from './flowUtils';
 import AppIcon from './AppIcon';
+import { appName, appPathOf, partName } from './apps';
 import { PublicIP } from '@/components/geo/CountryFlag';
 
 /** An exit path as hops: G1 / X. */
@@ -92,13 +93,14 @@ export function DestCell({ f }: { f: FlowInfo }) {
   );
 }
 
-/** The program that opened the flow: name over its process id. */
+/** The app that opened the flow, over its program (when another) and process id. */
 export function AppCell({ f }: { f: FlowInfo }) {
   if (!f.process) return <span className="text-muted">—</span>;
   return (
     <span className="flow-app-cell" title={f.process_path || undefined}>
-      <AppIcon name={f.process} path={f.process_path} size={18} />
-      <span className="flow-dest"><b>{f.process}</b>{f.pid ? <span className="flow-sub">{f.pid}</span> : null}</span>
+      <AppIcon name={appName(f)} path={appPathOf(f)} size={18} />
+      <span className="flow-dest"><b>{appName(f)}</b>
+        <span className="flow-sub">{[partName(f), f.pid || ''].filter(Boolean).join(' · ')}</span></span>
     </span>
   );
 }

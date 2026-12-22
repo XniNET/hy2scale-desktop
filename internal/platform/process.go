@@ -2,11 +2,17 @@ package platform
 
 import "net/netip"
 
-// Process is the best-effort owner of a local socket. Name and Path may
-// be empty even when the socket table reports the PID.
+// Process identifies the program that owned a socket when it was looked up.
+// Fields may be empty when the OS does not allow a complete lookup.
 type Process struct {
 	PID        int
 	Name, Path string
+	// App, AppPath: the app the program belongs to, itself when it is one
+	// (macOS: the app bundle; Windows: the app's main program).
+	App, AppPath string
+	// AppRoot: set for a background service, the folder its app is
+	// installed in (nothing else ties a service to its app).
+	AppRoot string
 }
 
 // ProcessFinder is an optional platform capability for attributing captured

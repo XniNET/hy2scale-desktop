@@ -65,7 +65,22 @@ func (c *Client) hostValues(_ context.Context, f engine.Flow, field string) []st
 		lookup.cache[key] = hit
 		lookup.mu.Unlock()
 	}
-	return engine.AppValues(hit.process.Name, hit.process.Path)
+	return appValues(hit.process)
+}
+
+// appValues are the app values of p: its own and those of the app it
+// belongs to, so a rule on an app covers what is part of it.
+func appValues(p platform.Process) []string {
+	out := engine.AppValues(p.Name, p.Path)
+	for _, v := range engine.AppValues(p.App, p.AppPath) {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	if p.AppRoot != "" {
+		out = append(out, p.AppRoot)
+	}
+	return out
 }
 
 // ownSource: a is an address this client gives its Tun, so a flow from it

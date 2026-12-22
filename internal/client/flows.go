@@ -40,6 +40,10 @@ type FlowInfo struct {
 	Process     string   `json:"process,omitempty"`
 	PID         int      `json:"pid,omitempty"`
 	ProcessPath string   `json:"process_path,omitempty"`
+	// The app the program belongs to (see platform.Process).
+	App     string `json:"app,omitempty"`
+	AppPath string `json:"app_path,omitempty"`
+	AppRoot string `json:"app_root,omitempty"`
 	// The deciding rule: policy set id and name, rule id and name, and its
 	// position ([2, 1] = rule 1 of the flow in rule 2). Reason: how the
 	// terminal was reached (policy.Reason*).
@@ -160,6 +164,7 @@ func (t *flows) setProcess(id uint64, process platform.Process) {
 
 func (fi *FlowInfo) setProcess(process platform.Process) {
 	fi.Process, fi.PID, fi.ProcessPath = process.Name, process.PID, process.Path
+	fi.App, fi.AppPath, fi.AppRoot = process.App, process.AppPath, process.AppRoot
 }
 
 func (t *flows) pushLocked(fi FlowInfo) {

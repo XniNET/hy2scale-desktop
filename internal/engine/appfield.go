@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
+
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 // FieldApp is the condition field of the program that opened a connection
@@ -20,7 +22,10 @@ import (
 //
 // A connection has the values the host's process lookup gives
 // (Options.HostValues): the program's file name, its path and, on macOS,
-// the app bundle it runs from.
+// the app bundle it runs from; the same of the app it belongs to (a
+// browser's helper has the browser's values too); for a background
+// service on Windows, the folder its app is installed in, which matches
+// the path of any program of that app.
 const FieldApp = "app"
 
 func init() {
@@ -94,6 +99,12 @@ func MatchApp(v, got string) bool {
 		// the programs inside it
 		if strings.HasSuffix(v, ".app") {
 			v += "/"
+		}
+		if strings.HasSuffix(got, ".app") {
+			got += "/"
+		} else if strings.HasSuffix(got, "/") && !strings.HasSuffix(v, "/") && !strings.Contains(v, "*") {
+			// the folder of a service's app, against a program's path
+			return foldApp(platform.WindowsAppRoot(strings.ReplaceAll(v, "/", `\`))) == got
 		}
 		if strings.HasSuffix(v, "/") {
 			return strings.HasPrefix(got, v) || globMatch(v+"*", got)

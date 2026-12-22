@@ -54,6 +54,9 @@ type procAPI struct {
 	pidInfo  func(int32, int32, uint64, *procFD, int32) int32
 	fdInfo   func(int32, int32, int32, *byte, int32) int32
 	pidPath  func(int32, *byte, uint32) int32
+	// responsible: the process macOS holds responsible for another (the one
+	// its privacy prompts name); not a public API, so it may be missing.
+	responsible func(int32) int32
 }
 
 var processLib = sync.OnceValue(func() *procAPI {
@@ -77,6 +80,9 @@ var processLib = sync.OnceValue(func() *procAPI {
 			return nil
 		}
 		purego.RegisterFunc(symbol.fn, address)
+	}
+	if address, err := purego.Dlsym(purego.RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid"); err == nil {
+		purego.RegisterFunc(&api.responsible, address)
 	}
 	return api
 })
@@ -201,7 +207,19 @@ func (api *procAPI) readFDs(pid int32, fds []procFD) ([]procFD, int) {
 	})
 }
 
+// processDetails names the program of pid and the app it belongs to.
 func (api *procAPI) processDetails(pid int32) platform.Process {
+	process := api.program(pid)
+	var responsible platform.Process
+	if api.responsible != nil {
+		if owner := api.responsible(pid); owner > 0 && owner != pid {
+			responsible = api.program(owner)
+		}
+	}
+	return platform.MacOwner(process, responsible)
+}
+
+func (api *procAPI) program(pid int32) platform.Process {
 	process := platform.Process{PID: int(pid)}
 	process.Path = procArgsPath(pid)
 	if process.Path == "" {
@@ -210,6 +228,7 @@ func (api *procAPI) processDetails(pid int32) platform.Process {
 			process.Path = string(pathBuffer[:pathLen])
 		}
 	}
+	process.Path = platform.MacAppPath(process.Path)
 	if process.Path != "" {
 		process.Name = filepath.Base(process.Path)
 	}

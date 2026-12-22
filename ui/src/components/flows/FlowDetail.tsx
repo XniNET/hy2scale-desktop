@@ -9,6 +9,7 @@ import { IPFlag } from '@/components/geo/CountryFlag';
 import { UNUSABLE_SET, durSec, endMs, rulePos } from './flowUtils';
 import { ProtoBadge } from './FlowCells';
 import AppIcon from './AppIcon';
+import { appName, appPathOf, partName } from './apps';
 import { useEgressOf } from './egress';
 
 interface Props {
@@ -38,7 +39,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
 
   // the way: app → hops → exit address → destination
   const route: React.ReactNode[] = [
-    hop(<><AppIcon name={f.process} path={f.process_path} size={16} />{f.process || t('net.thisDevice')}</>, 'app', 'app'),
+    hop(<><AppIcon name={appName(f)} path={appPathOf(f)} size={16} />{appName(f) || t('net.thisDevice')}</>, 'app', 'app'),
   ];
   if (f.action === 'exit' && path) {
     path.split('/').forEach((h, i) => route.push(arrow, hop(h, 'node', `h${i}`)));
@@ -87,7 +88,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
       </>}>
       <div className="fd" data-testid="flow-detail">
         <div className="fd-head">
-          <AppIcon name={f.process} path={f.process_path} size={40} />
+          <AppIcon name={appName(f)} path={appPathOf(f)} size={40} />
           <div className="fd-title">
             <button type="button" className="fd-host" onClick={() => copy(f.host || f.dst)}>{f.host || f.dst}</button>
             <span className="fd-sub"><button type="button" className="mono" onClick={() => copy(f.dst)}>{f.dst}</button><ProtoBadge net={f.net} /></span>
@@ -127,6 +128,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
 
         <div className="fd-meta">
           {meta(t('flows.f.source'), f.src)}
+          {meta(t('flows.f.process'), partName(f))}
           {meta(t('flows.f.processPath'), f.process_path)}
           {meta('PID', f.pid || undefined)}
           {meta(t('flows.f.id'), f.id)}

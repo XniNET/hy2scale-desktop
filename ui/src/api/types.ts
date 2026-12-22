@@ -288,6 +288,11 @@ export interface FlowInfo {
   process?: string;
   pid?: number;
   process_path?: string;
+  /** the app the program belongs to, itself when it is one */
+  app?: string;
+  app_path?: string;
+  /** a background service (Windows): the folder its app is installed in */
+  app_root?: string;
   /** the exit paths the flow actually took (quality: the one chosen) */
   via?: string[];
 }
@@ -587,6 +592,20 @@ export interface ClientNetwork {
 }
 
 export type InviteExpiry = '1h' | '24h' | '7d' | 'never';
+
+/** An invite this device made and what became of it. */
+export interface NetworkInvite {
+  id: string;
+  state: 'unused' | 'used' | 'expired' | 'revoked';
+  issued_at: string;
+  expires_at: string;
+  requires_approval: boolean;
+  /** the invite itself, of an unused one */
+  invite?: string;
+  /** when it was used or revoked, and who joined with it */
+  at?: string;
+  device?: string;
+}
 
 export interface PendingAdmission {
   id: string;

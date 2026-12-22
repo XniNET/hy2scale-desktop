@@ -56,6 +56,8 @@
   "flows.resume": "Resume",
   "flows.col.egress": "Exit IP",
   "flows.detail": "Connection",
+  "flows.f.process": "Process",
+  "flows.programs": "Programs",
   "flows.f.processPath": "Program",
   "flows.kinds": "Kind",
   "flows.reason.unusable": "Rule group unusable"

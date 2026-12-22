@@ -20,6 +20,7 @@ import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { usePageSearch } from '@/store/searchScope';
 import AppIcon from '@/components/flows/AppIcon';
+import { appName, appPathOf, groupApps, hasParts, programKey, type AppGroup } from '@/components/flows/apps';
 import { useEgressOf } from '@/components/flows/egress';
 
 type View = 'live' | 'ended';
@@ -52,7 +53,12 @@ export default function ConnectionsPage() {
   const toggleKind = (k: FlowKind) => setKinds((v) => { const n = new Set(v); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [kindsOpen, setKindsOpen] = useStoredState<boolean>('hy-flows-kinds-open', false, boolCodec);
   const [query, setQuery] = useState('');
-  const [app, setApp] = useState(''); // '' = every app
+  // the app chosen, or one program of it; '' = all
+  const [app, setApp] = useState('');
+  const [program, setProgram] = useState('');
+  const pick = (a: string, p = '') => { setApp(a); setProgram(p); };
+  const [openApps, setOpenApps] = useState<Set<string>>(() => new Set());
+  const toggleOpen = (k: string) => setOpenApps((v) => { const n = new Set(v); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   // Pause freezes the list (and the clock) as it is
   const [frozen, setFrozen] = useState<{ flows: Flows; now: number } | null>(null);
   const paused = frozen !== null;
@@ -75,22 +81,18 @@ export default function ConnectionsPage() {
   }, [streamed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = query.trim().toLowerCase();
-  const pass = (f: FlowInfo) => kinds.has(flowKind(f)) && (!app || f.process === app) && flowMatches(f, q);
-  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, kinds, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, kinds, q, app]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grouped = useMemo(() => groupApps(flows.live, flows.recent), [flows]);
+  const inApp = (f: FlowInfo) => !app || (grouped.of(f) === app && (!program || programKey(f) === program));
+  const pass = (f: FlowInfo) => kinds.has(flowKind(f)) && inApp(f) && flowMatches(f, q);
+  const live = useMemo(() => flows.live.filter(pass).sort(byNewest), [flows, kinds, q, app, program]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => flows.recent.filter(pass).sort(byNewest), [flows, kinds, q, app, program]); // eslint-disable-line react-hooks/exhaustive-deps
   // the apps seen in the list, for the filter (the chosen one stays listed)
+  const lastPicked = useRef<AppGroup | null>(null);
   const apps = useMemo(() => {
-    const names = new Set<string>();
-    for (const f of [...flows.live, ...flows.recent]) if (f.process) names.add(f.process);
-    if (app) names.add(app);
-    return [...names].sort((a, b) => a.localeCompare(b));
-  }, [flows, app]);
-  // a program's file, for its icon
-  const appPath = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const f of [...flows.live, ...flows.recent]) if (f.process && f.process_path && !m.has(f.process)) m.set(f.process, f.process_path);
-    return m;
-  }, [flows]);
+    const now_ = grouped.apps.find((a) => a.key === app);
+    if (now_ || !app) { lastPicked.current = now_ ?? null; return grouped.apps; }
+    return lastPicked.current ? [{ ...lastPicked.current, live: 0, programs: [] }, ...grouped.apps] : grouped.apps;
+  }, [grouped, app]);
   const rows = view === 'live' ? live : ended;
 
   const keys = useMemo(() => rows.map((f) => String(f.id)), [rows]);
@@ -130,8 +132,8 @@ export default function ConnectionsPage() {
   const egressOf = useEgressOf();
   const columns: Column<FlowInfo>[] = [
     { key: 'dest', title: t('flows.col.destination'), hideable: false, render: (f) => <DestCell f={f} />, sortValue: (f) => f.host || f.dst },
-    // the app column only while all apps are listed (one app picked: it says the same on every row)
-    ...(app ? [] : [{ key: 'app', title: t('flows.col.app'), render: (f: FlowInfo) => <AppCell f={f} />, sortValue: (f: FlowInfo) => f.process || '' }]),
+    // no app column where it says the same on every row (one app of one program, or one program)
+    ...(program || (app && !apps.some((a) => a.key === app && hasParts(a))) ? [] : [{ key: 'app', title: t('flows.col.app'), render: (f: FlowInfo) => <AppCell f={f} />, sortValue: (f: FlowInfo) => appName(f) }]),
     { key: 'proto', title: t('flows.col.protocol'), render: (f) => <ProtoBadge net={f.net} />, sortValue: (f) => f.net },
     // where it left: the exit's public address with its flag (rule and
     // route are wide and in the details; they can be shown)
@@ -148,9 +150,9 @@ export default function ConnectionsPage() {
   const kindCount = useMemo(() => {
     const m = new Map<string, number>();
     const base = view === 'live' ? flows.live : flows.recent;
-    for (const f of base) if ((!app || f.process === app) && flowMatches(f, q)) m.set(flowKind(f), (m.get(flowKind(f)) || 0) + 1);
+    for (const f of base) if (inApp(f) && flowMatches(f, q)) m.set(flowKind(f), (m.get(flowKind(f)) || 0) + 1);
     return m;
-  }, [flows, view, app, q]);
+  }, [flows, view, app, program, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const kindLabel = (k: FlowKind) => t(k === 'direct' ? 'flows.act.default' : k === 'denied' ? 'flows.act.deny' : `flows.act.${k}`);
 
   const empty = (flows.live.length || flows.recent.length) && (q || kinds.size < ALL_KINDS.length || app)
@@ -158,16 +160,25 @@ export default function ConnectionsPage() {
 
   // console layout: the apps beside the page pick the app filter
   const console_ = useLayout() === 'console';
-  const appCount = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const f of flows.live) if (f.process) m.set(f.process, (m.get(f.process) || 0) + 1);
-    return m;
-  }, [flows]);
+  // the arrow that opens an app's programs; its place is kept without one
+  const arrow = (a: AppGroup) => hasParts(a) ? (
+    <span role="button" tabIndex={-1} className={clsx('flow-app-more', openApps.has(a.key) && 'open')} aria-label={t('flows.programs')}
+      aria-expanded={openApps.has(a.key)} data-testid="flow-app-more"
+      onClick={(e) => { e.stopPropagation(); toggleOpen(a.key); }}><IconChevronRight size={13} /></span>
+  ) : <span className="flow-app-more none" aria-hidden="true" />;
+  const anyParts = apps.some(hasParts);
   const panel = (
     <AreaList title={t('flows.col.app')} count={apps.length}
       groups={[{ key: 'apps', items: [
-        { key: '', label: t('flows.allApps'), lead: <span className="flow-app-all" aria-hidden="true" />, meta: String(flows.live.length), active: !app, onClick: () => setApp('') },
-        ...apps.map((a) => ({ key: a, label: a, lead: <AppIcon name={a} path={appPath.get(a)} size={16} />, meta: String(appCount.get(a) || 0), active: app === a, onClick: () => setApp(app === a ? '' : a) })),
+        { key: '', label: t('flows.allApps'), lead: <>{anyParts && <span className="flow-app-more none" aria-hidden="true" />}<span className="flow-app-all" aria-hidden="true" /></>, meta: String(flows.live.length), active: !app, onClick: () => pick('') },
+        ...apps.flatMap((a) => [
+          { key: a.key, label: a.name, lead: <>{anyParts && arrow(a)}<AppIcon name={a.name} path={a.path} size={16} /></>, meta: String(a.live),
+            active: app === a.key && !program, onClick: () => pick(app === a.key && !program ? '' : a.key) },
+          ...(openApps.has(a.key) && hasParts(a) ? a.programs.map((p) => ({
+            key: `${a.key}|${p.key}`, label: p.name, depth: 2.6, muted: true, meta: String(p.live),
+            active: app === a.key && program === p.key, onClick: () => (program === p.key ? pick(a.key) : pick(a.key, p.key)),
+          })) : []),
+        ]),
       ] }, { key: 'kinds', label: t('flows.kinds'), items: ALL_KINDS.map((k) => ({
         key: k, label: kindLabel(k), lead: <input type="checkbox" checked={kinds.has(k)} readOnly tabIndex={-1} aria-hidden="true" />,
         meta: String(kindCount.get(k) || 0), muted: !kinds.has(k), onClick: () => toggleKind(k),
@@ -179,8 +190,8 @@ export default function ConnectionsPage() {
   usePageSearch({
     page: 'connections', label: t('nav.connections'), query, setQuery,
     results: (s) => [...new Map([...flows.live, ...flows.recent].map((f) => [f.id, f] as const)).values()].filter((f) => flowMatches(f, s)).slice(0, 20).map((f) => ({
-      key: String(f.id), label: f.host || f.dst, sub: [f.process, f.host ? f.dst : '', egressOf(f).ip].filter(Boolean).join(' · '),
-      icon: <AppIcon name={f.process} path={f.process_path} size={16} />, run: () => detail.show(f),
+      key: String(f.id), label: f.host || f.dst, sub: [appName(f), f.host ? f.dst : '', egressOf(f).ip].filter(Boolean).join(' · '),
+      icon: <AppIcon name={appName(f)} path={appPathOf(f)} size={16} />, run: () => detail.show(f),
     })),
   });
   // the page's own actions in the title bar: pause the list, close every connection
@@ -194,15 +205,28 @@ export default function ConnectionsPage() {
   const appList = !console_ && (
     <nav className="flow-apps" data-testid="flow-apps">
       <div className="flow-apps-list">
-        <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => setApp('')}>
-          <span className="flow-app-all" aria-hidden="true" /><span className="flow-app-name">{t('flows.allApps')}</span>
+        <button type="button" className={clsx('flow-app', !app && 'on')} onClick={() => pick('')}>
+          {anyParts && <span className="flow-app-more none" aria-hidden="true" />}<span className="flow-app-all" aria-hidden="true" /><span className="flow-app-name">{t('flows.allApps')}</span>
           <span className="flow-app-count">{flows.live.length}</span>
         </button>
         {apps.map((a) => (
-          <button type="button" key={a} className={clsx('flow-app', app === a && 'on')} onClick={() => setApp(app === a ? '' : a)} title={appPath.get(a)}>
-            <AppIcon name={a} path={appPath.get(a)} size={18} /><span className="flow-app-name">{a}</span>
-            <span className="flow-app-count">{appCount.get(a) || 0}</span>
-          </button>
+          <div key={a.key} className="flow-app-group" data-testid="flow-app">
+            <button type="button" className={clsx('flow-app', app === a.key && !program && 'on')} onClick={() => pick(app === a.key && !program ? '' : a.key)} title={a.path}>
+              {anyParts && arrow(a)}<AppIcon name={a.name} path={a.path} size={18} /><span className="flow-app-name">{a.name}</span>
+              <span className="flow-app-count">{a.live}</span>
+            </button>
+            {hasParts(a) && (
+              <div className={clsx('flow-programs', openApps.has(a.key) && 'open')} aria-hidden={!openApps.has(a.key)}><div>
+                {a.programs.map((p) => (
+                  <button type="button" key={p.key} tabIndex={openApps.has(a.key) ? 0 : -1} title={p.path}
+                    className={clsx('flow-app flow-program', app === a.key && program === p.key && 'on')}
+                    onClick={() => (program === p.key ? pick(a.key) : pick(a.key, p.key))}>
+                    <span className="flow-app-name">{p.name}</span><span className="flow-app-count">{p.live}</span>
+                  </button>
+                ))}
+              </div></div>
+            )}
+          </div>
         ))}
       </div>
       {/* the kinds, at the bottom, opened when wanted */}

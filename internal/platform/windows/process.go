@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -69,12 +70,75 @@ func (*plat) FindProcess(network string, local, remote netip.AddrPort) (platform
 	}
 	process := platform.Process{PID: int(pid), Path: processImagePath(pid)}
 	if process.Path != "" {
-		process.Name = filepath.Base(process.Path)
-		if ext := filepath.Ext(process.Name); strings.EqualFold(ext, ".exe") {
-			process.Name = strings.TrimSuffix(process.Name, ext)
-		}
+		process.Name = programName(process.Path)
 	}
+	setOwner(&process)
 	return process, true
+}
+
+// setOwner fills in the app p belongs to.
+func setOwner(p *platform.Process) {
+	p.App, p.AppPath = p.Name, p.Path
+	owner, service, ok := platform.WindowsOwner(uint32(p.PID), readProcess)
+	if !ok || owner.Path == "" {
+		return
+	}
+	p.App, p.AppPath = programName(owner.Path), owner.Path
+	if service {
+		p.AppRoot = platform.WindowsAppRoot(owner.Path)
+	}
+}
+
+func programName(file string) string {
+	name := filepath.Base(file)
+	if ext := filepath.Ext(name); strings.EqualFold(ext, ".exe") {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return name
+}
+
+// sectionImageInformation is SECTION_IMAGE_INFORMATION up to the field
+// needed here, padded to its full size (64 bytes).
+type sectionImageInformation struct {
+	TransferAddress    uintptr
+	ZeroBits           uint32
+	MaximumStackSize   uintptr
+	CommittedStackSize uintptr
+	SubSystemType      uint32
+	_                  [28]byte
+}
+
+const (
+	processImageInformation = 37 // PROCESSINFOCLASS
+	subsystemConsole        = 3  // IMAGE_SUBSYSTEM_WINDOWS_CUI
+)
+
+func readProcess(pid uint32) (platform.WinProcess, bool) {
+	if pid == 0 {
+		return platform.WinProcess{}, false
+	}
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return platform.WinProcess{}, false
+	}
+	defer windows.CloseHandle(handle)
+	var basic windows.PROCESS_BASIC_INFORMATION
+	if windows.NtQueryInformationProcess(handle, windows.ProcessBasicInformation, unsafe.Pointer(&basic), uint32(unsafe.Sizeof(basic)), nil) != nil {
+		return platform.WinProcess{}, false
+	}
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(handle, &created, &exited, &kernel, &user) != nil {
+		return platform.WinProcess{}, false
+	}
+	p := platform.WinProcess{
+		PID: pid, Parent: uint32(basic.InheritedFromUniqueProcessId),
+		Created: time.Unix(0, created.Nanoseconds()), Path: imagePath(handle),
+	}
+	var image sectionImageInformation
+	if windows.NtQueryInformationProcess(handle, processImageInformation, unsafe.Pointer(&image), uint32(unsafe.Sizeof(image)), nil) == nil {
+		p.Console = image.SubSystemType == subsystemConsole
+	}
+	return p, true
 }
 
 func socketOwner(tcp, ipv6 bool, local, remote netip.AddrPort, localScope, remoteScope uint32) uint32 {
@@ -201,6 +265,10 @@ func processImagePath(pid uint32) string {
 		return ""
 	}
 	defer windows.CloseHandle(handle)
+	return imagePath(handle)
+}
+
+func imagePath(handle windows.Handle) string {
 	for capacity := windows.MAX_PATH; capacity <= 32768; capacity = min(capacity*2, 32768) {
 		buffer := make([]uint16, capacity)
 		size := uint32(len(buffer))

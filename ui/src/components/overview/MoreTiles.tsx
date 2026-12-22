@@ -8,6 +8,7 @@ import { getForwards } from '@/api';
 import { subscribeFlows, useLive } from '@/store/live';
 import { fmtBytes } from '@/hooks/useFormat';
 import AppIcon from '@/components/flows/AppIcon';
+import { groupApps } from '@/components/flows/apps';
 import { TileHead } from './shared';
 import { fmtTime, tsOf } from '@/components/logs/logUtils';
 
@@ -17,25 +18,14 @@ export function TopApps() {
   const flows = useLive((s) => s.flows);
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const top = useMemo(() => {
-    const map = new Map<string, { name: string; path?: string; bytes: number; flows: number }>();
-    const seen = new Set<number>();
-    for (const f of [...(flows?.live ?? []), ...(flows?.recent ?? [])]) {
-      if (seen.has(f.id) || !f.process) continue;
-      seen.add(f.id);
-      const cur = map.get(f.process) ?? { name: f.process, path: f.process_path, bytes: 0, flows: 0 };
-      cur.bytes += (f.up || 0) + (f.down || 0);
-      cur.flows++;
-      map.set(f.process, cur);
-    }
-    return [...map.values()].filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6);
-  }, [flows]);
+  const top = useMemo(() => groupApps(flows?.live ?? [], flows?.recent ?? []).apps
+    .filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6), [flows]);
   const max = Math.max(1, ...top.map((a) => a.bytes));
   return (
     <Card className="ov-tile ov-apps">
       <TileHead icon={<IconLayoutGrid size={16} />} label={t('overview.topApps')} to="/activity" />
       {top.length === 0 ? <div className="ov-empty">{t('overview.noApps')}</div> : top.map((a) => (
-        <button type="button" key={a.name} className="ov-dest" onClick={() => navigate('/activity', { state: { search: a.name } })}>
+        <button type="button" key={a.key} className="ov-dest" onClick={() => navigate('/activity', { state: { search: a.name } })}>
           <AppIcon name={a.name} path={a.path} size={16} />
           <span className="ov-dest-summary">
             <span className="ov-tile-name">{a.name}</span>
