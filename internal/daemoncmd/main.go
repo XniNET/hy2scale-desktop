@@ -168,6 +168,9 @@ func runContext(parent context.Context, ready func(), wrap func(http.Handler) ht
 
 	logs := daemon.NewLogBuf()
 	log.SetOutput(io.MultiWriter(logs, stderr))
+	if err := daemon.KeepCrash(filepath.Dir(*cfgPath)); err != nil {
+		log.Printf("hy2scaled: a crash will not be kept: %v", err)
+	}
 	f, err := daemon.Load(*cfgPath)
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
