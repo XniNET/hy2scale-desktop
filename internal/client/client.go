@@ -614,7 +614,7 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	}
 	ctx, cancel := context.WithCancel(c.runCtx)
 	var dohUpdates []dohResult
-	if c.rules.Load() != nil && c.eng.Config().DNS.BlockDoHEnabled() {
+	if c.rules.Load() != nil && blocksDoH(c.eng.Config()) {
 		dohUpdates = c.resolveDoH(ctx)
 	}
 	h := &handler{client: c, ctx: ctx, cancel: cancel, dns: dnssrv.Server{
@@ -946,7 +946,7 @@ func (c *Client) ReloadAndCommit(cfg *engine.Config, commit func() error) error 
 	}
 	if active {
 		c.plat.FlushDNSCache()
-		if !oldConfig.DNS.BlockDoHEnabled() || cfg.DNSUpstreams != oldConfig.DNSUpstreams {
+		if !blocksDoH(oldConfig) || cfg.DNSUpstreams != oldConfig.DNSUpstreams {
 			c.signalDoH()
 		}
 	}

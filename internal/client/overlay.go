@@ -44,7 +44,7 @@ func (c *Client) enableRulesLocked(name string, mtu int, mode string) (err error
 		}
 	}
 	var updates []dohResult
-	if c.eng.Config().DNS.BlockDoHEnabled() {
+	if blocksDoH(c.eng.Config()) {
 		updates = c.resolveDoH(ctx)
 	}
 	c.mu.Lock()

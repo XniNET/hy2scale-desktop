@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/xninet/hy2scale-desktop/internal/engine"
 )
 
 // Resolver hostnames from the providers' public DoH/DoT setup documentation:
@@ -25,8 +27,18 @@ var encryptedDNSNames = [...]string{
 }
 
 func (c *Client) blockDNSName(name string) bool {
-	return c.eng.Config().DNS.BlockDoHEnabled() && (name == "use-application-dns.net" ||
-		slices.Contains(encryptedDNSNames[:], name) || strings.HasSuffix(name, ".dns.nextdns.io"))
+	cfg := c.eng.Config()
+	if name == "use-application-dns.net" {
+		return cfg.DNS.BlockDoHEnabled()
+	}
+	return blocksDoH(cfg) && (slices.Contains(encryptedDNSNames[:], name) || strings.HasSuffix(name, ".dns.nextdns.io"))
+}
+
+// blocksDoH reports whether the public resolvers are kept from the apps, by
+// name and by address. It serves the rules on names: with nothing but the
+// member networks taken over, the resolvers are not the client's business.
+func blocksDoH(cfg *engine.Config) bool {
+	return cfg.DNS.BlockDoHEnabled() && !cfg.MembersOnly()
 }
 
 type dohResult struct {
@@ -93,7 +105,7 @@ func (c *Client) updateDoHLocked(updates []dohResult) bool {
 
 func (c *Client) dohRoutes() []netip.Prefix {
 	var routes []netip.Prefix
-	if addrs := c.dohAddrs.Load(); addrs != nil && c.eng.Config().DNS.BlockDoHEnabled() {
+	if addrs := c.dohAddrs.Load(); addrs != nil && blocksDoH(c.eng.Config()) {
 		for addr := range *addrs {
 			routes = append(routes, netip.PrefixFrom(addr, addr.BitLen()))
 		}
@@ -102,7 +114,7 @@ func (c *Client) dohRoutes() []netip.Prefix {
 }
 
 func (c *Client) rejectDoH(dst netip.AddrPort) bool {
-	if (dst.Port() != 443 && dst.Port() != 853) || !c.eng.Config().DNS.BlockDoHEnabled() {
+	if (dst.Port() != 443 && dst.Port() != 853) || !blocksDoH(c.eng.Config()) {
 		return false
 	}
 	if addrs := c.dohAddrs.Load(); addrs != nil {
@@ -123,7 +135,7 @@ func (c *Client) watchDoH(ctx context.Context, wake <-chan struct{}) {
 		case <-wake:
 		}
 		rules := c.rules.Load()
-		if rules == nil || !c.eng.Config().DNS.BlockDoHEnabled() {
+		if rules == nil || !blocksDoH(c.eng.Config()) {
 			continue
 		}
 		if c.eng.Config().DNSUpstreams == "" {
