@@ -12,7 +12,7 @@ import { useNetworks } from '@/hooks/useNetworks';
 import { useCaptureMode } from '@/shell/captureMode';
 import { AreaList, Dot, useLayout, type AreaItem } from '@/shell/area';
 import {
-  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, SwitchOnButton, useNetStatus, can, canRemove, exitSummary, memberCount, onlineCount, others,
+  DERPModal, EditModal, ExitModal, MemberPath, NetworkTitle, RoleBadge, SwitchOnButton, useNetStatus, offlineText, can, canRemove, exitSummary, memberCount, onlineCount, others,
   useNetworkActions, type NetworkActions,
 } from '@/components/network/parts';
 import { usePageActions } from '@/store/barActions';
@@ -102,7 +102,7 @@ export default function MembersPage() {
         label: m.name ? `@${m.name}` : m.device,
         depth: 1,
         lead: <Dot tone={!m.online ? 'gray' : m.relay_only ? 'orange' : m.path_mode === 'aggregate' ? 'blue' : 'green'} />,
-        meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : m.path === 'direct' ? t('net.direct') : m.path === 'member_relay' ? t('net.memberRelayed') : t('net.relayed')) : t('net.offline'),
+        meta: m.online ? (m.latency_ms != null ? `${m.latency_ms} ms` : m.path === 'direct' ? t('net.direct') : m.path === 'member_relay' ? t('net.memberRelayed') : t('net.relayed')) : offlineText(m, t),
         muted: !m.online,
         active: n?.id === x.id && member === m.device,
         onClick: () => choose(x.id, m.device),
@@ -366,7 +366,7 @@ function EventsModal({ n, onClose }: { n: ClientNetwork | null; onClose: () => v
 function Latency({ m }: { m: ClientMember }) {
   const { t } = useTranslation();
   if (m.path === 'local') return null;
-  if (!m.online) return <span className="text-muted mbr-lat">{t('net.offline')}</span>;
+  if (!m.online) return <span className="text-muted mbr-lat">{offlineText(m, t)}</span>;
   if (m.latency_ms == null) return <span className="text-muted mbr-lat">—</span>;
   return <span className={clsx('mono mbr-lat', latencyClass(m.latency_ms))}>{m.latency_ms} ms</span>;
 }
@@ -547,7 +547,7 @@ function MemberModal({ n, m, a, actions, onClose, onSettings }: {
       {m && (
         <div className="fd mbr-detail" data-testid="member-detail">
           <div className="fd-stats">
-            {stat(t('net.latency'), self ? '—' : !m.online ? <span className="text-muted">{t('net.offline')}</span>
+            {stat(t('net.latency'), self ? '—' : !m.online ? <span className="text-muted">{offlineText(m, t)}</span>
               : m.latency_ms != null ? <span className={latencyClass(m.latency_ms)}>{m.latency_ms} ms</span> : '—')}
             {stat(t('net.role'), m.role ? t(`net.role.${m.role}`) : '—')}
             {stat(t('net.exit'), allows(self ? n.allow_exit : m.allow_exit))}

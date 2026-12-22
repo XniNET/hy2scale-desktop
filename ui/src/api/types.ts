@@ -430,6 +430,8 @@ export interface ClientMember {
   path_mode?: MemberPathMode;
   /** online, but only reachable through another member */
   relay_only?: boolean;
+  /** offline here although met on a public service: no path to it, and nothing relays */
+  no_relay?: boolean;
   /** the member's own public addresses ("" = unknown) */
   public_ipv4?: string;
   public_ipv6?: string;
@@ -569,7 +571,7 @@ export interface ClientNetwork {
   allow_relay: boolean;
   derp: string[];
   exit: ClientNetworkExit | null;
-  state: 'off' | 'offline' | 'online' | 'waiting_for_room' | 'channel_off' | 'derp_off' | 'full' | 'no_derp' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
+  state: 'off' | 'offline' | 'online' | 'waiting_for_admission' | 'waiting_for_members' | 'cannot_rendezvous' | 'channel_off' | 'derp_off' | 'full' | 'room_error' | 'range_conflict' | 'membership_persistence_failed' | 'removed' | 'left';
   departure?: ClientMembershipEvent;
   reason?: string;
   /** as an exit, members may also reach this host's own networks (its LAN) */

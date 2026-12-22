@@ -13,10 +13,13 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLive } from '@/store/live';
 
+/** What a member that is not online reads as: offline, or there but with no path to it. */
+export const offlineText = (m: ClientMember, t: (k: string) => string) => t(m.no_relay ? 'net.noRelay' : 'net.offline');
+
 /** How a member is reached. */
 export function MemberPath({ m }: { m: ClientMember }) {
   const { t } = useTranslation();
-  if (!m.online || m.path === 'offline') return <span className="text-muted">{t('net.offline')}</span>;
+  if (!m.online || m.path === 'offline') return <span className="text-muted">{offlineText(m, t)}</span>;
   if (m.path === 'local') return <span>{t('net.thisDevice')}</span>;
   if (m.path === 'direct') return <Badge variant="green">{t('net.direct')}</Badge>;
   if (m.path === 'member_relay') return <Badge variant="orange">{t('net.memberRelayed')}</Badge>;
@@ -247,9 +250,11 @@ export function useNetStatus(n: ClientNetwork) {
   const running = useLive((s) => { const st = s.status?.state.state; return st === 'on' || st === 'connecting'; });
   const switchOff = n.enabled && !blocked && n.state === 'offline' && !running;
   const text = host ? t('net.state.host_conflict') : switchOff ? t('net.state.switch_off')
-    : (n.state === 'waiting_for_room' || n.state === 'no_derp') && n.reason
+    // a join says what became of it; without a place to meet, waiting for
+    // the admission is not what is wrong
+    : n.reason && (n.state === 'waiting_for_admission' || (n.state === 'cannot_rendezvous' && n.reason !== 'pending_join'))
       ? t(`net.state.${n.reason}`, { defaultValue: t(`net.state.${n.state}`) })
-      : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_room') });
+      : t(`net.state.${n.state}`, { defaultValue: t('net.state.waiting_for_members') });
   return { text: n.enabled || blocked ? text : t('net.disabled'), blocked, host, switchOff };
 }
 

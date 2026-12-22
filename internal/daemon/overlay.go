@@ -632,7 +632,8 @@ func (k *Control) syncMemberProfile() {
 // keeps them offline: an enabled network reads "offline", not disabled.
 // explainNoRooms: rooms are served by hy2scale 1.5.0 and later only (the
 // engine asks no older node); when every connected gateway is older, a
-// network waiting for its room says why.
+// network without a place to meet says why. While a public service is
+// there the members meet over it: no node is missing then.
 func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 	if k.c == nil {
 		return
@@ -646,14 +647,11 @@ func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 			}
 		}
 	}
-	// without any gateway the public rendezvous serves the network: no
-	// node is missing then
 	if connected == 0 || old < connected {
 		return
 	}
 	for i := range items {
-		waiting := items[i].State == "waiting_for_room" || items[i].State == "no_derp"
-		if items[i].Enabled && waiting && items[i].Reason == "" {
+		if items[i].Enabled && items[i].State == mesh.StateCannotRendezvous && items[i].Reason == "" {
 			items[i].Reason = "gateway_too_old"
 		}
 	}
