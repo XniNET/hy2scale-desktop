@@ -1,7 +1,7 @@
 import { daemon, shell } from './client';
 import type {
   DirectSettings, GeoDatabase, GeoMode, GeoPlaces, GeoStatus, MemberCongestionSetting, MemberCongestionView, MemberPathCheck, MemberPathConfig, MemberPathsView, MemberRelayMode, RelayBudget, RelayUsage,
-  Forward, ForwardKind, Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, LogEntry, PendingAdmission, SetIssues, ShellInfo, State, Status, System, Tree, TrafficSample,
+  Forward, ForwardKind, Capture, CaptureSummary, GraphCanvas, ClientMemberRole, ClientNetwork, ClientNetworkPatch, MemberPathStatus, Config, ConfigDoc, Decision, Explain, Flows, GeoAnswer, InviteExpiry, NetworkInvite, LogEntry, PendingAdmission, SetIssues, ShellInfo, State, Status, System, Tree, TrafficSample,
 } from './types';
 
 export * from './types';
@@ -63,6 +63,9 @@ export const setMemberRelayMode = (mode: MemberRelayMode) => daemon.put<void>('/
 export const patchNetwork = (id: string, p: ClientNetworkPatch) => daemon.patch<void>(`/networks/${encodeURIComponent(id)}`, p);
 export const createNetworkInvite = (id: string, expires: InviteExpiry, requires_approval?: boolean) =>
   daemon.post<{ invite: string }>(`/networks/${encodeURIComponent(id)}/invites`, { expires, requires_approval });
+export const getNetworkInvites = (id: string) => daemon.get<NetworkInvite[]>(`/networks/${encodeURIComponent(id)}/invites`);
+export const revokeNetworkInvite = (id: string, invite: string) =>
+  daemon.del<void>(`/networks/${encodeURIComponent(id)}/invites/${encodeURIComponent(invite)}`);
 const admissionsPath = (id: string) => `/networks/${encodeURIComponent(id)}/admissions`;
 export const getPendingAdmissions = (id: string) => daemon.get<PendingAdmission[]>(admissionsPath(id));
 export const resolveAdmission = (id: string, admissionId: string, approve: boolean) =>

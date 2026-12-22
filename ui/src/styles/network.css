@@ -60,3 +60,11 @@
 .mcc-line b{font-weight:600}
 .mcc-now{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .mcc-now code{font-family:inherit;font-size:12px;padding:1px 6px;border-radius:4px;background:var(--surface-hover);color:var(--text-secondary)}
+/* the invites this device made (invite dialog) */
+.net-invites{display:flex;flex-direction:column;max-height:236px;overflow-y:auto;scrollbar-width:thin}
+.net-invite{display:flex;align-items:center;gap:10px;min-height:38px;font-size:12.5px;border-bottom:1px solid var(--border-light)}
+.net-invite:last-child{border-bottom:none}
+.net-invite .spacer{flex:1}
+.net-invite-about{color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net-invite-code{border:none;background:none;padding:0;color:var(--text);font-family:var(--mono);font-size:12px;cursor:pointer}
+.net-invite-code:hover{color:var(--primary)}

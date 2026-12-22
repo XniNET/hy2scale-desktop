@@ -12,6 +12,7 @@ import {
 import { copyToClipboard } from '@/utils/clipboard';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLive } from '@/store/live';
+import InviteList, { invitesKey } from './InviteList';
 
 /** What a member that is not online reads as: offline, or there but with no path to it. */
 export const offlineText = (m: ClientMember, t: (k: string) => string) => t(m.no_relay ? 'net.noRelay' : 'net.offline');
@@ -54,6 +55,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
   const [approval, setApproval] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const nets = qc.getQueryData<ClientNetwork[]>(['networks']);
   const refresh = () => qc.invalidateQueries({ queryKey: ['networks'] });
   const fail = (e: unknown) => toast.error(String((e as Error).message || e));
   const run = (p: Promise<unknown>) => p.then(refresh).then(() => true).catch((e) => { fail(e); return false; });
@@ -77,7 +79,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
   const makeInvite = async () => {
     if (!inviteNet || busy) return;
     setBusy(true);
-    try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry, approval)).invite); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { setInviteCode((await createNetworkInvite(inviteNet.id, expiry, approval)).invite); void qc.invalidateQueries({ queryKey: invitesKey(inviteNet.id) }); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const leave = async (n: ClientNetwork) => {
     const departed = n.state === 'left' || n.state === 'removed';
@@ -131,6 +133,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
               </div>
             </FormGroup>
           )}
+          {inviteNet && <InviteList n={nets?.find((x) => x.id === inviteNet.id) ?? inviteNet} />}
         </FormStack>
       ) : (
         <FormStack gap={16}>

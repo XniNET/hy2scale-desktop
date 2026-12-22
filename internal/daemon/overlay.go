@@ -295,9 +295,7 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			writeNetworkErr(w, err)
 			return
 		}
-		if k.overlay.offline {
-			k.showSavedSwitches(items)
-		}
+		k.showSavedSwitches(items)
 		k.explainNoRooms(items)
 		// host_conflict: why this host keeps a network off (its range
 		// overlaps an address or route the host already has), as the node
@@ -340,6 +338,8 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("POST /v1/networks/{id}/invites", k.networkInvite)
+	mux.HandleFunc("GET /v1/networks/{id}/invites", k.networkInvites)
+	mux.HandleFunc("DELETE /v1/networks/{id}/invites/{inviteId}", k.revokeNetworkInvite)
 	mux.HandleFunc("GET /v1/networks/{id}/admissions", k.networkAdmissions)
 	mux.HandleFunc("POST /v1/networks/{id}/admissions/{admissionId}", k.resolveNetworkAdmission)
 	mux.HandleFunc("PATCH /v1/networks/{id}", k.patchNetwork)
@@ -628,8 +628,6 @@ func (k *Control) syncMemberProfile() {
 	}
 }
 
-// showSavedSwitches shows the networks' own switches while the main switch
-// keeps them offline: an enabled network reads "offline", not disabled.
 // explainNoRooms: rooms are served by hy2scale 1.5.0 and later only (the
 // engine asks no older node); when every connected gateway is older, a
 // network without a place to meet says why. While a public service is
@@ -657,6 +655,10 @@ func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 	}
 }
 
+// showSavedSwitches shows the networks' own switches. Core reports a
+// network off while the main switch keeps it offline, and while a join
+// waits for its admission (it carries no data yet): an enabled network
+// then reads "offline" or tells what the join waits for, not disabled.
 func (k *Control) showSavedSwitches(items []overlay.NetworkView) {
 	k.mu.Lock()
 	saved := k.file.Overlay.Networks
