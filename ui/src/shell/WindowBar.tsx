@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -64,6 +64,8 @@ interface Props {
   active?: string;
   onNavigate?: (key: string) => void;
   onSearch?: () => void;
+  /** console layout: the directory column is hidden */
+  listHidden?: boolean;
 }
 
 /**
@@ -79,7 +81,7 @@ const PAGE_NAME_MAX = 180;
 const PAGE_CLOSE = 6;
 const PAGE_CLOSE_MARKED = 21;
 
-export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavigate = () => {}, onSearch = () => {} }: Props) {
+export default function WindowBar({ bare, fixed, layout = 'tabs', listHidden, active, onNavigate = () => {}, onSearch = () => {} }: Props) {
   const { t } = useTranslation();
   const { mac, win } = usePlatform();
   const crumbs = useCrumbs();
@@ -91,8 +93,12 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   const heroModes = useHeroModes((x) => x.visible);
   // (in the console layout a page's directory lists them as its first section)
   const allActions = useBarActions((x) => x.actions);
-  const inPanel = useBarActions((x) => x.panel) && layout === 'console';
-  const pageActions = inPanel ? NO_ACTIONS : allActions;
+  // unless that column is hidden: then here, each choice a button of its own
+  const inPanel = useBarActions((x) => x.panel) && layout === 'console' && !listHidden;
+  const pageActions = useMemo(() => (inPanel ? NO_ACTIONS : layout !== 'console' ? allActions
+    : allActions.flatMap((a) => (a.items?.length
+      ? [{ ...a, label: a.panelLabel ?? a.label, items: undefined }, ...a.items.map((i) => ({ ...i, id: `${a.id}:${i.key}` }))]
+      : [a]))), [inPanel, layout, allActions]);
   // a page filtered by the search shows its words in place of the button
   const scope = useSearchScope((x) => x.scope);
   const filtering = scope?.setQuery && scope.query?.trim() ? scope : null;
@@ -105,6 +111,12 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   useLayoutEffect(() => {
     const measure = () => {
       const bar = barRef.current, row = rowRef.current;
+      if (bar && row && layout === 'console') {
+        // the gap between the path and the search, and what the actions take now
+        const gap = bar.querySelector<HTMLElement>('.wb-fill')?.offsetWidth ?? 0;
+        setPlaces(Math.max(1, Math.floor((gap - 12 + row.offsetWidth) / 32)));
+        return;
+      }
       const anchor = bar?.querySelector<HTMLElement>('.wb-tabs, .wb-search');
       if (!bar || !row || !anchor) return;
       let tail = 0;
@@ -115,7 +127,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
     };
     measure();
     window.addEventListener('resize', measure);
-    const anchor = barRef.current?.querySelector<HTMLElement>('.wb-tabs, .wb-search');
+    const anchor = barRef.current?.querySelector<HTMLElement>(layout === 'console' ? '.wb-fill' : '.wb-tabs, .wb-search');
     const ro = anchor && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     if (anchor) ro?.observe(anchor);
     return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
@@ -256,18 +268,22 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', active, onNavi
   };
   // The page's own actions, right of the search button; they fade in and
   // out as pages change and the search button slides along. At most three
-  // places: past that the rest go into a "more" menu.
+  // places (the console layout shows all that fit): past that the rest go into a "more" menu.
   // a pinned action (the view switch) keeps its place at the right end
   const pinned = pageActions.filter((x) => x.pin);
   const loose = pageActions.filter((x) => !x.pin);
-  const MAX = Math.max(1, Math.min(3, places) - pinned.length);
+  const MAX = Math.max(1, Math.min(layout === 'console' ? 8 : 3, places) - pinned.length);
   const shown = loose.length > MAX ? loose.slice(0, MAX - 1) : loose;
   const extra = loose.length > MAX ? loose.slice(MAX - 1) : [];
   const more = (
     <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
       <div key={x.id}>
         <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
-          onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.label}</span></button>
+          onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.items?.length ? x.panelLabel ?? x.label : x.label}</span></button>
+        {!x.menu && x.items?.map((i) => (
+          <button key={i.key} type="button" className="mbr-menu-row" data-testid={i.testId}
+            onClick={(e) => { close(); i.onClick(e); }}>{i.icon}<span>{i.label}</span></button>
+        ))}
         {x.menu && <div className="wb-menu-sub">{x.menu(close)}</div>}
       </div>
     ))}>

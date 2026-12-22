@@ -156,7 +156,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                   {colHidden ? <IconChevronRight size={14} /> : <IconChevronLeft size={14} />}
                 </button>
               </HoverTip>
-              <WindowBar layout={layout} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
+              <WindowBar layout={layout} listHidden={colHidden} active={active} onNavigate={go} onSearch={() => setPalette(true)} />
               <div className={view === 'topo' ? 'win-content full' : 'win-content'} style={onPages ? { display: 'none' } : undefined}>{page}</div>
               <PagesHost shown={onPages} />
             </div>
