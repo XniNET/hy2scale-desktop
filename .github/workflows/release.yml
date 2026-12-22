@@ -72,13 +72,17 @@ jobs:
               *) PRE=false; PREV="$(git describe --tags --abbrev=0 --exclude '*-*' "${REF}^" 2>/dev/null || true)" ;;
             esac
           else
-            # dry run: the source version without its suffix, then ci.N
+            # dry run: ci.N after the last pre-release of this version
+            # (newer than it, older than the next), or after the version
             TAG=""
             BASE="$(sed -n 's/^var Version = "\([0-9]*\.[0-9]*\.[0-9]*\).*"$/\1/p' internal/daemon/control.go)"
-            VERSION="${BASE:-0.0.0}-ci.${RUN}"
             REF="$(git rev-parse HEAD)"
             PRE=true
             PREV="$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
+            case "$PREV" in
+              "v${BASE:-0.0.0}-"*) VERSION="${PREV#v}.ci.${RUN}" ;;
+              *) VERSION="${BASE:-0.0.0}-ci.${RUN}" ;;
+            esac
           fi
           {
             echo "tag=$TAG"
