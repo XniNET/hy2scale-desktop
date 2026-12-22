@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/FrankoonG/hy2scale/core/policy"
+
+	"github.com/xninet/hy2scale-desktop/internal/dnssrv"
 )
 
 // resolver resolves names on this device through upstream servers reached
@@ -19,13 +21,17 @@ type resolver struct {
 	e *Engine
 	r *net.Resolver
 
-	mu   sync.Mutex
-	next int
+	mu sync.Mutex
+	// silent: upstreams that did not answer, until when they go last
+	silent map[string]time.Time
 }
+
+// silentFor: how long an upstream that did not answer goes last.
+const silentFor = 30 * time.Second
 
 func newResolver(e *Engine) *resolver {
 	rs := &resolver{e: e}
-	rs.r = &net.Resolver{PreferGo: true, Dial: rs.dial}
+	rs.r = &net.Resolver{PreferGo: true, Dial: (&dnssrv.Server{Dial: rs.dial}).Resolver()}
 	return rs
 }
 
@@ -56,9 +62,38 @@ func (rs *resolver) upstreams() []string {
 // ErrNoUpstream: no DNS upstream is configured or known.
 var ErrNoUpstream = errors.New("no DNS upstream: configure one or let the daemon report the uplink's")
 
-// dial ignores the server Go picked from the system configuration and
-// dials an upstream over the uplink, rotating on each call.
-func (rs *resolver) dial(ctx context.Context, network, _ string) (net.Conn, error) {
+// pick chooses an upstream: in the order configured, as the system does,
+// those that did not answer lately last, and not one this query has tried.
+func (rs *resolver) pick(ctx context.Context, ups []string) string {
+	now := time.Now()
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	order := make([]string, 0, len(ups))
+	var last []string
+	for _, up := range ups {
+		if until, ok := rs.silent[up]; ok && now.Before(until) {
+			last = append(last, up)
+		} else {
+			order = append(order, up)
+		}
+	}
+	order = append(order, last...)
+	attempts := dnssrv.AttemptsOf(ctx)
+	if attempts == nil {
+		return order[0]
+	}
+	server, silent := attempts.Pick(order)
+	if silent != "" {
+		if rs.silent == nil {
+			rs.silent = map[string]time.Time{}
+		}
+		rs.silent[silent] = now.Add(silentFor)
+	}
+	return server
+}
+
+// dial opens a connection to an upstream over the uplink.
+func (rs *resolver) dial(ctx context.Context, network string) (net.Conn, error) {
 	return rs.dialUpstream(ctx, network, nil)
 }
 
@@ -77,16 +112,13 @@ func (rs *resolver) dialUpstream(ctx context.Context, network string, cfg *Confi
 	if len(ups) == 0 {
 		return nil, ErrNoUpstream
 	}
-	rs.mu.Lock()
-	i := rs.next % len(ups)
-	rs.next++
-	rs.mu.Unlock()
+	up := rs.pick(ctx, ups)
 	if cfg != nil && cfg.Capture.Mode == CaptureGlobal {
-		conn, _, err := rs.e.dialExit(policy.WithDecided(ctx), globalDecision(cfg), network, ups[i], 0)
+		conn, _, err := rs.e.dialExit(policy.WithDecided(ctx), globalDecision(cfg), network, up, 0)
 		return conn, err
 	}
 	d := net.Dialer{Control: rs.e.opts.Bypass, Timeout: 5 * time.Second}
-	return d.DialContext(ctx, network, ups[i])
+	return d.DialContext(ctx, network, up)
 }
 
 func (rs *resolver) lookup(ctx context.Context, name string) ([]net.IP, error) {
@@ -172,9 +204,9 @@ func (e *Engine) LookupDirect(ctx context.Context, network, host string) ([]neti
 func (e *Engine) LookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	resolver := e.res.r
 	if cfg := e.cfg.Load(); cfg.Capture.Mode == CaptureGlobal {
-		resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		resolver = &net.Resolver{PreferGo: true, Dial: (&dnssrv.Server{Dial: func(ctx context.Context, _ string) (net.Conn, error) {
 			return e.res.dialUpstream(ctx, "tcp", cfg)
-		}}
+		}, Network: "tcp"}).Resolver()}
 	}
 	addresses, err := resolver.LookupNetIP(ctx, "ip", host)
 	for index := range addresses {

@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -547,6 +548,28 @@ func (c *Client) ConnectWithTunOnLoss(name string, mtu int, onLoss string) error
 	return nil
 }
 
+// followUplinkDNS reads the uplink's resolvers again after a change that
+// can bring others: another uplink, but also another network on the same
+// interface (its address or DNS changes, the uplink does not). The old
+// ones stay when the uplink has none right now.
+func (c *Client) followUplinkDNS(kind platform.EventKind) {
+	switch kind {
+	case platform.EventDefault, platform.EventAddress, platform.EventDNS:
+	default:
+		return
+	}
+	if c.eng.Config().DNSUpstreams != "" {
+		return
+	}
+	old := c.UplinkDNS()
+	if err := c.refreshUplinkDNS(); err != nil {
+		return
+	}
+	if now := c.UplinkDNS(); !slices.Equal(old, now) {
+		c.logf("uplink DNS: %s", strings.Join(now, ", "))
+	}
+}
+
 func (c *Client) refreshUplinkDNS() error {
 	upstreams, err := c.plat.UplinkDNS()
 	if err != nil {
@@ -775,6 +798,9 @@ func (c *Client) reconcile(ctx context.Context) {
 	if err != nil {
 		c.logf("watch: %v (periodic reconcile only)", err)
 	}
+	// The resolvers were read before the start, which can take seconds; at
+	// boot the network comes up right then, and no event will tell.
+	c.followUplinkDNS(platform.EventDefault)
 	t := time.NewTicker(c.opts.Reconcile)
 	defer t.Stop()
 	for {
@@ -786,11 +812,13 @@ func (c *Client) reconcile(ctx context.Context) {
 				ev = nil
 				continue
 			}
+			c.followUplinkDNS(e.Kind)
 			c.apply(fmt.Sprintf("event %d %s", e.Kind, e.Detail), true)
 			if e.Kind == platform.EventDefault {
 				c.signalDoH()
 			}
 		case <-t.C:
+			c.followUplinkDNS(platform.EventDefault)
 			c.mu.Lock()
 			if c.hosts.expire() {
 				c.applyLocked("expiry", false)

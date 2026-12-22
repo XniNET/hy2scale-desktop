@@ -23,14 +23,21 @@ import (
 
 // Server answers DNS queries.
 type Server struct {
-	// Dial opens a connection to an upstream ("udp" or "tcp").
+	// Dial opens a connection to an upstream ("udp" or "tcp"); it chooses
+	// the upstream with AttemptsOf(ctx), as a query can take several.
 	Dial func(ctx context.Context, network string) (net.Conn, error)
 	// OnAnswer is called with each answered name (lower case, no trailing
 	// dot), its A/AAAA addresses and the smallest TTL, before the answer
 	// is returned. An error turns the answer into SERVFAIL.
 	OnAnswer func(name string, addrs []netip.Addr, ttl time.Duration) error
-	// Timeout of one upstream exchange (0 = 5 s).
+	// Network the upstreams are asked over first ("" = "udp", with "tcp"
+	// for an answer that was cut).
+	Network string
+	// Timeout of one query (0 = 5 s).
 	Timeout time.Duration
+	// Hedge: how long an upstream may stay silent before the next one is
+	// asked as well (0 = 700 ms).
+	Hedge time.Duration
 	// BlockName returns NXDOMAIN without forwarding the normalized name.
 	BlockName   func(name string) bool
 	LookupLocal func(name string) (addrs []netip.Addr, handled bool)
@@ -101,8 +108,12 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout())
 	defer cancel()
-	resp, err := s.forward(ctx, "udp", query)
-	if err == nil && truncated(resp) {
+	network := s.Network
+	if network == "" {
+		network = "udp"
+	}
+	resp, err := s.forward(ctx, network, query)
+	if err == nil && network == "udp" && truncated(resp) {
 		resp, err = s.forward(ctx, "tcp", query)
 	}
 	if err != nil {
@@ -267,30 +278,6 @@ func failure(q dnsmessage.Message, rc dnsmessage.RCode) []byte {
 		RecursionDesired: q.RecursionDesired, RecursionAvailable: true, RCode: rc}, Questions: q.Questions}
 	b, _ := m.Pack()
 	return b
-}
-
-// forward sends query to an upstream over network and returns the answer.
-func (s *Server) forward(ctx context.Context, network string, query []byte) ([]byte, error) {
-	c, err := s.Dial(ctx, network)
-	if err != nil {
-		return nil, err
-	}
-	defer c.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		c.SetDeadline(dl)
-	}
-	if network == "udp" {
-		if _, err := c.Write(query); err != nil {
-			return nil, err
-		}
-		buf := make([]byte, 65535)
-		n, err := c.Read(buf)
-		if err != nil {
-			return nil, err
-		}
-		return buf[:n], nil
-	}
-	return exchangeTCP(c, query)
 }
 
 func exchangeTCP(c net.Conn, query []byte) ([]byte, error) {
