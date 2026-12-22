@@ -182,7 +182,16 @@ export function usePanZoom(opts: PanZoomOptions) {
       // trackpad scrolling starts with small steps and may move sideways.
       // Large steps inside an ongoing trackpad scroll (momentum) stay
       // trackpad. Firefox reports mouse wheels in lines (deltaMode 1).
-      const trackpadLike = e.deltaMode === 0
+      // In the macOS app both come as small pixel steps; there the app says
+      // which it is (cmd/hy2scale/wheel_darwin.go).
+      const told = (window as unknown as { __hyMouseWheel?: boolean }).__hyMouseWheel;
+      if (told && !e.ctrlKey) {
+        // one event a notch, its size grown by the system's acceleration
+        const n = Math.max(0.5, Math.min(3, Math.abs(e.deltaY || e.deltaX) / 100));
+        zoomSmooth(Math.pow(1.2, (e.deltaY || e.deltaX) > 0 ? -n : n), p.x, p.y);
+        return;
+      }
+      const trackpadLike = told === false || e.deltaMode === 0
         && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40 || now - lastTrackpad.t <= TRACKPAD_STREAK_MS);
       if (trackpadLike) lastTrackpad.t = now;
       const mouseLike = !trackpadLike;
@@ -277,6 +286,8 @@ export function usePanZoom(opts: PanZoomOptions) {
     const onMove = (e: PointerEvent) => {
       const pt = pointers.get(e.pointerId);
       if (!pt) return;
+      // the release never came (the window's own resize or drag took it)
+      if (e.pointerType === 'mouse' && e.buttons === 0) { onUp(e); return; }
       pt.x = e.clientX; pt.y = e.clientY;
       if (!g) return;
       if (g.kind === 'pinch') {

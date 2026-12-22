@@ -111,6 +111,7 @@ func main() {
 		},
 	})
 	sh.win = win
+	watchWheel()
 	if w := newNativeWeb(win); w != nil {
 		sh.web = w
 		defer w.closeAll()

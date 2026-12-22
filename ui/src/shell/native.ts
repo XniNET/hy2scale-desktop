@@ -72,8 +72,16 @@ function installEdgeResize(post: Poster) {
     const edge = edgeAt(e.clientX, e.clientY);
     if (edge === shown) return;
     shown = edge;
+    // shown over whatever cursor the element under it has (the node canvas)
     document.documentElement.style.cursor = edge;
+    document.documentElement.toggleAttribute('data-edge', !!edge);
   });
+  // The native resize takes the mouse from here on: a press on an edge is
+  // no press on the page (the node canvas would move with the window).
+  // Not prevented, or no mousedown follows.
+  window.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && edgeAt(e.clientX, e.clientY)) e.stopImmediatePropagation();
+  }, true);
   window.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     const edge = edgeAt(e.clientX, e.clientY);

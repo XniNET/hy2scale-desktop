@@ -754,3 +754,5 @@ input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
 /* a page's banner sits flush under the bar above it, across the content (the overview has no padding to undo) */
 .win-content .hy-page>.top-banner:first-child{margin:-24px -24px 0}
 .win-content .ov-page>.top-banner:first-child{margin:0}
+/* the pointer is on the window's edge: its resize arrow, whatever is under it */
+html[data-edge],html[data-edge] *{cursor:inherit!important}
