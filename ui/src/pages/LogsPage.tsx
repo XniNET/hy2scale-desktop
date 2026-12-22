@@ -5,12 +5,11 @@ import {
   Card, IconCopy, IconDownload, IconTrash, MenuCheck, Pager, SegmentedControl, Select, boolCodec, toast, useStoredState,
   type SegmentedItem,
 } from '@hy2scale/ui';
-import type { LogEntry } from '@/api';
 import { clearLogs, useLive } from '@/store/live';
 import ResponsiveActions from '@/components/ResponsiveActions';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
-import { dayOf, fmtDay, fmtTime, highlight, stamp, toText, tsOf } from '@/components/logs/logUtils';
+import { dayOf, fmtDay, fmtTime, highlight, stamp, toText, tsOf, mergeRepeats, type LogRow } from '@/components/logs/logUtils';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { usePageSearch } from '@/store/searchScope';
@@ -68,10 +67,11 @@ export default function LogsPage() {
 
   // Pages run oldest to newest; the newest page is shown by default.
   const size = PAGE_SIZES.includes(pageSize) ? pageSize : 200;
-  const pages = Math.max(1, Math.ceil(shown.length / size));
+  const merged = useMemo(() => mergeRepeats(shown), [shown]);
+  const pages = Math.max(1, Math.ceil(merged.length / size));
   const curPage = page === null ? pages : Math.min(page, pages);
   const onLastPage = curPage === pages;
-  const pageRows = shown.slice((curPage - 1) * size, curPage * size);
+  const pageRows = merged.slice((curPage - 1) * size, curPage * size);
   // a new filter starts again on the newest lines
   useEffect(() => { setPage(null); }, [level, src, q, size]);
   const goPage = (p: number) => {
@@ -173,7 +173,7 @@ export default function LogsPage() {
       <Card
         className="logs-card"
         title={t('nav.logs')}
-        count={shown.length}
+        count={merged.length}
         noPadding
         actions={
           <ResponsiveActions
@@ -201,21 +201,21 @@ export default function LogsPage() {
             </button>
           )}
         </div>
-        <Pager total={shown.length} size={size} onSize={setPageSize} sizes={PAGE_SIZES}
+        <Pager total={merged.length} size={size} onSize={setPageSize} sizes={PAGE_SIZES}
           pager={{ page: curPage, pages, setPage: goPage }} />
       </Card>
     </div>
   );
 }
 
-function LogLine({ e, q, label }: { e: LogEntry; q: string; label: string }) {
+function LogLine({ e, q, label }: { e: LogRow; q: string; label: string }) {
   const ms = tsOf(e);
   return (
     <div className={clsx('log-row', e.level)}>
       <span className="log-time" title={`${fmtDay(ms)} ${fmtTime(ms)}`}>{fmtTime(ms)}</span>
       <span className={clsx('log-lvl', e.level)}>{label}</span>
       <span className="log-src">{e.source}</span>
-      <span className="log-msg">{highlight(e.msg, q)}</span>
+      <span className="log-msg">{highlight(e.msg, q)}{e.count > 1 && <span className="log-count">×{e.count}</span>}</span>
     </div>
   );
 }
