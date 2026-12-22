@@ -31,12 +31,32 @@ export class LogFeed {
     const fresh = entries.filter((e) => e.seq > this.last);
     if (!fresh.length) return false;
     this.last = fresh[fresh.length - 1].seq;
-    const lines = this.lines.concat(fresh);
-    this.lines = lines.length > this.max ? lines.slice(lines.length - this.max) : lines;
+    this.lines = trim(this.lines.concat(fresh), this.max);
     return true;
   }
 
   clear() {
     this.lines = [];
   }
+}
+
+/**
+ * At most max lines, as the daemon keeps them: the oldest lines of the
+ * source with the most go first, so a flood takes only its own place.
+ */
+function trim(lines: LogEntry[], max: number): LogEntry[] {
+  if (lines.length <= max) return lines;
+  const counts = new Map<string, number>();
+  for (const e of lines) counts.set(e.source ?? '', (counts.get(e.source ?? '') ?? 0) + 1);
+  const drop = new Map<string, number>();
+  for (let over = lines.length - max; over > 0; over--) {
+    const [source, n] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+    counts.set(source, n - 1);
+    drop.set(source, (drop.get(source) ?? 0) + 1);
+  }
+  return lines.filter((e) => {
+    const n = drop.get(e.source ?? '') ?? 0;
+    if (n) drop.set(e.source ?? '', n - 1);
+    return !n;
+  });
 }

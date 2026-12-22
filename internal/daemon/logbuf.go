@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ type LogBuf struct {
 	seq       uint64
 	ring      []api.LogEntry // oldest first, at most logMax
 	ringBytes int
+	sources   map[string]int // lines in the ring by source
 	subs      map[chan api.LogEntry]struct{}
 	part      []byte // bounded prefix of an unfinished line
 	truncated bool
@@ -29,7 +31,9 @@ const (
 )
 
 // NewLogBuf returns an empty log buffer.
-func NewLogBuf() *LogBuf { return &LogBuf{subs: map[chan api.LogEntry]struct{}{}} }
+func NewLogBuf() *LogBuf {
+	return &LogBuf{sources: map[string]int{}, subs: map[chan api.LogEntry]struct{}{}}
+}
 
 func (b *LogBuf) Write(p []byte) (int, error) {
 	b.mu.Lock()
@@ -76,24 +80,35 @@ func (b *LogBuf) addLocked(line string) {
 	b.seq++
 	e.Seq = b.seq
 	size := len(e.Msg) + len(e.Source)
-	drop := 0
-	for len(b.ring)-drop >= logMax || b.ringBytes+size > logMaxBytes {
-		old := b.ring[drop]
-		b.ringBytes -= len(old.Msg) + len(old.Source)
-		drop++
-	}
-	if drop != 0 {
-		n := copy(b.ring, b.ring[drop:])
-		clear(b.ring[n:])
-		b.ring = b.ring[:n]
+	for len(b.ring) >= logMax || b.ringBytes+size > logMaxBytes {
+		b.dropLocked()
 	}
 	b.ring = append(b.ring, e)
 	b.ringBytes += size
+	b.sources[e.Source]++
 	for ch := range b.subs {
 		select {
 		case ch <- e:
 		default: // a slow reader misses lines; it can fetch them again
 		}
+	}
+}
+
+// dropLocked makes room: the oldest line of the source with the most lines
+// goes, so one that floods the log pushes out its own lines, not the rare
+// ones of the others.
+func (b *LogBuf) dropLocked() {
+	most, source := 0, ""
+	for s, n := range b.sources {
+		if n > most || n == most && s < source {
+			most, source = n, s
+		}
+	}
+	at := slices.IndexFunc(b.ring, func(e api.LogEntry) bool { return e.Source == source })
+	b.ringBytes -= len(b.ring[at].Msg) + len(source)
+	b.ring = slices.Delete(b.ring, at, at+1)
+	if b.sources[source]--; b.sources[source] == 0 {
+		delete(b.sources, source)
 	}
 }
 
