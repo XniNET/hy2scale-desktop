@@ -54,7 +54,7 @@ func (tun *packetTun) runMesh(ctx context.Context) {
 		seen := make(map[*mesh.PacketLink]bool)
 		if manager != nil {
 			for _, network := range manager.List() {
-				if !network.Enabled {
+				if !joined(network) {
 					continue
 				}
 				link, err := manager.PacketLink(network.ID)

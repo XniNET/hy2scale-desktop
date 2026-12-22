@@ -296,7 +296,6 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 			return
 		}
 		k.showSavedSwitches(items)
-		k.allowGivingUp(items)
 		k.explainNoRooms(items)
 		// host_conflict: why this host keeps a network off (its range
 		// overlaps an address or route the host already has).
@@ -334,7 +333,7 @@ func (k *Control) overlayRoutes(mux *http.ServeMux) {
 		var req joinNetwork
 		if readOverlayJSON(w, r, &req) {
 			k.addNetwork(w, func(controller *mesh.Controller) (string, error) {
-				return k.joinNetwork(controller, strings.TrimSpace(req.Invite))
+				return controller.Join(req.Invite)
 			})
 		}
 	})
@@ -554,7 +553,7 @@ func (k *Control) changeNetworkMembership(w http.ResponseWriter, id, kind, devic
 	k.withOverlayController(w, func(controller *mesh.Controller) error {
 		switch kind {
 		case "leave":
-			return k.leaveNetwork(controller, id)
+			return controller.Leave(id)
 		case "remove":
 			return controller.Remove(id, device)
 		case "role":
@@ -656,19 +655,20 @@ func (k *Control) explainNoRooms(items []overlay.NetworkView) {
 	}
 }
 
-// showSavedSwitches shows the networks' own switches where core reports a
-// network off that is not: while the main switch keeps it offline, and
-// while a join waits for its admission (it carries no data yet). An enabled
-// network then reads "offline" or tells what the join waits for, not
-// disabled. One that was left or lost its place stays as core tells it.
+// showSavedSwitches shows the networks' own switches while the main switch
+// keeps them offline: core then reports each of them off. An enabled network
+// reads "offline", not disabled. One that was left or lost its place stays
+// as core tells it.
 func (k *Control) showSavedSwitches(items []overlay.NetworkView) {
+	if !k.overlay.offline {
+		return
+	}
 	k.mu.Lock()
 	saved := k.file.Overlay.Networks
 	k.mu.Unlock()
 	for i := range items {
 		index := slices.IndexFunc(saved, func(network overlay.NetworkConfig) bool { return network.NetworkID == items[i].ID })
-		if index < 0 || !saved[index].Enabled || items[i].Departure != nil ||
-			!k.overlay.offline && saved[index].Membership.PendingJoin == nil {
+		if index < 0 || !saved[index].Enabled || items[i].Departure != nil {
 			continue
 		}
 		items[i].Enabled = true

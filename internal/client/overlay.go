@@ -96,11 +96,17 @@ func (c *Client) hasOverlay() bool {
 	return len(OverlaySystemState(c.overlay.Load())) != 0
 }
 
+// joined reports whether this device takes part in the network: a join
+// waiting for its admission is enabled too, but has no role and no address.
+func joined(network overlay.NetworkView) bool {
+	return network.Enabled && network.Role != ""
+}
+
 func (c *Client) overlayPrefixes() []netip.Prefix {
 	var prefixes []netip.Prefix
 	if manager := c.overlay.Load(); manager != nil {
 		for _, network := range manager.List() {
-			if network.Enabled {
+			if joined(network) {
 				prefixes = append(prefixes, network.IPv4Prefix, network.IPv6Prefix)
 			}
 		}

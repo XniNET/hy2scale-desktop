@@ -109,8 +109,8 @@ type Control struct {
 
 	mu         sync.Mutex // committed file and control-plane mutations
 	file       *File
-	revFile    *File  // the file rev was worked out for
-	rev        string // its revision (configRevision)
+	revFile    *File     // the file rev was worked out for
+	rev        string    // its revision (configRevision)
 	namesRetry time.Time // adoptNames failed: not before (Sample only)
 	eventSlots chan struct{}
 	overlay    overlayControl
