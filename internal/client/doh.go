@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
 // Resolver hostnames from the providers' public DoH/DoT setup documentation:
@@ -122,6 +124,19 @@ func (c *Client) rejectDoH(dst netip.AddrPort) bool {
 		return ok
 	}
 	return false
+}
+
+// ownFlow reports whether this very program opened the flow. The names of
+// the public services members meet on are resolved over DNS over HTTPS, at
+// the resolvers kept from the apps: refusing those questions too would leave
+// the members no place to meet.
+func (c *Client) ownFlow(network string, src, dst netip.AddrPort) bool {
+	finder, ok := c.plat.(platform.ProcessFinder)
+	if !ok || !c.ownSource(src.Addr()) {
+		return false
+	}
+	process, found := finder.FindProcess(network, src, dst)
+	return found && process.PID == os.Getpid()
 }
 
 func (c *Client) watchDoH(ctx context.Context, wake <-chan struct{}) {

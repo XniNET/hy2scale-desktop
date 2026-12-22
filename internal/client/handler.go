@@ -101,7 +101,7 @@ func (h *handler) HandleTCP(src, dst netip.AddrPort, conn *netstack.TCPConn) {
 		return
 	}
 	defer closeOnCancel(rules.ctx, conn)()
-	if h.client.rejectDoH(dst) {
+	if h.client.rejectDoH(dst) && !h.client.ownFlow("tcp", src, dst) {
 		conn.Reset()
 		return
 	}
@@ -236,7 +236,7 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 		return
 	}
 	defer closeOnCancel(rules.ctx, conn)()
-	if h.client.rejectDoH(dst) {
+	if h.client.rejectDoH(dst) && !h.client.ownFlow("udp", src, dst) {
 		h.stack.Unreachable(src, dst, 17)
 		return
 	}
