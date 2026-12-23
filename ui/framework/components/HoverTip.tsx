@@ -190,7 +190,12 @@ function useTrigger(child: Child, on: {
     onMouseEnter: (e: unknown) => { call('onMouseEnter', e); on.enter(); },
     onMouseLeave: (e: unknown) => { call('onMouseLeave', e); on.leave(); },
     onFocus: (e: unknown) => { call('onFocus', e); if (!on.menu && (e as { target: Element }).target.matches?.(':focus-visible')) on.enter(); },
-    onBlur: (e: unknown) => { call('onBlur', e); if (!on.menu) on.leave(); },
+    // the focus going from a control inside it (a switch) is no leaving while
+    // the pointer is on it: clicks on it would never open the panel again
+    onBlur: (e: unknown) => {
+      call('onBlur', e);
+      if (!on.menu && !(e as { currentTarget: Element }).currentTarget.matches(':hover')) on.leave();
+    },
     onMouseDown: (e: unknown) => { call('onMouseDown', e); on.press?.(); },
     onClick: (e: unknown) => { call('onClick', e); on.click?.(e as MouseEvent); },
     ...(on.menu && {
