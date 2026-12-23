@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { motion } from 'framer-motion';
+import { motion, PresenceContext } from 'framer-motion';
 import { HoverTip } from './HoverTip';
 
 export interface SegmentedItem<K extends string = string> {
@@ -56,7 +56,12 @@ export function SegmentedControl<K extends string = string>({ items, value, onCh
             onClick={() => { if (!on) onChange(it.key); }}
             data-testid={it.testId}
           >
-            {on && <motion.span className="hy-seg-thumb" layoutId={`hy-seg-${id}`} transition={slide} aria-hidden="true" />}
+            {/* kept out of a leaving panel's count: a block that has slid never reports it is gone, and the panel would stay */}
+            {on && (
+              <PresenceContext.Provider value={null}>
+                <motion.span className="hy-seg-thumb" layoutId={`hy-seg-${id}`} transition={slide} aria-hidden="true" />
+              </PresenceContext.Provider>
+            )}
             <span className="hy-seg-label">
               {it.icon && <span className="hy-seg-icon">{it.icon}</span>}
               {it.label}
