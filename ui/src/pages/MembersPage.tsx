@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  Badge, Button, Card, ClickCard, DetailGrid, HoverCard, IconButton, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPencil, IconPlus, IconWandSparkles, Modal,
+  Badge, Button, Card, DetailGrid, HoverCard, IconButton, IconChevronLeft, IconChevronRight, IconEllipsisVertical, IconLink, IconPencil, IconPlus, IconWandSparkles, Modal,
   Table, Toggle, type Column, IconKey,
 } from '@hy2scale/ui';
 import { getPendingAdmissions, resolveAdmission, type ClientMember, type ClientMembershipEvent, type ClientNetwork, type PendingAdmission } from '@/api';
@@ -259,7 +259,7 @@ function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; on
     <button type="button" className="mbr-room-pick" data-testid={testId} onClick={() => onDialog(k)}>{value}</button>
   );
   const more = (
-    <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
+    <HoverCard menu className="mbr-menu-card" content={(close) => (
       <div className="mbr-menu">
         <button type="button" className="mbr-menu-row" onClick={() => { close(); onDialog('events'); }}>
           <span>{t('net.events')}</span><span className="mbr-menu-meta">{n.events?.length ?? 0}</span>
@@ -272,7 +272,7 @@ function RoomPanel({ n, a, onDialog }: { n: ClientNetwork; a: NetworkActions; on
       </div>
     )}>
       <button type="button" className="wb-icon" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
-    </ClickCard>
+    </HoverCard>
   );
   return (<>
     {/* the room's own actions sit in the content's bar */}
@@ -483,7 +483,7 @@ function NetworkView({ n, a, member, setMember, view }: {
         <div className="mbr-card-addr">
           <code title={m.ipv4}>{m.ipv4 || '—'}</code>
           <code className="v6" title={m.ipv6}>{m.ipv6 || '—'}</code>
-          <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => (
+          <HoverCard menu className="mbr-menu-card" content={(close) => (
             <div className="mbr-menu">
               {actions.map((x) => (
                 <button key={x.key} type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} onClick={() => { close(); x.run(); }}>{x.label}</button>
@@ -494,7 +494,7 @@ function NetworkView({ n, a, member, setMember, view }: {
             </div>
           )}>
             <button type="button" className="mbr-card-more" aria-label={t('net.actions')}><IconEllipsisVertical size={15} /></button>
-          </ClickCard>
+          </HoverCard>
         </div>
       </div>
     );

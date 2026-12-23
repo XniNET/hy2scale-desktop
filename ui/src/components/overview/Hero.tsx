@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotionConfig as useReducedMotion } f
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { ClickCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl } from '@hy2scale/ui';
+import { HoverCard, HoverTip, IconCheck, IconChevronDown, IconCircleAlert, IconGlobe, IconPower, IconSplit, IconUsers, SegmentedControl } from '@hy2scale/ui';
 import { PathHops } from '@/components/flows/FlowCells';
 import { useLayout } from '@/shell/area';
 import { LANS, SCOPES, modeKey, scopeItem, useCaptureMode, type Mode } from '@/shell/captureMode';
@@ -137,7 +137,7 @@ export default function Hero() {
               <SegmentedControl round className="ov-seg" value={c.rules ? c.scope : 'members'} onChange={(s) => c.choose({ mode: 'rule', scope: s })}
                 items={SCOPES.map((s) => scopeItem(t, c, s))} />
               {c.groups.length > 0 && (
-                <ClickCard className="ov-exit-card" label={groupName} content={(close) => (
+                <HoverCard menu className="ov-exit-card" content={(close) => (
                   <>
                     {[{ id: '', name: t('policy.group.default') }, ...c.groups].map((g) => (
                       <button type="button" className="mbr-menu-row" key={g.id || '-'} aria-pressed={c.group === g.id}
@@ -151,7 +151,7 @@ export default function Hero() {
                   <button type="button" className="ov-exit ov-group" data-testid="ov-group">
                     {t('mode.ruleGroup')}<span>{groupName}</span><IconChevronDown size={14} />
                   </button>
-                </ClickCard>
+                </HoverCard>
               )}
             </>
           )}
@@ -159,7 +159,7 @@ export default function Hero() {
             <>
               <SegmentedControl round className="ov-seg" value={c.lan} onChange={(l) => c.choose({ mode: 'global', lan: l })}
                 items={LANS.map((l) => ({ key: l, label: t(`mode.lan.${l}`), tip: t(`mode.lan.${l}Hint`) }))} />
-              <ClickCard className="ov-exit-card" label={exits} content={(close) => (
+              <HoverCard menu className="ov-exit-card" content={(close) => (
                 <>
                   {!c.paths.length && <div className="ov-empty">{t('overview.noExits')}</div>}
                   {c.paths.map((p) => (
@@ -173,7 +173,7 @@ export default function Hero() {
                 <button type="button" className="ov-exit">
                   {t('mode.via')}<span>{exits}</span><IconChevronDown size={14} />
                 </button>
-              </ClickCard>
+              </HoverCard>
             </>
           )}
         </ModeDetails>

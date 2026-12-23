@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, Card, ClickCard, IconChevronRight, IconConditionSet, IconDownload, IconEllipsisVertical, IconFolderOpen, IconList, IconPlay, IconPlus, IconPolicySet, IconUpload,
+  Badge, Button, Card, HoverCard, IconChevronRight, IconConditionSet, IconDownload, IconEllipsisVertical, IconFolderOpen, IconList, IconPlay, IconPlus, IconPolicySet, IconUpload,
   TreeCell, TreeTable, toast, useConfirm, useModalState, useSelection, type TreeColumn, type TreeNode,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
@@ -149,9 +149,9 @@ export default function RulesPage() {
   const removeGroup = (g: RuleGroup) => removeRows([g], []);
 
   const menu = (content: (close: () => void) => ReactNode, testId: string) => (
-    <ClickCard side="bottom" className="mbr-menu-card" label={t('net.actions')} content={(close) => <div className="mbr-menu">{content(close)}</div>}>
+    <HoverCard menu className="mbr-menu-card" content={(close) => <div className="mbr-menu">{content(close)}</div>}>
       <button type="button" className="mbr-card-more" aria-label={t('net.actions')} data-testid={testId}><IconEllipsisVertical size={15} /></button>
-    </ClickCard>
+    </HoverCard>
   );
   const row = (label: string, go: (e: MouseEvent) => void, close: () => void, testId: string, danger?: boolean) => (
     <button type="button" className={danger ? 'mbr-menu-row danger' : 'mbr-menu-row'} data-testid={testId} onClick={(e) => { close(); go(e); }}>{label}</button>

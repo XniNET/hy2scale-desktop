@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClickCard, HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconChevronRight, IconScrollText } from '@hy2scale/ui';
+import { HoverCard, HoverTip, IconChevronsUpDown, IconEllipsisVertical, IconX, IconSearch, IconArrowLeftRight, IconChevronRight, IconScrollText } from '@hy2scale/ui';
 import { getShellInfo } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
 import PrefsMenu from '@/components/PrefsMenu';
@@ -276,7 +276,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', listHidden, ac
   const shown = loose.length > MAX ? loose.slice(0, MAX - 1) : loose;
   const extra = loose.length > MAX ? loose.slice(MAX - 1) : [];
   const more = (
-    <ClickCard className="wb-action-menu" label={t('app.moreActions')} content={(close) => extra.map((x) => (
+    <HoverCard menu className="wb-action-menu" content={(close) => extra.map((x) => (
       <div key={x.id}>
         <button type="button" className={clsx('mbr-menu-row', x.danger && 'danger')} disabled={x.disabled} data-testid={x.testId}
           onClick={(e) => { close(); x.onClick?.(e); }}>{x.icon}<span>{x.items?.length ? x.panelLabel ?? x.label : x.label}</span></button>
@@ -288,7 +288,7 @@ export default function WindowBar({ bare, fixed, layout = 'tabs', listHidden, ac
       </div>
     ))}>
       <button type="button" className="wb-icon" aria-label={t('app.moreActions')} data-testid="bar-more"><IconEllipsisVertical size={16} /></button>
-    </ClickCard>
+    </HoverCard>
   );
   const entries = [...shown, ...(extra.length ? [null] : []), ...pinned].map((x) => {
     if (!x) return { id: `more:${extra[0]?.id ?? ''}`, node: more };

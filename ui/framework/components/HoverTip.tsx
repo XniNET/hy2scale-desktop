@@ -1,13 +1,14 @@
 import {
-  cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState,
-  type CSSProperties, type MutableRefObject, type ReactElement, type ReactNode, type Ref,
+  cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
 /*
  * Hover overlays anchored to a control: HoverTip (a short label for an icon
- * button) and HoverCard (an interactive menu). Both open after a delay and
+ * button) and HoverCard (an interactive panel, and with `menu` every menu
+ * behind a button). Both open after a delay and
  * grow out of the side of the control they belong to. Once one is open, a
  * neighbour opens at once and without the entrance (the row is "warm"),
  * so scanning a row of icons does not wait at every one.
@@ -16,9 +17,15 @@ import { AnimatePresence, motion } from 'framer-motion';
 export type HoverSide = 'bottom' | 'top' | 'right' | 'left';
 
 const OPEN_DELAY = 450;
-// the label and the panel shown now (one of each at a time): a new one
-// shuts the one of its kind at once (a label inside a panel leaves it be)
-const shown: { label: (() => void) | null; panel: (() => void) | null } = { label: null, panel: null };
+// a control that only opens a menu does so soon
+const MENU_DELAY = 150;
+// a click this soon after hovering opened the menu meant to open it
+const JUST_OPENED = 500;
+// the label and the panels shown now: a new label shuts the last one at
+// once, a new panel those of its depth and deeper (a panel opened from
+// inside another leaves that one be)
+const shown: { label: (() => void) | null; panels: ((() => void) | undefined)[] } = { label: null, panels: [] };
+const Depth = createContext(0);
 const WARM_FOR = 500;
 let lastClosed = 0;
 const warm = () => performance.now() - lastClosed < WARM_FOR;
@@ -59,6 +66,8 @@ function setRef<T>(ref: Ref<T> | undefined, value: T) {
 function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean, quick = true) {
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
+  const depth = useContext(Depth);
+  const openedAt = useRef(0);
   const timer = useRef<number>();
   // hovering has opened the panel since the pointer came: clicks may then
   // open and shut it (before that a click is the control's own)
@@ -82,12 +91,17 @@ function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean, qui
   // one panel at a time: opening shuts the one shown, without its delay
   useEffect(() => {
     if (!open) return;
-    const kind = quick ? 'label' : 'panel';
+    openedAt.current = performance.now();
     const shut = () => { window.clearTimeout(timer.current); armed.current = false; setOpen(false); };
-    if (shown[kind] && shown[kind] !== shut) shown[kind]!();
-    shown[kind] = shut;
-    return () => { if (shown[kind] === shut) shown[kind] = null; };
-  }, [open, quick]);
+    if (quick) {
+      shown.label?.();
+      shown.label = shut;
+      return () => { if (shown.label === shut) shown.label = null; };
+    }
+    for (const other of shown.panels.splice(depth)) other?.();
+    shown.panels[depth] = shut;
+    return () => { if (shown.panels[depth] === shut) shown.panels[depth] = undefined; };
+  }, [open, quick, depth]);
   // a dialog opening covers the controls: drop what is shown or pending
   useEffect(() => {
     const drop = () => { window.clearTimeout(timer.current); armed.current = false; setOpen(false); };
@@ -96,7 +110,7 @@ function useHoverOpen(delay: number, closeDelay: number, disabled?: boolean, qui
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  return { open, instant, enter, leave, close, show, armed };
+  return { open, instant, enter, leave, close, show, armed, openedAt };
 }
 
 interface PanelProps {
@@ -108,14 +122,21 @@ interface PanelProps {
   role?: string;
   onEnter?: () => void;
   onLeave?: () => void;
-  /** also gets the panel's element (a click-away check) */
-  hold?: MutableRefObject<HTMLDivElement | null>;
+  /** a press inside the panel or a panel opened from it */
+  onPress?: () => void;
+  /** a menu: the arrow keys move through it, Tab leaves it */
+  menu?: boolean;
+  /** opened from the keyboard: the first choice takes the focus */
+  focusFirst?: boolean;
+  onExit?: () => void;
   children: ReactNode;
 }
 
-function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, hold, children }: PanelProps) {
+const CHOICES = 'button:not(:disabled),input:not(:disabled),a[href]';
+
+function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, onPress, menu, focusFirst, onExit, children }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (hold) hold.current = ref.current; });
+  const depth = useContext(Depth);
   const [placed, setPlaced] = useState<Placed | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -127,14 +148,28 @@ function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, 
     window.addEventListener('resize', update);
     return () => { ro?.disconnect(); window.removeEventListener('resize', update); };
   }, [anchor, side, gap]);
+  const ready = !!placed;
+  useLayoutEffect(() => {
+    if (ready && focusFirst) ref.current?.querySelector<HTMLElement>(CHOICES)?.focus();
+  }, [ready, focusFirst]);
+  const keys = (e: ReactKeyboardEvent) => {
+    if (!ref.current?.contains(e.target as Node)) return; // from a panel opened inside
+    if (e.key === 'Tab') { onExit?.(); return; }
+    const list = [...ref.current.querySelectorAll<HTMLElement>(CHOICES)];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : null;
+    if (to === null || !list.length) return;
+    e.preventDefault();
+    list[(to + list.length) % list.length].focus();
+  };
   const from = instant ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 };
   return (
     <motion.div ref={ref} role={role} className={className}
       style={{ position: 'fixed', ...(placed?.style ?? { left: -9999, top: -9999 }), transformOrigin: placed?.origin, visibility: placed ? 'visible' : 'hidden' }}
       initial={from} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
       transition={{ scale: { duration: 0.22, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: 0.14 } }}
-      onMouseEnter={onEnter} onMouseLeave={onLeave}>
-      {children}
+      onMouseEnter={onEnter} onMouseLeave={onLeave} onPointerDownCapture={onPress} onKeyDown={menu ? keys : undefined}>
+      <Depth.Provider value={depth + 1}>{children}</Depth.Provider>
     </motion.div>
   );
 }
@@ -142,7 +177,11 @@ function Panel({ anchor, side, gap, instant, className, role, onEnter, onLeave, 
 type Child = ReactElement<Record<string, unknown>> & { ref?: Ref<HTMLElement> };
 
 /** Wires the overlay's handlers and ref into a single child element. */
-function useTrigger(child: Child, on: { enter: () => void; leave: () => void; press?: () => void; click?: () => void }) {
+function useTrigger(child: Child, on: {
+  enter: () => void; leave: () => void; press?: () => void; click?: (e: MouseEvent) => void;
+  /** set for a menu's button: only Enter and Space open it, not the focus alone */
+  menu?: { open: boolean };
+}) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const props = child.props;
   const call = (name: string, e: unknown) => { const f = props[name]; if (typeof f === 'function') f(e); };
@@ -150,10 +189,15 @@ function useTrigger(child: Child, on: { enter: () => void; leave: () => void; pr
     ref: (el: HTMLElement | null) => { setAnchor(el); setRef(child.ref, el); },
     onMouseEnter: (e: unknown) => { call('onMouseEnter', e); on.enter(); },
     onMouseLeave: (e: unknown) => { call('onMouseLeave', e); on.leave(); },
-    onFocus: (e: unknown) => { call('onFocus', e); if ((e as { target: Element }).target.matches?.(':focus-visible')) on.enter(); },
-    onBlur: (e: unknown) => { call('onBlur', e); on.leave(); },
+    onFocus: (e: unknown) => { call('onFocus', e); if (!on.menu && (e as { target: Element }).target.matches?.(':focus-visible')) on.enter(); },
+    onBlur: (e: unknown) => { call('onBlur', e); if (!on.menu) on.leave(); },
     onMouseDown: (e: unknown) => { call('onMouseDown', e); on.press?.(); },
-    onClick: (e: unknown) => { call('onClick', e); on.click?.(); },
+    onClick: (e: unknown) => { call('onClick', e); on.click?.(e as MouseEvent); },
+    ...(on.menu && {
+      'aria-haspopup': 'menu', 'aria-expanded': on.menu.open,
+      // a finger's mousedown comes only after it is lifted
+      onPointerDown: (e: unknown) => { call('onPointerDown', e); on.press?.(); },
+    }),
   });
   return { element, anchor };
 }
@@ -221,24 +265,51 @@ export interface HoverCardProps {
   /** a click on the control leaves the panel as it is (a control that
    *  steps through the choices the panel lists) */
   clickKeeps?: boolean;
+  /** the control only opens this panel (a "more" button, a picker): it
+   *  opens sooner, and a click, a tap or Enter opens it at once; another
+   *  click, a press elsewhere, Escape or Tab shuts it */
+  menu?: boolean;
 }
 
 /** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
-export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className, clickToggles, clickKeeps }: HoverCardProps) {
+export function HoverCard({ content, children, side = 'bottom', menu, delay = menu ? MENU_DELAY : OPEN_DELAY, disabled, className, clickToggles, clickKeeps }: HoverCardProps) {
   const h = useHoverOpen(delay, 180, disabled, false);
+  const depth = useContext(Depth);
+  const [byKey, setByKey] = useState(false);
+  const pressed = useRef(0);
+  const press = () => { pressed.current = performance.now(); };
+  const menuClick = (e: MouseEvent) => {
+    setByKey(e.detail === 0);
+    if (!h.open) h.show();
+    else if (performance.now() - h.openedAt.current > JUST_OPENED) h.close();
+  };
   // a click on the control itself does its own thing: the panel goes
   const { element, anchor } = useTrigger(children as Child, {
-    enter: h.enter, leave: h.leave,
+    enter: h.enter, leave: h.leave, press, menu: menu ? { open: h.open } : undefined,
     // with clickToggles a click opens or shuts the panel once hovering has
     // brought it up; before that the click is only the control's own
-    click: clickKeeps ? undefined : clickToggles ? () => { if (h.open) h.close(); else if (h.armed.current) h.show(); } : h.close,
+    click: menu ? menuClick : clickKeeps ? undefined : clickToggles ? () => { if (h.open) h.close(); else if (h.armed.current) h.show(); } : h.close,
   });
+  const { open, close } = h;
+  useEffect(() => { if (!open) setByKey(false); }, [open]);
   useEffect(() => {
-    if (!h.open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') h.close(); };
+    if (!open) return;
+    // Escape shuts the innermost panel only
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || shown.panels.slice(depth + 1).some(Boolean)) return;
+      close();
+      if (byKey) anchor?.focus();
+    };
+    // React tells of a press in the panel, or in one opened from it, after
+    // the window hears of it
+    const away = () => {
+      const at = performance.now();
+      window.setTimeout(() => { if (pressed.current < at) close(); });
+    };
     window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [h.open, h.close]);
+    if (menu) window.addEventListener('pointerdown', away, true);
+    return () => { window.removeEventListener('keydown', esc); window.removeEventListener('pointerdown', away, true); };
+  }, [open, close, menu, byKey, anchor, depth]);
   return (
     <>
       {element}
@@ -246,66 +317,9 @@ export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DEL
         <AnimatePresence>
           {h.open && (
             <Panel anchor={anchor} side={side} gap={8} instant={h.instant} className={['hy-hovercard', className].filter(Boolean).join(' ')}
-              onEnter={h.enter} onLeave={h.leave}>
+              onEnter={h.enter} onLeave={h.leave} onPress={press} menu={menu} role={menu ? 'menu' : undefined}
+              focusFirst={byKey} onExit={() => { h.close(); anchor?.focus(); }}>
               {typeof content === 'function' ? content(h.close) : content}
-            </Panel>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
-    </>
-  );
-}
-
-export interface ClickCardProps {
-  /** The panel; gets close() to shut after a choice. */
-  content: (close: () => void) => ReactNode;
-  children: ReactElement;
-  /** The control's hover label while the panel is shut. */
-  label?: ReactNode;
-  side?: HoverSide;
-  className?: string;
-}
-
-/**
- * A panel opened by clicking a control (a "more" menu); a click outside,
- * Escape or a second click closes it. Hovering the control shows its label.
- */
-export function ClickCard({ content, children, label, side = 'bottom', className }: ClickCardProps) {
-  const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  const child = children as Child;
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useEffect(() => {
-    window.addEventListener('hy-overlay-open', close);
-    return () => window.removeEventListener('hy-overlay-open', close);
-  }, [close]);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (anchor?.contains(target) || panel.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('mousedown', down, true);
-    window.addEventListener('keydown', esc);
-    return () => { window.removeEventListener('mousedown', down, true); window.removeEventListener('keydown', esc); };
-  }, [open, anchor]);
-  const trigger = cloneElement(child, {
-    ref: (el: HTMLElement | null) => { setAnchor(el); setRef(child.ref, el); },
-    'aria-expanded': open,
-    onClick: (e: unknown) => { const f = child.props.onClick; if (typeof f === 'function') f(e); setOpen((v) => !v); },
-  });
-  return (
-    <>
-      <HoverTip label={label} disabled={open}>{trigger}</HoverTip>
-      {createPortal(
-        <AnimatePresence>
-          {open && (
-            <Panel anchor={anchor} side={side} gap={8} instant={false} hold={panel} className={['hy-hovercard', className].filter(Boolean).join(' ')}>
-              {content(close)}
             </Panel>
           )}
         </AnimatePresence>,

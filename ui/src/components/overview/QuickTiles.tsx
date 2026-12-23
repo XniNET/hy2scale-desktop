@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  Card, ClickCard, HoverTip, IconLink, IconPlus, IconRotateCw, IconUsers, IconWaypoints, Toggle, toast,
+  Card, HoverCard, HoverTip, IconLink, IconPlus, IconRotateCw, IconUsers, IconWaypoints, Toggle, toast,
 } from '@hy2scale/ui';
 import { retryGateway } from '@/api';
 import { useNetworks } from '@/hooks/useNetworks';
@@ -66,13 +66,13 @@ export function Networks() {
   const eligible = nets.filter((n) => can(n, 'invite') && n.state !== 'left' && n.state !== 'removed');
   const invite = <><IconLink size={14} />{t('overview.act.invite')}</>;
   const action = eligible.length > 1 ? (
-    <ClickCard className="ov-invite-menu" content={(close) => eligible.map((n) => (
+    <HoverCard menu className="ov-invite-menu" content={(close) => eligible.map((n) => (
       <button key={n.id} type="button" className="mbr-menu-row" onClick={() => { close(); actions.invite(n); }}>
         {n.name}
       </button>
     ))}>
       <button type="button" className="ov-tile-action">{invite}</button>
-    </ClickCard>
+    </HoverCard>
   ) : eligible.length === 1 ? (
     <button type="button" className="ov-tile-action" onClick={() => actions.invite(eligible[0])}>{invite}</button>
   ) : null;

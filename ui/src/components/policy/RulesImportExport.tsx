@@ -1,7 +1,7 @@
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Button, Modal, Toggle, Hint, IconDownload, IconUpload, useToast, useModalState, type ExpandAction,
+  Button, Modal, Toggle, Hint, IconDownload, IconUpload, useToast, useModalState, type IconComponent,
 } from '@hy2scale/ui';
 import { ApiError } from '@/api';
 import type { PolicyConfig } from '@/api/policy';
@@ -12,13 +12,15 @@ import { copyToClipboard } from '@/utils/clipboard';
 const ConfigEditor = lazy(() => import('./ConfigEditor'));
 const loadFile = () => import('./rulesFile');
 
+interface Action { key: string; label: string; icon: IconComponent; onClick: (e: MouseEvent<HTMLButtonElement>) => void; testId: string }
+
 /**
  * Export / import of every set as one YAML file (sets referenced by name,
  * the format hy2scale nodes use). Both show the text in the YAML editor;
  * the file can be saved, opened or dropped. Actions for the new-set
  * button's menu, plus the two dialogs.
  */
-export function useRulesImportExport(policy: PolicyConfig | null | undefined): { actions: ExpandAction[]; modal: ReactNode } {
+export function useRulesImportExport(policy: PolicyConfig | null | undefined): { actions: Action[]; modal: ReactNode } {
   const { t } = useTranslation();
   const toast = useToast();
   const save = useSaveConfig({ checkCapture: true });
@@ -101,7 +103,7 @@ export function useRulesImportExport(policy: PolicyConfig | null | undefined): {
     }
   };
 
-  const actions: ExpandAction[] = [
+  const actions: Action[] = [
     { key: 'import', label: t('policy.io.import'), icon: IconUpload, onClick: openImport, testId: 'import-rules' },
     { key: 'export', label: t('policy.io.export'), icon: IconDownload, onClick: openExport, testId: 'export-rules' },
   ];

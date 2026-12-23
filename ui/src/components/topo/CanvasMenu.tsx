@@ -1,9 +1,8 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import {
-  Button, FormGroup, Input, Modal, useDismiss, IconCheck, IconChevronDown, IconChevronRight, IconLayers,
+  Button, FormGroup, HoverCard, Input, Modal, IconCheck, IconChevronDown, IconLayers,
   type IconComponent,
 } from '@hy2scale/ui';
 
@@ -28,7 +27,7 @@ export interface CanvasMenuProps {
   onDelete: () => void;
 }
 
-/** The menu body, shared by the toolbar dropdown and the ⋯ submenu. */
+/** The menu's rows. */
 function MenuItems(p: CanvasMenuProps & { close: () => void }) {
   const { t } = useTranslation();
   const act = (fn: () => void) => () => { p.close(); fn(); };
@@ -86,68 +85,16 @@ interface TopoMenuShell {
   children: (close: () => void) => ReactNode;
 }
 
-/** A topology toolbar button with a dropdown (canvas / style menu). */
+/** A topology toolbar button with a menu (canvas / style). */
 export function TopoMenuButton({ label, title, testId, icon: Icon = IconLayers, children }: TopoMenuShell) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useDismiss(ref, close, { enabled: open });
   return (
-    <div ref={ref} className="hy-topo-canvas">
-      <button
-        type="button"
-        className={clsx('iface-topo-tool hy-topo-canvas-btn', open && 'open')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={title}
-        data-testid={testId}
-        onClick={() => setOpen((v) => !v)}
-      >
+    <HoverCard menu className="hy-topo-canvas-menu" content={children}>
+      <button type="button" className="iface-topo-tool hy-topo-canvas-btn" aria-label={title} data-testid={testId}>
         <Icon size={14} />
         <span className="hy-topo-canvas-label">{label}</span>
         <IconChevronDown className="hy-topo-canvas-caret" size={12} />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="hy-dropdown hy-topo-canvas-menu"
-            role="menu"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            {children(close)}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/** The same menu as an inline-expanding submenu inside a ⋯ menu. */
-export function TopoSubmenu({ label, title, testId, icon: Icon = IconLayers, children, onDone }: TopoMenuShell & { onDone: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="hy-topo-canvas-inline">
-      <button
-        type="button"
-        className="hy-dropdown-item"
-        aria-expanded={open}
-        data-testid={testId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Icon size={14} />
-        <span>{title}</span>
-        <span className="hy-dd-meta">{label}</span>
-        <IconChevronRight className="hy-dd-caret" size={14} />
-      </button>
-      {open && (
-        <div className="hy-dd-sub" role="group">
-          {children(() => { setOpen(false); onDone(); })}
-        </div>
-      )}
-    </div>
+    </HoverCard>
   );
 }
 
@@ -171,23 +118,13 @@ export function TopoMenuCheck({ checked, onChange, label, count, testId }: {
   );
 }
 
-/** Toolbar button with a dropdown of every canvas and the canvas actions. */
+/** Toolbar button with a menu of every canvas and the canvas actions. */
 export function CanvasMenuButton(p: CanvasMenuProps) {
   const { t } = useTranslation();
   return (
     <TopoMenuButton label={p.activeLabel} title={t('nodes.canvas.title')} testId="canvas-menu">
       {(close) => <MenuItems {...p} close={close} />}
     </TopoMenuButton>
-  );
-}
-
-/** The canvas menu as an inline-expanding submenu inside the ⋯ menu. */
-export function CanvasSubmenu(p: CanvasMenuProps & { onDone: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <TopoSubmenu label={p.activeLabel} title={t('nodes.canvas.title')} testId="canvas-submenu" onDone={p.onDone}>
-      {(close) => <MenuItems {...p} close={close} />}
-    </TopoSubmenu>
   );
 }
 
