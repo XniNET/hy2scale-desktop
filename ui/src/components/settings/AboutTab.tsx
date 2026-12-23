@@ -22,7 +22,8 @@ export default function AboutTab() {
   const status = useLive((s) => s.status);
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo });
   const { data: sys } = useQuery({ queryKey: ['system'], queryFn: getSystem });
-  const version = info?.version || sys?.version || '';
+  const version = info?.version || '';
+  const service = status?.version || sys?.version || '';
   const core = status?.core_version || sys?.core_version || '';
   const platform = info ? `${info.os}/${info.arch}` : sys ? `${sys.os}/${sys.arch}` : '';
   const instance = sys?.instance || '';
@@ -51,7 +52,8 @@ export default function AboutTab() {
       </div>
       <Card title={t('about.build')}>
         <DetailGrid variant="plain" items={[
-          [t('about.version'), version || '—'],
+          [t('settings.appVersion'), version || '—'],
+          [t('settings.daemonVersion'), service || '—'],
           [t('about.core'), core || '—'],
           [t('about.platform'), platform || '—'],
           [t('about.license'), 'GPL-3.0'],

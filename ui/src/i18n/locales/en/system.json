@@ -6,7 +6,6 @@
   "about.platform": "Platform",
   "about.source": "Source",
   "about.tagline": "Desktop client",
-  "about.version": "Client version",
   "settings.about": "About",
   "settings.adapter": "Adapter name",
   "settings.adapterHint": "Name of the virtual network adapter.",

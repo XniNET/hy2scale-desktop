@@ -324,6 +324,24 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
     if (!demo) markSeen(info?.version ?? '');
     void act('install-app');
   };
+  // the running service is older than the app: the notes' main button brings
+  // it up to date (closing the page alone would leave the old one running)
+  const oldService = !demo && !upgrade && !!info?.service.outdated;
+  const updateService = async () => {
+    setBusy(true);
+    setDoing('update-service');
+    try {
+      await shellAction('update-service');
+      toast.success(t('service.updated'));
+      await qc.invalidateQueries({ queryKey: ['shell'] });
+      await complete();
+    } catch (e) {
+      showServiceError(e);
+    } finally {
+      setDoing(null);
+      setBusy(false);
+    }
+  };
   const keep = async () => {
     if (demo) { onDone(); return; }
     setBusy(true);
@@ -492,6 +510,11 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
                 testId="welcome-upgrade">
                 {t('welcome.upgrade')}
               </InstallButton>
+            </>) : oldService ? (<>
+              <button type="button" className="wel-btn" onClick={() => complete()} disabled={busy} data-testid="welcome-done">{t('welcome.later')}</button>
+              <button type="button" className="wel-btn primary" onClick={updateService} disabled={busy} data-testid="welcome-update-service">
+                {doing === 'update-service' ? <span className="hy-spinner sm" /> : t('service.update')}
+              </button>
             </>) : (
               <button type="button" className="wel-btn primary" onClick={() => complete()} disabled={busy} data-testid="welcome-done">
                 {t('welcome.done')}
