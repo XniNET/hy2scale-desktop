@@ -35,6 +35,7 @@
   "overview.seconds": "{{n}} 秒",
   "overview.minutes": "{{n}} 分钟",
   "overview.hours": "{{n}} 小时",
+  "overview.days": "{{n}} 天",
   "overview.total": "累计",
   "overview.liveConnections": "活跃连接",
   "overview.tun": "TUN",

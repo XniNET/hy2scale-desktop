@@ -35,6 +35,7 @@
   "overview.seconds": "{{n}}초",
   "overview.minutes": "{{n}}분",
   "overview.hours": "{{n}}시간",
+  "overview.days": "{{n}}일",
   "overview.total": "누적",
   "overview.liveConnections": "활성 연결",
   "overview.tun": "TUN",

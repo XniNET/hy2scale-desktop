@@ -218,17 +218,20 @@ export interface HoverCardProps {
    *  it when open and opens it when shut; before that a click is only the
    *  control's own (otherwise a click only shuts the panel) */
   clickToggles?: boolean;
+  /** a click on the control leaves the panel as it is (a control that
+   *  steps through the choices the panel lists) */
+  clickKeeps?: boolean;
 }
 
 /** An interactive panel opened by hovering a control; it stays open while the pointer is on either. */
-export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className, clickToggles }: HoverCardProps) {
+export function HoverCard({ content, children, side = 'bottom', delay = OPEN_DELAY, disabled, className, clickToggles, clickKeeps }: HoverCardProps) {
   const h = useHoverOpen(delay, 180, disabled, false);
   // a click on the control itself does its own thing: the panel goes
   const { element, anchor } = useTrigger(children as Child, {
     enter: h.enter, leave: h.leave,
     // with clickToggles a click opens or shuts the panel once hovering has
     // brought it up; before that the click is only the control's own
-    click: clickToggles ? () => { if (h.open) h.close(); else if (h.armed.current) h.show(); } : h.close,
+    click: clickKeeps ? undefined : clickToggles ? () => { if (h.open) h.close(); else if (h.armed.current) h.show(); } : h.close,
   });
   useEffect(() => {
     if (!h.open) return;

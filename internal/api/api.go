@@ -14,6 +14,7 @@
 //	DELETE /v1/flows/{id}          Closed
 //	GET    /v1/logs?after=SEQ      []LogEntry
 //	GET    /v1/traffic             []TrafficSample (the last five minutes)
+//	GET    /v1/traffic/minutes     []TrafficSample (the last seven days, an average a minute)
 //	GET    /v1/capture             Capture
 //	POST   /v1/explain             Explain → Decision
 //	POST   /v1/gateways/{name}/retry
@@ -109,7 +110,7 @@ type TrafficNow struct {
 	ExitDownRate uint64 `json:"exit_down_rate"`
 }
 
-// TrafficSample is one second of traffic (bytes/s).
+// TrafficSample is one second of traffic, or the average of a minute (bytes/s).
 type TrafficSample struct {
 	T          int64  `json:"t"` // unix seconds
 	ExitUp     uint64 `json:"exit_up"`

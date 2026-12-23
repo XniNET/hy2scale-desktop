@@ -46,6 +46,7 @@ func overlayOnline(cfg overlay.Config, offline bool) overlay.Config {
 // A nil room starts the manager without a node transport.
 func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf, room overlay.Room) *Control {
 	k := &Control{c: c, path: path, file: file, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
+	k.minutes = OpenTrafficMinutes(besideConfig(path, TrafficFile))
 	k.openGeoStore() // before the public-services list is restored: it supplies the sources
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
 	manager.SetMembershipSaver(k.saveOverlayMembership)
@@ -106,6 +107,7 @@ func (k *Control) OverlayManager() *overlay.Manager {
 
 // Close releases the overlay manager. It is safe to call more than once.
 func (k *Control) Close() {
+	k.saveMinutes()
 	k.forwards.closeAll()
 	if k.geo != nil {
 		k.geo.DisableAuto()

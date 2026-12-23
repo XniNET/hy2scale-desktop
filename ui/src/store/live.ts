@@ -4,7 +4,7 @@
 // flows. Pages read it with useLive(selector); nothing polls.
 import { create } from 'zustand';
 import type { ConfigDoc, Flows, LiveEvent, LogEntry, Status, Tree } from '@/api';
-import { getLogs, getTraffic } from '@/api';
+import { getLogs, getTraffic, getTrafficMinutes } from '@/api';
 import { queryClient } from '@/queryClient';
 import { TrafficHistory } from './traffic';
 import { LogFeed } from './logFeed';
@@ -55,8 +55,13 @@ function addLogs(entries: LogEntry[]) {
 /** Fetches what the stream does not replay: the log so far and the traffic history. */
 async function prime() {
   try {
-    const [logs, traffic] = await Promise.all([getLogs(logFeed.last), getTraffic()]);
+    const [logs, traffic, minutes] = await Promise.all([
+      getLogs(logFeed.last), getTraffic(),
+      // a daemon older than the app has none
+      getTrafficMinutes().catch(() => []),
+    ]);
     addLogs(logs);
+    trafficHistory.backfillMinutes(minutes);
     trafficHistory.backfill(traffic);
     useLive.setState((s) => ({ trafficSync: s.trafficSync + 1 }));
     primed = true;

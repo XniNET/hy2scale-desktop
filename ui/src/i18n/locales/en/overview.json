@@ -35,6 +35,7 @@
   "overview.seconds": "{{n}} s",
   "overview.minutes": "{{n}} min",
   "overview.hours": "{{n}} h",
+  "overview.days": "{{n}} d",
   "overview.total": "Total",
   "overview.liveConnections": "Active connections",
   "overview.tun": "TUN",

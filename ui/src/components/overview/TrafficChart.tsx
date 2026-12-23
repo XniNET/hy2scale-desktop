@@ -122,12 +122,14 @@ export default function TrafficChart({ data, step, view, animate }: {
   const smooth = (iw * step) / plotSpan >= 6;
   const y = (v: number) => PT + ih - (Math.min(v, frame.max) / frame.max) * ih;
 
+  const days = span > 86400;
+  const day = days ? { month: 'numeric', day: 'numeric' } as const : {};
   const clock = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  }), [i18n.language]);
+    ...day, hour: '2-digit', minute: '2-digit', ...(days ? {} : { second: '2-digit' } as const), hour12: false,
+  }), [i18n.language, days]); // eslint-disable-line react-hooks/exhaustive-deps
   const axisClock = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
-    hour: '2-digit', minute: '2-digit', hour12: false,
-  }), [i18n.language]);
+    ...day, hour: '2-digit', minute: '2-digit', hour12: false,
+  }), [i18n.language, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Moving the pointer does not change the paths.
   const [up, down] = useMemo(() => {
@@ -162,7 +164,7 @@ export default function TrafficChart({ data, step, view, animate }: {
   }, [series, n, step, smooth, frame.start, frame.max, plotSpan, iw, ih]);
 
   const ticks = H < 135 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
-  const xCount = Math.min(n, span + 1, w < 360 ? 3 : span <= 30 ? 4 : 5);
+  const xCount = Math.min(n, span + 1, w < 360 || (days && w < 520) ? 3 : span <= 30 ? 4 : 5);
   const xTicks = xCount >= 2 ? Array.from({ length: xCount }, (_, i) => t0 + (span * i) / (xCount - 1)) : [];
 
   const onMove = (clientX: number) => {

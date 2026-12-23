@@ -20,6 +20,8 @@ export const closeFlow = (id: number) => daemon.del<{ closed: number }>(`/flows/
 export const closeAllFlows = () => daemon.del<{ closed: number }>('/flows');
 export const getLogs = (after = 0) => daemon.get<LogEntry[]>(`/logs?after=${after}`);
 export const getTraffic = () => daemon.get<TrafficSample[]>('/traffic');
+/** The last seven days, an average a minute. */
+export const getTrafficMinutes = () => daemon.get<TrafficSample[]>('/traffic/minutes');
 export const getCapture = () => daemon.get<Capture>('/capture');
 /** What a configuration would capture, without applying it. */
 export const previewCapture = (config: Config) => daemon.post<CaptureSummary>('/capture/preview', { config });

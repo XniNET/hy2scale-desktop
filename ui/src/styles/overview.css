@@ -86,6 +86,7 @@
 .ov-duration-value{min-width:3em;text-align:center;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums}
 .ov-duration:last-child .ov-duration-value{min-width:4em}
 .ov-duration svg{opacity:.7}
+.ov-duration-menu .mbr-menu-row{justify-content:center;min-height:28px;font-variant-numeric:tabular-nums}
 .ov-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ov-metric{min-width:0;gap:3px}
 .ov-metric+.ov-metric{border-left:1px solid var(--border-light);padding-left:clamp(12px,3cqw,44px)}

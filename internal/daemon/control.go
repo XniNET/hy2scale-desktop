@@ -126,6 +126,7 @@ type Control struct {
 	tmu     sync.Mutex
 	now     api.TrafficNow
 	history []api.TrafficSample // oldest first, at most historyMax
+	minutes *TrafficMinutes     // the last seven days
 }
 
 const historyMax = 300
@@ -168,9 +169,18 @@ func (k *Control) Sample(ctx context.Context) {
 			}
 			k.history = append(k.history, s)
 			k.tmu.Unlock()
+			if k.minutes.Add(s) {
+				k.saveMinutes()
+			}
 			k.reconcileOverlaySystem()
 			k.adoptNames()
 		}
+	}
+}
+
+func (k *Control) saveMinutes() {
+	if err := k.minutes.Save(); err != nil {
+		log.Printf("traffic history not saved: %v", err)
 	}
 }
 
@@ -795,6 +805,7 @@ func (k *Control) Handler() http.Handler {
 		k.tmu.Unlock()
 		writeJSON(w, nonNil(h))
 	})
+	mux.HandleFunc("GET /v1/traffic/minutes", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.minutes.All()) })
 	mux.HandleFunc("GET /v1/capture", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, k.capture()) })
 	mux.HandleFunc("POST /v1/capture/preview", func(w http.ResponseWriter, r *http.Request) {
 		var p api.ConfigPut

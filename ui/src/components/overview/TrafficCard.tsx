@@ -1,9 +1,11 @@
 import { useLayoutEffect, useState } from 'react';
 import { useReducedMotionConfig as useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import {
-  Card, HoverTip, IconActivity, IconArrowDown, IconArrowUp, IconChevronRight, IconChevronsUpDown, useStoredState,
+  Card, HoverCard, HoverTip, IconActivity, IconArrowDown, IconArrowUp, IconChevronRight, IconChevronsUpDown, useStoredState,
 } from '@hy2scale/ui';
 import { fmtBytes, fmtRate } from '@/hooks/useFormat';
 import { useLayout } from '@/shell/area';
@@ -12,24 +14,33 @@ import { HISTORY_SECONDS } from '@/store/traffic';
 import TrafficChart from './TrafficChart';
 
 const REFRESH = [1, 5, 10, 30];
-const RANGES = [30, 300, 900, 3600, 21600, HISTORY_SECONDS];
+const RANGES = [30, 300, 900, 3600, 21600, 43200, 86400, HISTORY_SECONDS];
+const DEFAULT_RANGE = 43200;
+
+const duration = (t: TFunction, s: number) => (s >= 172800 ? t('overview.days', { n: s / 86400 })
+  : s >= 3600 ? t('overview.hours', { n: s / 3600 })
+    : s >= 60 ? t('overview.minutes', { n: s / 60 }) : t('overview.seconds', { n: s }));
 
 function DurationButton({ label, choices, value, change }: {
   label: string; choices: number[]; value: number; change: (seconds: number) => void;
 }) {
   const { t } = useTranslation();
-  const duration = value >= 3600 ? t('overview.hours', { n: value / 3600 })
-    : value >= 60 ? t('overview.minutes', { n: value / 60 }) : t('overview.seconds', { n: value });
   const cycle = (back: boolean) => {
     const next = choices.indexOf(value) + (back ? -1 : 1);
     change(choices[(next + choices.length) % choices.length]);
   };
   return (
-    <button type="button" className="ov-duration" onClick={(e) => cycle(e.shiftKey)}>
-      {label}
-      <span className="ov-duration-value" key={value}>{duration}</span>
-      <IconChevronsUpDown size={12} />
-    </button>
+    <HoverCard className="ov-duration-menu" clickKeeps content={(close) => choices.map((s) => (
+      <button type="button" key={s} className={clsx('mbr-menu-row', s === value && 'on')} onClick={() => { change(s); close(); }}>
+        {duration(t, s)}
+      </button>
+    ))}>
+      <button type="button" className="ov-duration" onClick={(e) => cycle(e.shiftKey)}>
+        {label}
+        <span className="ov-duration-value" key={value}>{duration(t, value)}</span>
+        <IconChevronsUpDown size={12} />
+      </button>
+    </HoverCard>
   );
 }
 
@@ -80,9 +91,9 @@ export default function TrafficCard() {
   const reduced = useReducedMotion();
   const animate = layout === 'tabs' && !reduced;
   const [savedRefresh, setRefresh] = useStoredState('hy-traffic-refresh', 5);
-  const [savedRange, setRange] = useStoredState('hy-traffic-range', HISTORY_SECONDS);
+  const [savedRange, setRange] = useStoredState('hy-traffic-range', DEFAULT_RANGE);
   const refresh = REFRESH.includes(savedRefresh) ? savedRefresh : 5;
-  const range = RANGES.includes(savedRange) ? savedRange : HISTORY_SECONDS;
+  const range = RANGES.includes(savedRange) ? savedRange : DEFAULT_RANGE;
   const { points, step, rate, tr } = useTraffic(range, refresh);
 
   return (
