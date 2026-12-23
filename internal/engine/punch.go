@@ -80,6 +80,11 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		return e.node.DialVia(ctx, path, proto.StreamPunch)
 	})
 	gatherer := punch.Gatherer{Call: call, Reflectors: e.punchReflectors(ctx, gateway.Name), Logf: e.opts.Logf, AllowLoopback: PunchAllowLoopback}
+	// this device's own addresses in its member networks are no candidates:
+	// a gateway is not told of them, nor may the path run inside one
+	if members := e.members.Load(); members != nil {
+		gatherer.Own = members.OwnInterface()
+	}
 	if e.opts.Bypass != nil {
 		listen := net.ListenConfig{Control: e.opts.Bypass}
 		gatherer.Listen = func(network string, _ net.IP, port int) (net.PacketConn, error) {
