@@ -119,11 +119,12 @@ export function useNetworkActions(onAdded: (id: string) => void) {
       {dialog === 'invite' ? (
         <FormStack gap={14}>
           <FormGroup label={t('net.inviteExpiry')}>
-            <SegmentedControl<InviteExpiry> value={expiry} onChange={(v) => { if (!inviteCode) setExpiry(v); }}
-              items={EXPIRIES.map((k) => ({ key: k, label: t(`net.expiry.${k}`), disabled: !!inviteCode && k !== expiry }))} />
+            {/* another choice is for another invite: the one made stays in the list */}
+            <SegmentedControl<InviteExpiry> value={expiry} onChange={(v) => { if (!busy) { setExpiry(v); setInviteCode(''); } }}
+              items={EXPIRIES.map((k) => ({ key: k, label: t(`net.expiry.${k}`) }))} />
           </FormGroup>
           <FormGroup label={t('net.requireApproval')} hint={t('net.requireApprovalHint')}>
-            <Toggle checked={approval} disabled={!!inviteCode} onChange={(e) => setApproval(e.target.checked)} aria-label={t('net.requireApproval')} />
+            <Toggle checked={approval} disabled={busy} onChange={(e) => { setApproval(e.target.checked); setInviteCode(''); }} aria-label={t('net.requireApproval')} />
           </FormGroup>
           {inviteCode && (
             <FormGroup label={t('net.inviteCode')} hint={t('net.inviteHint')}>
