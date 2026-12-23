@@ -101,7 +101,10 @@ export function useNetworkActions(onAdded: (id: string) => void) {
       confirmText: t('net.transfer'), cancelText: t('app.cancel') });
     return ok ? run(transferNetwork(n.id, m.device)) : false;
   };
-  const forget = (n: ClientNetwork, m: ClientMember) => run(forgetNetworkMember(n.id, m.device));
+  const forget = async (n: ClientNetwork, m: ClientMember) => {
+    const ok = await confirm({ title: `${t('net.forget')} · ${label(m)}`, message: t('net.forgetHint'), confirmText: t('net.forget'), cancelText: t('app.cancel') });
+    return ok ? run(forgetNetworkMember(n.id, m.device)) : false;
+  };
   const copy = async (text: string) => { if (await copyToClipboard(text)) toast.success(t('net.copied')); };
 
   const dialogs = (

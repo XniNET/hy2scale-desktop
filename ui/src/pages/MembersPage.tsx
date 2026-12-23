@@ -416,7 +416,8 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void,
       !self && can(n, 'role') && m.role !== 'creator'
         && { key: 'role', label: t(m.role === 'admin' ? 'net.unmakeAdmin' : 'net.makeAdmin'), run: () => a.setRole(n, m, m.role === 'admin' ? 'member' : 'admin') },
       !self && can(n, 'transfer') && m.role !== 'creator' && { key: 'transfer', label: t('net.transfer'), run: () => after(a.transfer(n, m)) },
-      !self && !m.online && { key: 'forget', label: t('net.forget'), run: () => after(a.forget(n, m)) },
+      // one met but not reached (no_relay) is there: its record would be back at once
+      !self && !m.online && !m.no_relay && { key: 'forget', label: t('net.forget'), run: () => after(a.forget(n, m)) },
       !self && canRemove(n, m) && { key: 'remove', label: t('net.remove'), danger: true, run: () => after(a.remove(n, m)) },
     ];
     return list.filter(Boolean) as MemberAction[];
