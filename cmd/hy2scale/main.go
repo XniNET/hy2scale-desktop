@@ -80,11 +80,14 @@ func main() {
 		// macOS: the Dock's Quit and Command-Q put the window away; the
 		// tray's Quit quits (quitApp)
 		ShouldQuit: sh.shouldQuit,
+		// a signal to end quits (quitOnSignal)
+		DisableDefaultSignalHandler: true,
 	})
 	sh.app = app
+	sh.quitOnSignal()
 
 	sizePath := winSizePath()
-	size := loadWinSize(sizePath)
+	size := loadWinSize(sizePath).opening()
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "HY2 SCALE",
@@ -111,7 +114,11 @@ func main() {
 		},
 	})
 	sh.win = win
-	watchWheel()
+	// once the app runs: before that nothing runs what waits for the main
+	// thread, and the app would hang without a window
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		watchWheel()
+	})
 	if w := newNativeWeb(win); w != nil {
 		sh.web = w
 		defer w.closeAll()

@@ -3,8 +3,11 @@
 package main
 
 import (
+	"os"
+	"os/signal"
 	"runtime"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -18,6 +21,18 @@ var quitting atomic.Bool
 func quitApp(app *application.App) {
 	quitting.Store(true)
 	app.Quit()
+}
+
+// quitOnSignal quits when the process is told to end. Wails' own handler only
+// asks shouldQuit, which on macOS puts the window away instead.
+func (s *shell) quitOnSignal() {
+	told := make(chan os.Signal, 1)
+	signal.Notify(told, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-told
+		signal.Stop(told) // a second one ends it at once
+		quitApp(s.app)
+	}()
 }
 
 // shouldQuit answers the system's request to quit. On macOS the app stays

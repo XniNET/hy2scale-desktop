@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -44,6 +45,16 @@ func loadWinSize(path string) winSize {
 	var s winSize
 	if json.Unmarshal(data, &s) != nil || s.Width < minWidth || s.Height < minHeight || s.Width > maxSide || s.Height > maxSide {
 		return def
+	}
+	return s
+}
+
+// opening is what to ask Wails for to get a window of size s: on macOS it
+// makes one a pixel smaller each way, and the window would shrink with every
+// start.
+func (s winSize) opening() winSize {
+	if runtime.GOOS == "darwin" {
+		return winSize{s.Width + 1, s.Height + 1}
 	}
 	return s
 }
