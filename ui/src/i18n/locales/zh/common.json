@@ -198,6 +198,7 @@
   "service.install": "安装服务",
   "service.notInstalled": "服务未安装",
   "service.notInstalledHint": "后台服务负责路由。安装时需要输入一次管理员密码。",
+  "service.starting": "正在连接服务",
   "service.notRunning": "服务未运行",
   "service.notRunningHint": "后台服务已安装，但没有响应。",
   "service.outdated": "服务版本 {{service}}，应用版本 {{app}}。",

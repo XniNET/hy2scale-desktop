@@ -198,6 +198,7 @@
   "service.install": "Install service",
   "service.notInstalled": "Service not installed",
   "service.notInstalledHint": "The background service handles routing. Installing asks for an administrator password once.",
+  "service.starting": "Connecting to the service",
   "service.notRunning": "Service not running",
   "service.notRunningHint": "The background service is installed but not answering.",
   "service.outdated": "The service is {{service}}, the app {{app}}.",

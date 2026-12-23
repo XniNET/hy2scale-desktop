@@ -39,7 +39,7 @@
 .svc-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-md);padding:28px 28px 24px;display:flex;flex-direction:column;gap:14px;animation:pageIn .4s ease}
 .svc-head{display:flex;align-items:center;gap:12px}
 .svc-head .hy-brand{font-size:15px}
-.svc-title{font-size:16px;font-weight:600}
+.svc-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
 .svc-msg{font-size:13px;color:var(--text-secondary)}
 .svc-err{font-family:var(--mono);font-size:11px;color:var(--text-muted);background:var(--bg);border-radius:var(--radius-sm);padding:8px 10px;word-break:break-all}
 .svc-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}

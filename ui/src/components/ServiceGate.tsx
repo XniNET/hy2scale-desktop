@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Button, IconRotateCw, IconShield } from '@hy2scale/ui';
@@ -8,10 +8,12 @@ import { useLive } from '@/store/live';
 import BrandLogo from '@/components/BrandLogo';
 import InstallButton from '@/components/InstallButton';
 import PrefsMenu from '@/components/PrefsMenu';
+import { gateState, SERVICE_GRACE_MS } from '@/components/gateState';
 
 /**
  * Shown instead of the app while the daemon cannot be reached: it is
- * not installed (first run), not running, or refusing this account.
+ * not installed (first run), not running, or refusing this account. For
+ * its first seconds an installed service is taken to be starting.
  */
 export default function ServiceGate() {
   const { t } = useTranslation();
@@ -19,9 +21,12 @@ export default function ServiceGate() {
   const { data: info, refetch } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, refetchInterval: 3000 });
   const [busy, setBusy] = useState(false);
   const [doing, setDoing] = useState<string | null>(null);
-  const installed = info?.service.installed ?? false;
-  const denied = installed && (info?.service.denied ?? false);
-  const state = denied ? 'denied' : installed ? 'notRunning' : 'notInstalled';
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(SERVICE_GRACE_MS), SERVICE_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const state = gateState(info?.service, waited);
 
   const act = async (action: string) => {
     setBusy(true);
@@ -46,8 +51,8 @@ export default function ServiceGate() {
           <div className="spacer" />
           <PrefsMenu />
         </div>
-        <div className="svc-title">{t(`service.${state}`)}</div>
-        <div className="svc-msg">{t(`service.${state}Hint`)}</div>
+        <div className="svc-title">{state === 'starting' && <span className="hy-spinner sm" />}{t(`service.${state}`)}</div>
+        {state !== 'starting' && <div className="svc-msg">{t(`service.${state}Hint`)}</div>}
         {err && state === 'notRunning' && <div className="svc-err">{err}</div>}
         <div className="svc-actions">
           {state === 'denied' && <Button variant="primary" icon={<IconShield size={14} />} loading={busy} onClick={() => act('allow-account')}>{t('service.allow')}</Button>}
