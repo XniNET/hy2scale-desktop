@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xninet/hy2scale-desktop/internal/platform"
 	"golang.org/x/sys/unix"
@@ -31,7 +32,8 @@ type captureGuard struct {
 	installed bool
 	prefixes  []netip.Prefix
 	gid       uint32
-	reply     string // replyUplink.key of the loaded rules (reply.go)
+	reply     string                   // replyUplink.key of the loaded rules (reply.go)
+	pings     map[netip.Addr]time.Time // let out for echo requests, until when (ping_pass.go)
 }
 
 var pfToken = regexp.MustCompile(`(?m)^Token\s*:\s*([0-9]+)\s*$`)
@@ -183,8 +185,10 @@ func cleanupLockedGuard() error {
 		if _, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "kill"); err != nil {
 			return err
 		}
-		// the on-link table (reply.go); a guard of an older version has none
+		// the on-link table (reply.go) and the pinged addresses
+		// (ping_pass.go); a guard of an older version has none
 		_, _ = pf("", "-a", captureAnchor, "-t", replyTable, "-T", "kill")
+		_, _ = pf("", "-a", captureAnchor, "-t", pingTable, "-T", "kill")
 		refs, err := pf("", "-s", "References")
 		if err != nil {
 			return err
@@ -249,18 +253,20 @@ func installGuard(tun string, gid uint32, prefixes []netip.Prefix, up replyUplin
 		}
 		return err
 	}
-	return loadGuardRules(tun, gid, prefixes, up)
+	return loadGuardRules(tun, gid, prefixes, up, nil)
 }
 
 // loadGuardRules loads the anchor: the captured set, its on-link part,
-// the replies kept on the uplink (reply.go), then the guard itself.
-func loadGuardRules(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink) error {
+// the replies kept on the uplink (reply.go), the service's pings
+// (ping_pass.go), then the guard itself.
+func loadGuardRules(tun string, gid uint32, prefixes []netip.Prefix, up replyUplink, pings map[netip.Addr]time.Time) error {
 	var rules strings.Builder
 	fmt.Fprintf(&rules, "table <%s> persist { %s }\n", guardTable, strings.Join(prefixText(prefixes), ", "))
 	fmt.Fprintf(&rules, "table <%s> persist { %s }\n", replyTable, strings.Join(prefixText(onLink(prefixes, up.Nets)), ", "))
 	rules.WriteString(replyRules(up))
 	fmt.Fprintf(&rules, "pass out quick on { lo0, %s } to <%s> no state\n", tun, guardTable)
 	fmt.Fprintf(&rules, "pass out quick proto { tcp, udp } to <%s> group = %d no state\n", guardTable, gid)
+	rules.WriteString(pingRules(pings))
 	fmt.Fprintf(&rules, "block drop out quick to <%s>\n", guardTable)
 	_, err := pf(rules.String(), "-a", captureAnchor, "-f", "-")
 	return err
@@ -305,7 +311,7 @@ func (p *darwinPlatform) SyncCaptureGuard(t platform.Tun, prefixes []netip.Prefi
 		up := p.currentReplyUplink()
 		if up.key() != p.guard.reply {
 			// another uplink, gateway or network: the reply rules change
-			if err := loadGuardRules(tun.name, p.guard.gid, wanted, up); err != nil {
+			if err := loadGuardRules(tun.name, p.guard.gid, wanted, up, p.guard.pings); err != nil {
 				return err
 			}
 			p.guard.prefixes, p.guard.reply = wanted, up.key()

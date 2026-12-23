@@ -15,13 +15,16 @@ import (
 
 // Ping sends an echo request over the uplink with an ICMP datagram socket
 // bound to it (IP_BOUND_IF), so a destination routed into the utun is
-// still pinged directly.
+// still pinged directly; the capture guard lets it out (ping_pass.go).
 func (p *darwinPlatform) Ping(ctx context.Context, dst netip.Addr, seq uint16, data []byte, ttl int) ([]byte, error) {
 	up, err := p.Uplink()
 	if err != nil {
 		return nil, err
 	}
 	dst = dst.Unmap()
+	if err := p.passPing(dst); err != nil {
+		return nil, err
+	}
 	v6 := dst.Is6()
 	af, proto, typ, reply := unix.AF_INET, unix.IPPROTO_ICMP, byte(8), byte(0)
 	if v6 {
