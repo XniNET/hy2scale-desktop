@@ -14,6 +14,7 @@ import { useLayout } from '@/shell/area';
 import { ContentActions } from '@/shell/ContentActions';
 import { useNavCycle } from '@/store/navCycle';
 import { usePageSearch } from '@/store/searchScope';
+import { useUnsaved } from '@/hooks/useLeaveGuard';
 
 /**
  * Settings. Client layout: every part on one page, with a contents list
@@ -29,6 +30,7 @@ export default function SettingsPage() {
   // every part's edits are saved, or put back, together from the dock
   const forms: DockForm[] = [general.dock, network.dock, relay.dock];
   const dirty = forms.some((f) => f.dirty);
+  useUnsaved(dirty);
   const invalid = forms.some((f) => f.dirty && f.invalid);
   const [saving, setSaving] = useState(false);
   const saveAll = async () => {

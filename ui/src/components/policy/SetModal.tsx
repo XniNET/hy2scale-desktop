@@ -10,6 +10,7 @@ import FlowEditor from './FlowEditor';
 import { newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
 import { keepPrimary, scopeTarget, type Scope } from './groups';
 import { ContentActions } from '@/shell/ContentActions';
+import { useUnsaved } from '@/hooks/useLeaveGuard';
 import { refsList } from './RefsLine';
 
 // Config mode loads on demand: CodeMirror and the YAML parser stay out of
@@ -280,6 +281,7 @@ export default function SetModal({ open, onClose, animateFrom, ...rest }: Omit<E
 export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: ReactNode }) {
   const { t } = useTranslation();
   const ed = useSetEditor({ ...rest, open: true, fill: true });
+  useUnsaved(ed.dirty);
   // the set's own actions sit in the content's bar
   return (
     <>

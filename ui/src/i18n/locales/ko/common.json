@@ -12,6 +12,8 @@
   "app.close": "닫기",
   "app.collapse": "접기",
   "app.collapseNav": "접기",
+  "app.discard": "버리기",
+  "app.discardConfirm": "저장하지 않은 변경 사항을 버릴까요?",
   "app.confirm": "확인",
   "app.copied": "클립보드에 복사됨",
   "app.delete": "삭제",

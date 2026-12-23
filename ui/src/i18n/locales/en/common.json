@@ -12,6 +12,8 @@
   "app.close": "Close",
   "app.collapse": "Collapse",
   "app.collapseNav": "Collapse",
+  "app.discard": "Discard",
+  "app.discardConfirm": "Discard unsaved changes?",
   "app.confirm": "Confirm",
   "app.copied": "Copied to clipboard",
   "app.delete": "Delete",

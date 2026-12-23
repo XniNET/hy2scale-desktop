@@ -4,6 +4,7 @@ import { useMotion } from './motion';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { LeaveGuard } from '@/hooks/useLeaveGuard';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { MotionConfig } from 'framer-motion';
@@ -67,6 +68,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <ConfirmProvider>
             <ToastBridge />
+            <LeaveGuard />
             <UiLabels>
               <App />
               <ServiceErrorDialog />

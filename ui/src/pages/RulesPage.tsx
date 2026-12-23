@@ -10,6 +10,7 @@ import type { ConditionSet, PolicySet } from '@/api/policy';
 import type { RuleGroup } from '@/api';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { ApiError, getGeoStatus } from '@/api';
+import { useMayLeave } from '@/hooks/useLeaveGuard';
 import SetModal, { SetPane } from '@/components/policy/SetModal';
 import TestModal, { TestPane } from '@/components/policy/DirectModal';
 import GroupModal from '@/components/policy/GroupModal';
@@ -291,6 +292,12 @@ export default function RulesPage() {
   const console_ = useLayout() === 'console';
   type Pick = { kind: 'direct' } | { kind: SetKind; id: string | null; scope: Scope };
   const [pick, setPick] = useState<Pick>({ kind: 'direct' });
+  // another one picked: unsaved edits are asked about first
+  const mayLeave = useMayLeave();
+  const choose = (next: typeof pick) => {
+    if (JSON.stringify(next) === JSON.stringify(pick)) return;
+    void mayLeave().then((ok) => { if (ok) setPick(next); });
+  };
   const pickedPolicy = pick.kind === 'direct' ? null : scopePolicy(cfg, pick.scope);
   const pickedSet = pick.kind === 'direct' || !pick.id ? null
     : ((pick.kind === 'policy' ? pickedPolicy?.policies : pickedPolicy?.conditions) || []).find((x) => x.id === pick.id) ?? null;
@@ -306,7 +313,7 @@ export default function RulesPage() {
     meta: <span className="pset-dirmeta"><RefsBadge refs={setRefs(scopePolicy(cfg, scope), set.id)} />
       <span className="pset-rulecount" title={t('policy.rules')}><IconList size={11} />{set.rules.length}</span></span>,
     active: isPicked(scope, kind, set.id),
-    onClick: () => setPick({ kind, id: set.id, scope }),
+    onClick: () => choose({ kind, id: set.id, scope }),
   });
   // the title bar's search finds rule sets and groups
   usePageSearch({
@@ -320,21 +327,21 @@ export default function RulesPage() {
         key: setKey(r), label: r.set.name,
         sub: [r.scope ? groups.find((g) => g.id === r.scope)?.name : '', t(r.kind === 'policy' ? 'policy.kindPolicy' : 'policy.kindCondition')].filter(Boolean).join(' · '),
         icon: setIcon(r.kind),
-        run: () => (console_ ? setPick({ kind: r.kind, id: r.set.id, scope: r.scope }) : edit.show({ kind: r.kind, set: r.set, scope: r.scope })),
+        run: () => (console_ ? choose({ kind: r.kind, id: r.set.id, scope: r.scope }) : edit.show({ kind: r.kind, set: r.set, scope: r.scope })),
       })),
     ].slice(0, 30),
   });
   usePageActions('rules', [
     { key: 'new', icon: <IconPlus size={16} />, label: t('policy.newPolicy'), testId: 'rules-new-policy',
-      onClick: (e) => (console_ ? setPick({ kind: 'policy', id: null, scope: '' }) : newPolicy(e)),
+      onClick: (e) => (console_ ? choose({ kind: 'policy', id: null, scope: '' }) : newPolicy(e)),
       items: [
         { key: 'condition', icon: <IconConditionSet size={14} />, label: t('policy.newCondition'), testId: 'rules-new-condition',
-          onClick: (e) => (console_ ? setPick({ kind: 'condition', id: null, scope: '' }) : edit.show({ kind: 'condition', set: null, scope: '' }, e)) },
+          onClick: (e) => (console_ ? choose({ kind: 'condition', id: null, scope: '' }) : edit.show({ kind: 'condition', set: null, scope: '' }, e)) },
         { key: 'group', icon: <IconFolderOpen size={14} />, label: t('policy.group.new'), testId: 'rules-new-group', onClick: (e) => groupEdit.show(null, e) },
       ] },
     // the default group's test (a group's own is in its menu)
     { key: 'test', icon: <IconPlay size={16} />, label: t('policy.test'), testId: 'rules-test',
-      onClick: (e) => (console_ ? setPick({ kind: 'direct' }) : test.show('', e)) },
+      onClick: (e) => (console_ ? choose({ kind: 'direct' }) : test.show('', e)) },
     // import and export, each its own action
     ...io.actions.map((x) => ({ key: x.key, icon: x.key === 'import' ? <IconUpload size={16} /> : <IconDownload size={16} />, label: String(x.label),
       testId: x.testId, onClick: (e: MouseEvent<HTMLElement>) => x.onClick(e as MouseEvent<HTMLButtonElement>) })),
@@ -343,7 +350,7 @@ export default function RulesPage() {
   // the directory by rule group: the default group first, then the others,
   // each with its policy and condition sets (the page's actions above them)
   const groupTools = (scope: Scope) => (
-    <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => setPick({ kind: 'policy', id: null, scope })}><IconPlus size={14} /></button>
+    <button type="button" className="wb-icon" title={t('policy.newPolicy')} onClick={() => choose({ kind: 'policy', id: null, scope })}><IconPlus size={14} /></button>
   );
   const groupLabel = (name: string, scope: Scope) => [name, using === scope && t('policy.group.current'), check[scope]?.unusable && t('policy.unusable.badge')].filter(Boolean).join(' · ');
   const panel = (
@@ -372,7 +379,7 @@ export default function RulesPage() {
     return (
       <div className="hy-page rules-page" data-testid="rules-page">
         {panel}
-        <CaptureStrip policy={activePolicy} onOpen={(set) => setPick({ kind: 'policy', id: set.id, scope: using })} />
+        <CaptureStrip policy={activePolicy} onOpen={(set) => choose({ kind: 'policy', id: set.id, scope: using })} />
         {pick.kind === 'direct'
           ? <TestPane policy={scopePolicy(cfg, '')} />
           : <SetPane key={`${pick.scope}|${pick.kind}:${pick.id ?? 'new'}`} kind={pick.kind} editing={pickedSet} scope={pick.scope}

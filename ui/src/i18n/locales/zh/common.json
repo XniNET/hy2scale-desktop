@@ -12,6 +12,8 @@
   "app.close": "关闭",
   "app.collapse": "收起",
   "app.collapseNav": "收起",
+  "app.discard": "放弃",
+  "app.discardConfirm": "放弃未保存的更改？",
   "app.confirm": "确认",
   "app.copied": "已复制到剪贴板",
   "app.delete": "删除",
