@@ -207,6 +207,11 @@ button.ov-metric:hover :is(.ov-metric-label,.ov-metric-value){color:var(--primar
 
 /* the mode's ways, in the mode's colour, centred under it */
 .ov-hero .ov-seg{--seg-tone:var(--tone);align-self:center}
+/* a narrow column: tighter, so that the last one is not cut off */
+.ov-hero{container-type:inline-size}
+@container (max-width:300px){.ov-hero .ov-seg{--seg-pad:7px;--seg-font:12.5px}}
+@container (max-width:265px){.ov-hero .ov-seg{--seg-pad:5px;--seg-font:12px}}
+@container (max-width:238px){.ov-hero .ov-seg{--seg-pad:3px;--seg-font:11px}}
 
 /* the newer tiles: key and value rows (capture), log lines */
 .ov-kv-k{color:var(--text-secondary);font-weight:500}
