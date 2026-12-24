@@ -52,7 +52,9 @@ func refused(err error) bool {
 // administrator's password (no signed helper is needed for this).
 // runElevatedOn: osascript gives the command's output only at the end,
 // so there are no steps to pass on.
-func runElevatedOn(_ func(string), bin string, args ...string) error { return runElevated(bin, args...) }
+func runElevatedOn(_ func(string), bin string, args ...string) error {
+	return runElevated(bin, args...)
+}
 
 func runElevated(bin string, args ...string) error {
 	cmd := shellQuote(bin)
