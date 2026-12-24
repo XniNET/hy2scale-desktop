@@ -120,7 +120,7 @@ func (p *plat) release(t *tun) error {
 		errs = append(errs, err)
 	}
 	if !t.closed.Load() {
-		c, err := syncInterfaceDNS(t, nil)
+		c, err := syncInterfaceDNS(t, nil, nil)
 		if err != nil {
 			errs = append(errs, err)
 		}

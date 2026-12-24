@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/xninet/hy2scale-desktop/internal/overlay"
 	"github.com/xninet/hy2scale-desktop/internal/platform"
@@ -167,7 +168,6 @@ func (c *Client) overlaySystem(want *platform.Config) {
 		return
 	}
 	var domains []string
-	var routesActive bool
 	own := -1
 	if c.tun != nil {
 		own = c.tun.Index()
@@ -194,18 +194,20 @@ func (c *Client) overlaySystem(want *platform.Config) {
 		}
 		domains = append(domains, network.Name)
 		if network.IPv4.IsValid() && network.IPv6.IsValid() {
-			routesActive = true
 			want.Routes = append(want.Routes, network.IPv4Prefix, network.IPv6Prefix)
 			want.Addrs = append(want.Addrs, netip.PrefixFrom(network.IPv4, 32), netip.PrefixFrom(network.IPv6, 128))
 		}
 	}
+	// a member's bare name is found too; the full one is member.network
+	want.DNSSearch = domains
 	if c.rules.Load() == nil {
 		want.Routes = append(want.Routes, always()...)
 		want.DNS = []netip.Addr{DNSAddr4, DNSAddr6}
 		want.DNSDomains = domains
-	} else if routesActive {
-		want.Routes = append(want.Routes, overlay.DiscoveryRoutes()...)
 	}
+	// No routes for the discovery groups (mDNS, SSDP): a program that picks
+	// no interface means the LAN, and the ones that do reach the networks
+	// through the Tun without a route.
 }
 
 func (h *handler) HandleDiscovery(src, dst netip.AddrPort, payload []byte) bool {
@@ -214,7 +216,7 @@ func (h *handler) HandleDiscovery(src, dst netip.AddrPort, payload []byte) bool 
 		return false
 	}
 	return manager.ForwardDiscovery(overlay.DiscoveryDatagram{Source: src, Destination: dst, Payload: payload},
-		h.client.rules.Load() != nil, src.Addr() == TunAddr4 || src.Addr() == TunAddr6)
+		true, src.Addr() == TunAddr4 || src.Addr() == TunAddr6)
 }
 
 func (c *Client) bindOverlayDiscovery(manager *overlay.Manager, sess *session) {
@@ -223,7 +225,7 @@ func (c *Client) bindOverlayDiscovery(manager *overlay.Manager, sess *session) {
 		return
 	}
 	manager.SetDiscoveryReceiver(func(datagram overlay.DiscoveryDatagram) {
-		if c.overlay.Load() == manager && manager.MatchesDiscovery(datagram.Destination, c.rules.Load() != nil) {
+		if c.overlay.Load() == manager && manager.MatchesDiscovery(datagram.Destination, true) {
 			_ = sess.injectDiscovery(datagram.Source, datagram.Destination, datagram.Payload)
 		}
 	})
@@ -250,9 +252,21 @@ func splitDefaultRoutes(prefixes []netip.Prefix) []netip.Prefix {
 
 func (c *Client) lookupLocal(name string) ([]netip.Addr, bool) {
 	if manager := c.overlay.Load(); manager != nil {
-		return manager.Resolve(name)
+		addrs, handled := manager.Resolve(name)
+		if handled && reservedHost(name) {
+			return nil, true
+		}
+		return addrs, handled
 	}
 	return nil, false
+}
+
+// reservedHost reports names systems look up on their own along the search
+// domains and trust the answer of (proxy and tunnel configuration): a
+// member called that must not get to answer.
+func reservedHost(name string) bool {
+	host, _, _ := strings.Cut(strings.ToLower(name), ".")
+	return host == "wpad" || host == "isatap"
 }
 
 func (c *Client) dialRuleDNS(ctx context.Context, protocol string) (net.Conn, error) {

@@ -52,7 +52,7 @@ func (t *ownedTun) Close() error {
 	var rerr error
 	if !t.closed {
 		t.closed = true
-		if _, err := t.p.dns.sync(t.name, nil, nil); err != nil {
+		if _, err := t.p.dns.sync(t.name, nil, nil, nil); err != nil {
 			rerr = fmt.Errorf("release %s: dns: %w", t.name, err)
 		}
 	}
@@ -167,7 +167,7 @@ func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Repo
 	}
 
 	// DNS.
-	changed, err := p.dns.sync(name, c.DNS, c.DNSDomains)
+	changed, err := p.dns.sync(name, c.DNS, c.DNSDomains, c.DNSSearch)
 	rep.DNSChanged = changed
 	if err != nil {
 		errs = append(errs, fmt.Errorf("dns: %w", err))
@@ -185,7 +185,7 @@ func (p *darwinPlatform) Apply(t platform.Tun, c platform.Config) (platform.Repo
 func (p *darwinPlatform) Release(t platform.Tun) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	_, err := p.dns.sync(t.Name(), nil, nil)
+	_, err := p.dns.sync(t.Name(), nil, nil, nil)
 	return err
 }
 

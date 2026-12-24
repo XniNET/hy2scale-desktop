@@ -84,10 +84,10 @@ func familyAddrs(addrs []netip.Addr, v6 bool) []netip.Addr {
 	return r
 }
 
-// setInterfaceDNS sets the resolvers of one family on the interface and
-// turns off its DNS registration (the adapter's address must not end up in
-// the domain's DNS).
-func setInterfaceDNS(guid windows.GUID, v6 bool, servers []netip.Addr, extra uint64) error {
+// setInterfaceDNS sets the resolvers and search domains of one family on
+// the interface and turns off its DNS registration (the adapter's address
+// must not end up in the domain's DNS).
+func setInterfaceDNS(guid windows.GUID, v6 bool, servers []netip.Addr, search []string, extra uint64) error {
 	var list []string
 	for _, s := range familyAddrs(servers, v6) {
 		list = append(list, s.String())
@@ -96,10 +96,15 @@ func setInterfaceDNS(guid windows.GUID, v6 bool, servers []netip.Addr, extra uin
 	if err != nil {
 		return err
 	}
+	sl, err := windows.UTF16PtrFromString(strings.Join(search, ","))
+	if err != nil {
+		return err
+	}
 	st := &winipcfg.DnsInterfaceSettings{
 		Version:    winipcfg.DnsInterfaceSettingsVersion1,
-		Flags:      winipcfg.DnsInterfaceSettingsFlagNameserver | extra,
+		Flags:      winipcfg.DnsInterfaceSettingsFlagNameserver | winipcfg.DnsInterfaceSettingsFlagSearchList | extra,
 		NameServer: ns,
+		SearchList: sl,
 	}
 	if v6 {
 		st.Flags |= winipcfg.DnsInterfaceSettingsFlagIPv6
@@ -109,35 +114,37 @@ func setInterfaceDNS(guid windows.GUID, v6 bool, servers []netip.Addr, extra uin
 	return winipcfg.SetInterfaceDnsSettings(guid, st)
 }
 
-// readInterfaceDNS reads the configured (not the effective) resolvers of
-// one family from the interface's registry key.
-func readInterfaceDNS(guid windows.GUID, v6 bool) ([]netip.Addr, error) {
+// readInterfaceDNS reads the configured (not the effective) resolvers and
+// search domains of one family from the interface's registry key.
+func readInterfaceDNS(guid windows.GUID, v6 bool) ([]netip.Addr, []string, error) {
 	base := tcpipIfKey
 	if v6 {
 		base = tcpip6IfKey
 	}
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, base+guid.String(), registry.QUERY_VALUE)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer k.Close()
 	s, _, err := k.GetStringValue("NameServer")
-	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-		return nil, nil
+	if err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return nil, nil, err
 	}
-	if err != nil {
-		return nil, err
+	search, _, err := k.GetStringValue("SearchList")
+	if err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return nil, nil, err
 	}
+	split := func(c rune) bool { return c == ',' || c == ' ' || c == ';' }
 	var r []netip.Addr
-	for _, f := range strings.FieldsFunc(s, func(c rune) bool { return c == ',' || c == ' ' || c == ';' }) {
+	for _, f := range strings.FieldsFunc(s, split) {
 		if a, err := netip.ParseAddr(f); err == nil {
 			r = append(r, a.Unmap())
 		}
 	}
-	return r, nil
+	return r, strings.FieldsFunc(search, split), nil
 }
 
 // registrationEnabled reports whether the adapter registers its addresses
@@ -161,9 +168,9 @@ func registrationEnabled(luid winipcfg.LUID) (bool, error) {
 func initInterfaceDNS(t *tun) error {
 	for _, v6 := range []bool{false, true} {
 		extra := uint64(winipcfg.DnsInterfaceSettingsFlagEnableLLMNR) // EnableLLMNR = 0
-		if err := setInterfaceDNS(t.guid, v6, nil, extra); err != nil {
+		if err := setInterfaceDNS(t.guid, v6, nil, nil, extra); err != nil {
 			// Older builds may refuse the LLMNR flag; retry without it.
-			if err := setInterfaceDNS(t.guid, v6, nil, 0); err != nil && !v6 {
+			if err := setInterfaceDNS(t.guid, v6, nil, nil, 0); err != nil && !v6 {
 				return fmt.Errorf("dns: init %s: %w", t.name, err)
 			}
 		}
@@ -171,8 +178,9 @@ func initInterfaceDNS(t *tun) error {
 	return nil
 }
 
-// syncInterfaceDNS makes the adapter's resolvers equal to want.
-func syncInterfaceDNS(t *tun, want []netip.Addr) (bool, error) {
+// syncInterfaceDNS makes the adapter's resolvers and search domains equal
+// to want and search.
+func syncInterfaceDNS(t *tun, want []netip.Addr, search []string) (bool, error) {
 	changed := false
 	var errs []error
 	reg, err := registrationEnabled(t.luid)
@@ -181,15 +189,15 @@ func syncInterfaceDNS(t *tun, want []netip.Addr) (bool, error) {
 	}
 	for _, v6 := range []bool{false, true} {
 		w := familyAddrs(want, v6)
-		have, err := readInterfaceDNS(t.guid, v6)
+		have, searched, err := readInterfaceDNS(t.guid, v6)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if slices.Equal(have, w) && (v6 || !reg) {
+		if slices.Equal(have, w) && slices.Equal(searched, search) && (v6 || !reg) {
 			continue
 		}
-		if err := setInterfaceDNS(t.guid, v6, w, 0); err != nil {
+		if err := setInterfaceDNS(t.guid, v6, w, search, 0); err != nil {
 			if v6 && len(w) == 0 {
 				continue // IPv6 unbound from the adapter: nothing to clear
 			}

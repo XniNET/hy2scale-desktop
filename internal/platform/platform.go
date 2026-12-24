@@ -54,6 +54,8 @@ type Config struct {
 	// DNSDomains: when set, DNS applies only to these domains (and their
 	// subdomains) instead of all queries.
 	DNSDomains []string
+	// DNSSearch: domains the system tries for a name typed without a dot.
+	DNSSearch []string
 	// BlockOtherDNS: drop DNS queries (port 53, TCP and UDP) to any
 	// resolver other than DNS, so that no interface's resolver bypasses
 	// ours (Windows sends a query to every interface's resolver). Only

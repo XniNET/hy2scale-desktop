@@ -4,7 +4,6 @@ package overlay
 import (
 	"context"
 	"net"
-	"net/netip"
 
 	"github.com/FrankoonG/hy2scale/core/mesh"
 	coreroom "github.com/FrankoonG/hy2scale/core/room"
@@ -64,10 +63,6 @@ func CoreTag(tag Tag) (coreroom.Tag, bool) {
 
 func Derive(input string) (Identity, error) {
 	return mesh.Derive(input)
-}
-
-func DiscoveryRoutes() []netip.Prefix {
-	return mesh.DiscoveryRoutes()
 }
 
 func IsMemberPath(path string) bool {

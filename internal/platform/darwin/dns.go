@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -16,12 +17,13 @@ import (
 //	State:/Network/Service/<id>/DNS = {
 //	  ServerAddresses:                  [servers],
 //	  SupplementalMatchDomains:         [domains] or [""],
-//	  SupplementalMatchDomainsNoSearch: 1,
+//	  SupplementalMatchDomainsNoSearch: 1, or 0 with search domains,
 //	}
 //
 // configd turns it into a supplemental resolver for the domains; the match
 // domain "" makes it the default resolver (it is ordered before the primary
-// service's resolver). NoSearch keeps the domains out of the search list.
+// service's resolver). NoSearch keeps the domains out of the search list;
+// search domains are match domains without it.
 //
 // The key is written with SCDynamicStoreAddTemporaryValue: configd removes
 // it when our session ends, including when the process dies.
@@ -79,9 +81,10 @@ func normDomains(ds []string) []string {
 	return out
 }
 
-// sync makes the service's DNS key match servers/domains (no servers =
-// no key) and reports whether it changed anything.
-func (d *dnsStore) sync(ifname string, servers []netip.Addr, domains []string) (bool, error) {
+// sync makes the service's DNS key match servers/domains/search (no
+// servers = no key) and reports whether it changed anything. The search
+// domains are matched as well; with any, so are all domains searched.
+func (d *dnsStore) sync(ifname string, servers []netip.Addr, domains, search []string) (bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if len(servers) == 0 && d.store == 0 {
@@ -114,6 +117,13 @@ func (d *dnsStore) sync(ifname string, servers []netip.Addr, domains []string) (
 	if len(match) == 0 {
 		match = []string{""}
 	}
+	noSearch := int32(1)
+	for _, s := range normDomains(search) {
+		noSearch = 0
+		if !slices.Contains(match, s) {
+			match = append(match, s)
+		}
+	}
 	if d.ever == nil {
 		d.ever = map[netip.Addr]bool{}
 	}
@@ -125,7 +135,7 @@ func (d *dnsStore) sync(ifname string, servers []netip.Addr, domains []string) (
 	want := l.dict(map[string]uintptr{
 		"ServerAddresses":                  l.strArray(addrs),
 		"SupplementalMatchDomains":         l.strArray(match),
-		"SupplementalMatchDomainsNoSearch": l.int32(1),
+		"SupplementalMatchDomainsNoSearch": l.int32(noSearch),
 	})
 	defer l.Release(want)
 	if cur != 0 && l.Equal(cur, want) != 0 {

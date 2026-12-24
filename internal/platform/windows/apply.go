@@ -21,8 +21,15 @@ const (
 	ifMetric = 0
 	// routeMetric is the metric of the routes Apply installs.
 	routeMetric = 0
+	// groupMetric is the metric of the adapter's own multicast and limited
+	// broadcast routes. With the interface's lowest metric they would win
+	// over the LAN's, and a program that picks no interface (discovery of
+	// printers, screens, games) would no longer reach the LAN.
+	groupMetric = 9000
 	minMTU6     = 1280
 )
+
+var procFlushIpPathTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("FlushIpPathTable")
 
 // syncInterface sets the per-family interface parameters: fixed metric,
 // MTU, and for IPv6 no duplicate address detection and no router
@@ -180,6 +187,29 @@ func syncRoutes(t *tun, want []netip.Prefix, r *platform.Report) error {
 	}
 	r.Shadowed = shadowedRoutes(t.luid, rows, wantSet)
 	var errs []error
+	regrouped := false
+	for i := range rows {
+		row := &rows[i]
+		p := row.DestinationPrefix.Prefix()
+		if row.InterfaceLUID != t.luid || row.Protocol == winipcfg.RouteProtocolNetMgmt ||
+			row.Metric == groupMetric || !group(p) {
+			continue
+		}
+		row.Metric = groupMetric
+		if err := row.Set(); err != nil && !errors.Is(err, windows.ERROR_NOT_FOUND) {
+			errs = append(errs, fmt.Errorf("route %s: metric: %w", p, err))
+		} else {
+			regrouped = true
+		}
+	}
+	if regrouped {
+		// the system goes on using the paths it chose by the old metrics
+		for _, family := range []uintptr{windows.AF_INET, windows.AF_INET6} {
+			if procFlushIpPathTable.Find() == nil {
+				procFlushIpPathTable.Call(family)
+			}
+		}
+	}
 	for _, p := range sortedPrefixes(have) {
 		if wantSet[p] {
 			continue
@@ -218,6 +248,12 @@ func special(p netip.Prefix) bool {
 	a := p.Addr()
 	return a.IsMulticast() || (a.Is6() && a.IsLinkLocalUnicast()) ||
 		a == netip.AddrFrom4([4]byte{255, 255, 255, 255})
+}
+
+// group reports the multicast range and the limited broadcast address.
+func group(p netip.Prefix) bool {
+	a := p.Addr().Unmap()
+	return a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }
 
 // ifaceName names an interface for an error message.
@@ -277,7 +313,7 @@ func (p *plat) apply(t *tun, st *tunState, c platform.Config) (platform.Report, 
 	if len(c.DNSDomains) == 0 {
 		ifDNS = c.DNS
 	}
-	dnsChanged, err := syncInterfaceDNS(t, ifDNS)
+	dnsChanged, err := syncInterfaceDNS(t, ifDNS, c.DNSSearch)
 	if err != nil {
 		errs = append(errs, err)
 	}

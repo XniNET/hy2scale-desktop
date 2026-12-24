@@ -19,7 +19,7 @@ var overlayDNSLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 func (p *darwinPlatform) SetOverlayDNS(server netip.Addr, domains []string) error {
 	service := "overlay-" + strconv.Itoa(os.Getpid())
 	if len(domains) == 0 {
-		_, err := p.dns.sync(service, nil, nil)
+		_, err := p.dns.sync(service, nil, nil, nil)
 		return err
 	}
 	server = server.Unmap()
@@ -39,6 +39,6 @@ func (p *darwinPlatform) SetOverlayDNS(server netip.Addr, domains []string) erro
 		}
 		match = append(match, name)
 	}
-	_, err := p.dns.sync(service, []netip.Addr{server}, match)
+	_, err := p.dns.sync(service, []netip.Addr{server}, match, nil)
 	return err
 }
