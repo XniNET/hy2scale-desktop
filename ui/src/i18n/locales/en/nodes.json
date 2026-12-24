@@ -4,6 +4,8 @@
   "net.allowExitLAN": "LAN access via exit",
   "net.allowExitLANHint": "Members using this exit may also reach this device's local networks.",
   "net.allowExitHint": "Members may send traffic out through this device.",
+  "net.discovery": "Service discovery",
+  "net.discoveryHint": "Members find each other's services (mDNS, SSDP); best off with people you do not know.",
   "net.allowRelay": "Relay for members",
   "net.allowRelayHint": "Members may reach each other through this device.",
   "net.approve": "Approve",

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/xninet/hy2scale-desktop/internal/discovery"
 	"github.com/xninet/hy2scale-desktop/internal/overlay"
 	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
@@ -222,13 +223,30 @@ func (h *handler) HandleDiscovery(src, dst netip.AddrPort, payload []byte) bool 
 func (c *Client) bindOverlayDiscovery(manager *overlay.Manager, sess *session) {
 	if sess == nil || sess.injectDiscovery == nil {
 		manager.SetDiscoveryReceiver(nil)
+		manager.SetDiscoveryFilter(nil)
 		return
 	}
+	manager.SetDiscoveryFilter(discoveryFilter(manager))
 	manager.SetDiscoveryReceiver(func(datagram overlay.DiscoveryDatagram) {
 		if c.overlay.Load() == manager && manager.MatchesDiscovery(datagram.Destination, true) {
 			_ = sess.injectDiscovery(datagram.Source, datagram.Destination, datagram.Payload)
 		}
 	})
+}
+
+// discoveryFilter puts this device's address in the network where a program
+// names another one of the Tun's or of this device.
+func discoveryFilter(manager *overlay.Manager) func(overlay.DiscoveryNetwork, overlay.DiscoveryDatagram) ([]byte, bool) {
+	filter := &discovery.Filter{}
+	return func(to overlay.DiscoveryNetwork, datagram overlay.DiscoveryDatagram) ([]byte, bool) {
+		network := discovery.Network{IPv4: to.IPv4, IPv6: to.IPv6}
+		for _, view := range manager.List() {
+			if view.ID == to.ID {
+				network.IPv4Prefix, network.IPv6Prefix = view.IPv4Prefix, view.IPv6Prefix
+			}
+		}
+		return filter.Payload(network, datagram.Source, datagram.Destination, datagram.Payload)
+	}
 }
 
 func overlayExitRoutes(manager *overlay.Manager) []netip.Prefix {

@@ -183,6 +183,8 @@ export function NetworkTools({ n, a, onEdit, extra }: { n: ClientNetwork; a: Net
       <Toggle size="sm" checked={!!n.allow_exit_lan} onChange={(e) => a.patch(n.id, { allow_exit_lan: e.target.checked })} aria-label={t('net.allowExitLAN')} /></label>}
     <label className="net-switch" title={t('net.allowRelayHint')}>{t('net.allowRelay')}
       <Toggle size="sm" checked={!!n.allow_relay} onChange={(e) => a.patch(n.id, { allow_relay: e.target.checked })} aria-label={t('net.allowRelay')} /></label>
+    <label className="net-switch" title={t('net.discoveryHint')}>{t('net.discovery')}
+      <Toggle size="sm" checked={!n.discovery_off} onChange={(e) => a.patch(n.id, { discovery_off: !e.target.checked })} aria-label={t('net.discovery')} /></label>
     {extra}
     {onEdit && <Button size="sm" onClick={onEdit}>{t('net.edit')}</Button>}
     {can(n, 'invite') && <Button size="sm" onClick={() => a.invite(n)}>{t('net.invite')}</Button>}

@@ -583,6 +583,8 @@ export interface ClientNetwork {
   reason?: string;
   /** as an exit, members may also reach this host's own networks (its LAN) */
   allow_exit_lan?: boolean;
+  /** no mDNS, SSDP or subnet broadcasts to and from members */
+  discovery_off?: boolean;
   /** why this host keeps the network off: its range overlaps an address or route the host already has */
   host_conflict?: string;
   device: string;
@@ -623,6 +625,7 @@ export interface ClientNetworkPatch {
   allow_exit?: boolean;
   allow_exit_lan?: boolean;
   allow_relay?: boolean;
+  discovery_off?: boolean;
   derp?: string[];
   exit?: ClientNetworkExit | null;
 }

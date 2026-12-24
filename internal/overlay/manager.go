@@ -14,6 +14,7 @@ type (
 	CoreRoom          = mesh.CoreRoom
 	DeviceID          = mesh.DeviceID
 	DiscoveryDatagram = mesh.DiscoveryDatagram
+	DiscoveryNetwork  = mesh.DiscoveryNetwork
 	DiscoveryReceiver = mesh.DiscoveryReceiver
 	ExitConfig        = mesh.ExitConfig
 	Field             = mesh.Field

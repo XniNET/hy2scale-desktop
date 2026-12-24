@@ -4,6 +4,8 @@
   "net.allowExitLAN": "출구로 LAN 접근",
   "net.allowExitLANHint": "이 출구를 쓰는 구성원이 이 기기의 로컬 네트워크에도 접근합니다.",
   "net.allowExitHint": "구성원이 이 기기를 통해 나갈 수 있습니다.",
+  "net.discovery": "서비스 검색",
+  "net.discoveryHint": "구성원끼리 서비스를 찾습니다(mDNS, SSDP). 모르는 구성원이 있으면 끄는 것이 좋습니다.",
   "net.allowRelay": "구성원 중계",
   "net.allowRelayHint": "구성원이 이 기기를 거쳐 서로 연결할 수 있습니다.",
   "net.approve": "승인",

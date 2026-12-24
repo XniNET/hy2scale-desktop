@@ -4,6 +4,8 @@
   "net.allowExitLAN": "出口可访问局域网",
   "net.allowExitLANHint": "经本机出口的成员也可访问本机所在的局域网。",
   "net.allowExitHint": "允许成员经本机出站。",
+  "net.discovery": "服务发现",
+  "net.discoveryHint": "与成员互相发现服务（mDNS、SSDP），有不熟悉的成员时建议关闭。",
   "net.allowRelay": "为成员中继",
   "net.allowRelayHint": "允许成员经本机互相访问。",
   "net.approve": "批准",

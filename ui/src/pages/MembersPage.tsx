@@ -424,7 +424,7 @@ function useMemberActions(n: ClientNetwork, a: NetworkActions, done: () => void,
   };
 }
 
-/** This device's own switches in a network: exit and relay for members. */
+/** This device's own switches in a network: exit and relay for members, discovery. */
 function SelfSwitches({ n, a, row }: { n: ClientNetwork; a: NetworkActions; row?: boolean }) {
   const { t } = useTranslation();
   const one = (label: string, checked: boolean, key: 'allow_exit' | 'allow_exit_lan' | 'allow_relay') => (
@@ -433,7 +433,9 @@ function SelfSwitches({ n, a, row }: { n: ClientNetwork; a: NetworkActions; row?
   );
   return <>{one(t('net.allowExit'), n.allow_exit, 'allow_exit')}
     {n.allow_exit && one(t('net.allowExitLAN'), !!n.allow_exit_lan, 'allow_exit_lan')}
-    {one(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}</>;
+    {one(t('net.allowRelay'), !!n.allow_relay, 'allow_relay')}
+    <label className={row ? 'mbr-menu-row toggle' : 'net-switch'} title={t('net.discoveryHint')}><span>{t('net.discovery')}</span>
+      <Toggle size="sm" checked={!n.discovery_off} aria-label={t('net.discovery')} onChange={(e) => a.patch(n.id, { discovery_off: !e.target.checked })} /></label></>;
 }
 
 /** One room's members; a click opens a member's details and what can be done with it. */

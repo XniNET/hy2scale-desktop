@@ -252,6 +252,8 @@ type patchNetwork struct {
 	// networks (its LAN, its addresses)
 	AllowExitLAN *bool           `json:"allow_exit_lan"`
 	AllowRelay   *bool           `json:"allow_relay"`
+	// DiscoveryOff: no mDNS, SSDP or subnet broadcasts to and from members
+	DiscoveryOff *bool           `json:"discovery_off"`
 	DERP         json.RawMessage `json:"derp"`
 	Exit         json.RawMessage `json:"exit"`
 }
@@ -604,7 +606,7 @@ func (k *Control) patchNetwork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("public rendezvous is a device setting"))
 		return
 	}
-	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowExitLAN: req.AllowExitLAN, AllowRelay: req.AllowRelay}
+	patch := mesh.NetworkPatch{Name: req.Name, IPv4Range: req.IPv4Range, MyIPv4: req.MyIPv4, Enabled: req.Enabled, AllowExit: req.AllowExit, AllowExitLAN: req.AllowExitLAN, AllowRelay: req.AllowRelay, DiscoveryOff: req.DiscoveryOff}
 	if req.DERP != nil {
 		patch.DERP = &derp
 	}
