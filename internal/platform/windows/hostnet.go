@@ -25,10 +25,19 @@ func (p *plat) HostNetworks() (platform.HostNetworks, error) {
 	if err != nil {
 		return h, err
 	}
+	tunnels := map[winipcfg.LUID]string{} // "" when it is no tunnel
 	for i := range rows {
 		row := &rows[i]
 		if own[row.InterfaceLUID] {
 			continue
+		}
+		if row.DestinationPrefix.PrefixLength <= 8 {
+			name, seen := tunnels[row.InterfaceLUID]
+			if !seen {
+				name = otherTunnel(row.InterfaceLUID)
+				tunnels[row.InterfaceLUID] = name
+			}
+			h.AddTunnelRoute(name, row.DestinationPrefix.Prefix())
 		}
 		dst := row.DestinationPrefix.Prefix().Masked()
 		if special(dst) {
@@ -38,6 +47,20 @@ func (p *plat) HostNetworks() (platform.HostNetworks, error) {
 		h.AddGateway(row.NextHop.Addr())
 	}
 	return h, nil
+}
+
+// otherTunnel names an interface that is up and a tunnel or a user-mode
+// virtual adapter (wintun); "" for any other.
+func otherTunnel(luid winipcfg.LUID) string {
+	row, err := luid.Interface()
+	if err != nil || row.OperStatus != winipcfg.IfOperStatusUp {
+		return ""
+	}
+	switch row.Type {
+	case winipcfg.IfTypeTunnel, winipcfg.IfTypePropVirtual:
+		return row.Alias()
+	}
+	return ""
 }
 
 // OnLink lists the networks of the other interfaces' addresses.

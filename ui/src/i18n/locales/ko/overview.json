@@ -47,6 +47,7 @@
   "overview.noNetworks": "클라이언트 네트워크 없음",
   "overview.retry": "지금 재시도",
   "overview.retrying": "{{name}} 재시도 중",
+  "overview.rival": "다른 프록시도 트래픽을 가로채고 있습니다:",
   "overview.portable": "설치하지 않고 실행 중입니다.",
   "overview.portableInstall": "설치",
   "overview.portableClose": "닫기",

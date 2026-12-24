@@ -3,6 +3,7 @@
 package darwin
 
 import (
+	"net"
 	"net/netip"
 
 	"github.com/xninet/hy2scale-desktop/internal/platform"
@@ -29,6 +30,11 @@ func (p *darwinPlatform) HostNetworks() (platform.HostNetworks, error) {
 	for _, r := range routes {
 		if _, own := p.tuns.Load(r.index); own || r.cloned() || special(r.dst) {
 			continue
+		}
+		if r.dst.Bits() <= 8 && !r.scoped() {
+			if ifi, err := net.InterfaceByIndex(r.index); err == nil && tunnelLike(ifi.Name) && ifi.Flags&net.FlagLoopback == 0 {
+				h.AddTunnelRoute(ifi.Name, r.dst)
+			}
 		}
 		h.AddPrefix(r.dst)
 		if r.gw != nil {

@@ -83,6 +83,9 @@ type CaptureSummary struct {
 	HostRoutes     int    `json:"host_routes"`
 	OnLoss         string `json:"on_loss"`
 	GuardInstalled bool   `json:"guard_installed"`
+	// Rival: while capture is on, the tunnel interface of another program
+	// that also takes all traffic ("" when there is none).
+	Rival string `json:"rival,omitempty"`
 	// FullBy: the rules that capture a whole family.
 	FullBy []Cause `json:"full_by,omitempty"`
 	// DynamicFullBy: the rules that make the rule mode's dynamic way take

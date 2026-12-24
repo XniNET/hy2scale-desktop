@@ -47,6 +47,7 @@
   "overview.noNetworks": "No client networks",
   "overview.retry": "Retry now",
   "overview.retrying": "Retrying {{name}}",
+  "overview.rival": "Another proxy is also capturing traffic:",
   "overview.portable": "Running without installing.",
   "overview.portableInstall": "Install",
   "overview.portableClose": "Close",

@@ -36,8 +36,8 @@ import (
 // The client's own addresses, inside the TUN: the benchmark range
 // (RFC 2544) for IPv4 and a fixed ULA for IPv6 (built from bytes).
 var (
-	TunAddr4 = netip.AddrFrom4([4]byte{198, 18, 0, 1})
-	DNSAddr4 = netip.AddrFrom4([4]byte{198, 18, 0, 2})
+	TunAddr4 = netip.AddrFrom4([4]byte{198, 19, 121, 1})
+	DNSAddr4 = netip.AddrFrom4([4]byte{198, 19, 121, 2})
 	TunAddr6 = netip.AddrFrom16([16]byte{0xfd, 0x68, 0x79, 0x32, 0x73, 0x63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1})
 	DNSAddr6 = netip.AddrFrom16([16]byte{0xfd, 0x68, 0x79, 0x32, 0x73, 0x63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2})
 )
@@ -78,6 +78,7 @@ type Client struct {
 	tunAddrs atomic.Pointer[[]netip.Addr]
 	// uplinkFam: the uplink's families, read at most every few seconds
 	uplinkFam uplinkFamilyCache
+	rival     rivalCache
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]

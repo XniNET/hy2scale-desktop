@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -72,6 +73,47 @@ func ConnectedNetworks(own func(index int) bool) ([]netip.Prefix, error) {
 type HostNetworks struct {
 	Prefixes []netip.Prefix
 	Gateways []netip.Addr
+	// tunnels: another program's tunnel interface → its wide IPv4 routes
+	tunnels map[string][]netip.Prefix
+}
+
+// AddTunnelRoute notes a route on another program's tunnel interface, for
+// CatchAll.
+func (h *HostNetworks) AddTunnelRoute(name string, p netip.Prefix) {
+	a := p.Addr().WithZone("").Unmap()
+	if name == "" || !p.IsValid() || !a.Is4() || p.Bits() > hostMinBits4 {
+		return
+	}
+	p = netip.PrefixFrom(a, p.Bits()).Masked()
+	if h.tunnels == nil {
+		h.tunnels = map[string][]netip.Prefix{}
+	}
+	if !slices.Contains(h.tunnels[name], p) {
+		h.tunnels[name] = append(h.tunnels[name], p)
+	}
+}
+
+// CatchAll names the tunnel interface of another program that takes (nearly)
+// every IPv4 destination: a default route, its halves, or the row of ranges
+// from a /8 to a /1 a proxy uses on macOS. "" when there is none; a
+// VPN that takes only some ranges is not one.
+func (h *HostNetworks) CatchAll() string {
+	names := slices.Sorted(maps.Keys(h.tunnels))
+	for _, name := range names {
+		var share float64
+		for i, p := range h.tunnels[name] {
+			covered := slices.ContainsFunc(h.tunnels[name], func(o netip.Prefix) bool {
+				return o.Bits() < p.Bits() && o.Contains(h.tunnels[name][i].Addr())
+			})
+			if !covered {
+				share += 1 / float64(uint64(1)<<p.Bits())
+			}
+		}
+		if share > 0.9 {
+			return name
+		}
+	}
+	return ""
 }
 
 // A route shorter than these is a catch-all another VPN or proxy installs

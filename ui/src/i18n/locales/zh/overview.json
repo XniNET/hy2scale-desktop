@@ -47,6 +47,7 @@
   "overview.noNetworks": "暂无客户端网络",
   "overview.retry": "立即重试",
   "overview.retrying": "正在重试 {{name}}",
+  "overview.rival": "另一个代理也在接管流量：",
   "overview.portable": "正在以便携方式运行。",
   "overview.portableInstall": "安装",
   "overview.portableClose": "关闭",

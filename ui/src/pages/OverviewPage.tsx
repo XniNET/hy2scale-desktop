@@ -8,6 +8,7 @@ import { CaptureTile, ForwardsTile, RecentLogs, TopApps } from '@/components/ove
 import TrafficCard from '@/components/overview/TrafficCard';
 import { useNavigate } from 'react-router-dom';
 import { IconDownload } from '@hy2scale/ui';
+import RivalBanner from '@/components/overview/RivalBanner';
 import PortableBanner, { INSTALL_PATH, usePortable } from '@/components/overview/PortableBanner';
 import { usePageActions } from '@/store/barActions';
 import { reducedMotion } from '@/motion';
@@ -90,6 +91,7 @@ export default function OverviewPage() {
   return (
     <div className="hy-page ov-page" ref={page}>
       <PortableBanner />
+      <RivalBanner />
       <div className="ov-main">
         <Hero />
         <TrafficCard />

@@ -197,6 +197,9 @@ func (k *Control) Status() api.Status {
 	}
 	s.Capture.HostRoutes = len(k.c.HostRoutes())
 	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
+	if s.State.State != client.StateOff && s.Capture.Scope != engine.ScopeMembers {
+		s.Capture.Rival = k.c.Rival()
+	}
 	k.tmu.Lock()
 	s.Traffic = k.now
 	k.tmu.Unlock()
