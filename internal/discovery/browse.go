@@ -106,9 +106,9 @@ func (b *Browser) Exchange(ctx context.Context, query []byte) ([]byte, bool) {
 	domain := asked.name[len(service):]
 	out := &message{id: q.id, flags: flagResponse | 0x0400 | q.flags&0x0100 | 0x0080, questions: q.questions}
 	if len(service) == 3 && service[1:].key() == (name{"_dns-sd", "_udp"}).key() && !strings.HasPrefix(service[0], "_") {
-		// which domains to browse: this one; none to register in
+		// which domains to browse: this one too; none is the default one or to register in
 		switch strings.ToLower(service[0]) {
-		case "b", "db", "lb":
+		case "b", "lb":
 			if asked.kind == typePTR || asked.kind == typeANY {
 				out.sections[0] = []record{{name: asked.name, kind: typePTR, class: 1, ttl: askTTL, target: domain, hasTarget: true}}
 			}
@@ -205,6 +205,9 @@ func (b *Browser) take(result *found, seen map[string]bool, h heard, network Nam
 				// whatever the host calls itself, it is this member
 				rec.target = append(strings.Split(member, "."), domain...)
 			case typeTXT:
+				if len(rec.after) == 0 {
+					rec.after = []byte{0} // Windows' empty one: no string at all
+				}
 			default:
 				ok = false // the addresses: the member's name has them
 			}
