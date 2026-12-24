@@ -25,6 +25,9 @@ const (
 type Network struct {
 	IPv4, IPv6             netip.Addr
 	IPv4Prefix, IPv6Prefix netip.Prefix
+	// loopback: the message is this device's to itself, a loopback address
+	// in it stands for this device
+	loopback bool
 }
 
 func (n Network) contains(a netip.Addr) bool {
@@ -83,7 +86,7 @@ func (f *Filter) address(network Network, a netip.Addr, known bool) (netip.Addr,
 		return netip.Addr{}, false
 	case a == own || known && network.contains(a):
 		return a, true
-	case !a.IsLoopback() && f.isLocal(a):
+	case a.IsLoopback() && network.loopback, !a.IsLoopback() && f.isLocal(a):
 		return own, true
 	}
 	return netip.Addr{}, false

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -224,20 +225,119 @@ func (c *Client) bindOverlayDiscovery(manager *overlay.Manager, sess *session) {
 	if sess == nil || sess.injectDiscovery == nil {
 		manager.SetDiscoveryReceiver(nil)
 		manager.SetDiscoveryFilter(nil)
+		c.browser.Store(nil)
 		return
 	}
-	manager.SetDiscoveryFilter(discoveryFilter(manager))
+	filter := &discovery.Filter{}
+	manager.SetDiscoveryFilter(discoveryFilter(manager, filter))
+	native := c.bridgeDiscovery(manager, filter)
 	manager.SetDiscoveryReceiver(func(datagram overlay.DiscoveryDatagram) {
 		if c.overlay.Load() == manager && manager.MatchesDiscovery(datagram.Destination, true) {
 			_ = sess.injectDiscovery(datagram.Source, datagram.Destination, datagram.Payload)
+			native(datagram)
 		}
 	})
 }
 
+// networkOf is the joined network a member's address belongs to.
+func networkOf(manager *overlay.Manager, member netip.Addr) (discovery.NamedNetwork, bool) {
+	for _, network := range discoveryNetworks(manager) {
+		if network.IPv4Prefix.Contains(member) || network.IPv6Prefix.Contains(member) {
+			return network, true
+		}
+	}
+	return discovery.NamedNetwork{}, false
+}
+
+func discoveryNetworks(manager *overlay.Manager) []discovery.NamedNetwork {
+	var out []discovery.NamedNetwork
+	if manager == nil {
+		return nil
+	}
+	for _, view := range manager.List() {
+		if joined(view) && !view.DiscoveryOff {
+			out = append(out, discovery.NamedNetwork{ID: view.ID, Name: view.Name, Network: discovery.Network{
+				IPv4: view.IPv4, IPv6: view.IPv6, IPv4Prefix: view.IPv4Prefix, IPv6Prefix: view.IPv6Prefix}})
+		}
+	}
+	return out
+}
+
+// bridgeDiscovery takes the system's place where its mDNS leaves the Tun out
+// (platform.LocalResponder): members' queries are answered with what the
+// system has, and the system finds the members' services by DNS (Browser).
+func (c *Client) bridgeDiscovery(manager *overlay.Manager, filter *discovery.Filter) func(overlay.DiscoveryDatagram) {
+	local, ok := c.plat.(platform.LocalResponder)
+	if !ok {
+		return func(overlay.DiscoveryDatagram) {}
+	}
+	send := func(from netip.Addr, payload []byte) {
+		if from.IsValid() && c.overlay.Load() == manager {
+			manager.ForwardDiscovery(overlay.DiscoveryDatagram{Source: netip.AddrPortFrom(from, mdnsPort),
+				Destination: mdnsGroup, Payload: payload}, true, false)
+		}
+	}
+	browser := &discovery.Browser{
+		Networks: func() []discovery.NamedNetwork { return discoveryNetworks(manager) },
+		Send:     func(to discovery.NamedNetwork, query []byte) { send(to.IPv4, query) },
+		Member: func(in discovery.NamedNetwork, addr netip.Addr) string {
+			for _, view := range manager.List() {
+				if view.ID != in.ID {
+					continue
+				}
+				for _, member := range view.Members {
+					if member.IPv4 == addr || member.IPv6 == addr {
+						return member.Name
+					}
+				}
+			}
+			return ""
+		},
+	}
+	c.browser.Store(browser)
+	responder := local.MDNSResponder()
+	busy := make(chan struct{}, 8)
+	return func(datagram overlay.DiscoveryDatagram) {
+		// from another port the asker hears unicast answers only
+		if datagram.Source.Port() != mdnsPort || datagram.Destination.Port() != mdnsPort {
+			return
+		}
+		network, ok := networkOf(manager, datagram.Source.Addr())
+		if !ok {
+			return
+		}
+		browser.Heard(network.ID, datagram.Source, datagram.Payload)
+		select {
+		case busy <- struct{}{}:
+		default:
+			return
+		}
+		query := bytes.Clone(datagram.Payload)
+		go func() {
+			defer func() { <-busy }()
+			if payload, ok := filter.Answer(context.Background(), responder, network.Network, query); ok {
+				send(network.IPv4, payload)
+			}
+		}()
+	}
+}
+
+// lookupServices answers the system's DNS queries for members' services.
+func (c *Client) lookupServices(ctx context.Context, query []byte) ([]byte, bool) {
+	browser := c.browser.Load()
+	if browser == nil || c.overlay.Load() == nil {
+		return nil, false
+	}
+	return browser.Exchange(ctx, query)
+}
+
+const mdnsPort = 5353
+
+var mdnsGroup = netip.AddrPortFrom(netip.AddrFrom4([4]byte{224, 0, 0, 251}), mdnsPort)
+
 // discoveryFilter puts this device's address in the network where a program
 // names another one of the Tun's or of this device.
-func discoveryFilter(manager *overlay.Manager) func(overlay.DiscoveryNetwork, overlay.DiscoveryDatagram) ([]byte, bool) {
-	filter := &discovery.Filter{}
+func discoveryFilter(manager *overlay.Manager, filter *discovery.Filter) overlay.DiscoveryFilter {
 	return func(to overlay.DiscoveryNetwork, datagram overlay.DiscoveryDatagram) ([]byte, bool) {
 		network := discovery.Network{IPv4: to.IPv4, IPv6: to.IPv6}
 		for _, view := range manager.List() {

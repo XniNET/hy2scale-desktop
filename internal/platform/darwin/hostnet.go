@@ -9,6 +9,10 @@ import (
 	"github.com/xninet/hy2scale-desktop/internal/platform"
 )
 
+// MDNSResponder: mDNSResponder takes no part on point-to-point interfaces,
+// which every utun is; asked over loopback, it tells what this Mac has.
+func (p *darwinPlatform) MDNSResponder() string { return "127.0.0.1:5353" }
+
 // OnLink lists the networks of the other interfaces' addresses: the capture
 // guard leaves them alone (their routes keep that traffic off the Tun).
 func (p *darwinPlatform) OnLink() ([]netip.Prefix, error) {

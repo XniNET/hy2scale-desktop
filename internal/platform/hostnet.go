@@ -24,6 +24,12 @@ type OnLinkReader interface {
 	OnLink() ([]netip.Prefix, error)
 }
 
+// LocalResponder is implemented by platforms whose own mDNS responder
+// leaves the Tun out: the address it answers at on this host.
+type LocalResponder interface {
+	MDNSResponder() string
+}
+
 // ConnectedNetworks lists the networks of the host's interface addresses
 // (the LANs it sits on), leaving out the interfaces own reports (this
 // process's Tuns), loopback, link-local addresses and single-address

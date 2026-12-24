@@ -41,6 +41,9 @@ type Server struct {
 	// BlockName returns NXDOMAIN without forwarding the normalized name.
 	BlockName   func(name string) bool
 	LookupLocal func(name string) (addrs []netip.Addr, handled bool)
+	// Services (optional) answers the queries for services in a member
+	// network; false: the query is for something else.
+	Services func(ctx context.Context, query []byte) (answer []byte, handled bool)
 	// Families (optional) reports the address families the way out
 	// carries: a query for one it does not carry gets an empty answer
 	// (so the application uses the other family rather than fail), and so
@@ -83,6 +86,18 @@ func (s *Server) exchange(ctx context.Context, query []byte, limit int) ([]byte,
 	if !q.Response && q.OpCode == 0 && len(q.Questions) == 1 && q.Questions[0].Class == dnsmessage.ClassINET {
 		question := q.Questions[0]
 		name := normalize(question.Name.String())
+		if s.Services != nil {
+			if resp, handled := s.Services(ctx, query); handled {
+				if limit < 0 {
+					limit = udpLimit(q)
+				}
+				var m dnsmessage.Message
+				if limit > 0 && len(resp) > limit && m.Unpack(resp) == nil {
+					return truncatedReply(q, m), nil
+				}
+				return resp, nil
+			}
+		}
 		if s.LookupLocal != nil {
 			if addrs, handled := s.LookupLocal(name); handled {
 				return localAnswer(q, question, addrs)

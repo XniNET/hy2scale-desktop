@@ -26,6 +26,7 @@ import (
 	"github.com/FrankoonG/hy2scale/core/policy"
 	"github.com/FrankoonG/hy2scale/core/sockmark"
 	"github.com/xninet/hy2scale-desktop/internal/capture"
+	"github.com/xninet/hy2scale-desktop/internal/discovery"
 	"github.com/xninet/hy2scale-desktop/internal/dnssrv"
 	"github.com/xninet/hy2scale-desktop/internal/engine"
 	"github.com/xninet/hy2scale-desktop/internal/netstack"
@@ -79,6 +80,9 @@ type Client struct {
 	// uplinkFam: the uplink's families, read at most every few seconds
 	uplinkFam uplinkFamilyCache
 	rival     rivalCache
+	// browser finds members' services for the system, where its own mDNS
+	// cannot (nil elsewhere)
+	browser atomic.Pointer[discovery.Browser]
 
 	an    atomic.Pointer[capture.Analyzer]
 	set   atomic.Pointer[capture.Set]
@@ -621,6 +625,7 @@ func (c *Client) connectLocked(name string, mtu int, mode string) error {
 	h := &handler{client: c, ctx: ctx, cancel: cancel, dns: dnssrv.Server{
 		Dial:        c.dialRuleDNS,
 		LookupLocal: c.lookupLocal,
+		Services:    c.lookupServices,
 		BlockName:   c.blockDNSName,
 		Families: func() (bool, bool) {
 			f := c.eng.GlobalFamilies()
