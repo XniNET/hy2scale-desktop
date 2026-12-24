@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/user"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -84,6 +85,9 @@ func main() {
 		DisableDefaultSignalHandler: true,
 	})
 	sh.app = app
+	if slices.Contains(os.Args[1:], firstInstall) {
+		sh.startAtLogin()
+	}
 	sh.quitOnSignal()
 
 	sizePath := winSizePath()

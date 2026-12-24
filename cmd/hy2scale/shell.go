@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -106,6 +107,18 @@ func (s *shell) Info() any {
 		inf.Service.Outdated = sys.Version != "" && sys.Version != Version
 	}
 	return inf
+}
+
+// firstInstall tells the installed app that nothing was installed before.
+const firstInstall = "--first-install"
+
+// startAtLogin: once installed, the app opens at login (its icon with the
+// service, which starts with the system); the welcome page and the settings
+// switch it off. An update leaves the choice alone.
+func (s *shell) startAtLogin() {
+	if err := setAutostart(s.app, true); err != nil {
+		log.Printf("start at login: %v", err)
+	}
 }
 
 // answers: the daemon answers now.
@@ -210,6 +223,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.step("auth")
+		had, _ := serviceInstalled()
 		if err := s.stopPortable(ctx); err != nil {
 			s.finish(err)
 			return nil, err
@@ -222,7 +236,11 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		if err := choosePortable(false); err != nil {
 			return nil, err
 		}
-		if err := relaunchInstalled(); err != nil {
+		var args []string
+		if !had {
+			args = []string{firstInstall}
+		}
+		if err := relaunchInstalled(args...); err != nil {
 			return nil, err
 		}
 		go func() { time.Sleep(300 * time.Millisecond); quitApp(s.app) }()
@@ -237,10 +255,14 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			// place, keeping its configuration and operators; a portable
 			// run gives way to it (the same configuration)
 			s.step("auth")
+			had, _ := serviceInstalled()
 			if err = s.stopPortable(ctx); err == nil {
 				if err = installService(s.stepLine); err == nil {
 					err = choosePortable(false)
 				}
+			}
+			if err == nil && !had {
+				s.startAtLogin()
 			}
 			s.finish(err)
 		case "start-service":
