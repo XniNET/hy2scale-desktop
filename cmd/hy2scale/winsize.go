@@ -17,6 +17,7 @@ const (
 	defaultWidth, defaultHeight = 900, 600
 	minWidth, minHeight         = 720, 520
 	maxSide                     = 10000
+	popWidth, popHeight         = 340, 480 // the tray's popover
 )
 
 type winSize struct {
@@ -47,6 +48,15 @@ func loadWinSize(path string) winSize {
 		return def
 	}
 	return s
+}
+
+// within is s when it fits an area of w by h, else the default size (cut to
+// the area).
+func (s winSize) within(w, h int) winSize {
+	if w <= 0 || h <= 0 || s.Width <= w && s.Height <= h {
+		return s
+	}
+	return winSize{min(defaultWidth, w), min(defaultHeight, h)}
 }
 
 // opening is what to ask Wails for to get a window of size s: on macOS it

@@ -68,7 +68,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
-		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
+		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData(), WndProcInterceptor: messageHook},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.xninet.hy2scale",
 			// a copy started while another runs tells it what it is; a
@@ -118,6 +118,7 @@ func main() {
 	// thread, and the app would hang without a window
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		watchWheel()
+		fitWindow(win)
 	})
 	if w := newNativeWeb(win); w != nil {
 		sh.web = w
@@ -163,8 +164,8 @@ func main() {
 	pop := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "tray",
 		Title:            "HY2 SCALE",
-		Width:            340,
-		Height:           480,
+		Width:            popWidth,
+		Height:           popHeight,
 		URL:              srv.PageURL("/tray"),
 		BackgroundColour: application.NewRGB(0xf5, 0xf6, 0xfa),
 		Hidden:           true,
@@ -180,7 +181,7 @@ func main() {
 		pop.Hide()
 		e.Cancel()
 	})
-	tray.AttachWindow(pop).WindowOffset(6)
+	attachPopover(tray, pop)
 	go t.follow(ctx, dc)
 	// a portable run starts its daemon at each launch (one UAC prompt);
 	// a failure leaves the welcome page to offer it again
@@ -213,6 +214,21 @@ func startHidden() bool {
 		}
 	}
 	return false
+}
+
+// fitWindow gives a window larger than its screen (the screen was a larger
+// one, or the size was kept wrong) the default size: its edges and buttons
+// would be out of reach.
+func fitWindow(win *application.WebviewWindow) {
+	screen, err := win.GetScreen()
+	if err != nil || screen == nil || win.IsMaximised() {
+		return
+	}
+	w, h := win.Size()
+	if s := (winSize{w, h}).within(screen.WorkArea.Width, screen.WorkArea.Height); s != (winSize{w, h}) {
+		win.SetSize(s.Width, s.Height)
+		win.Center()
+	}
 }
 
 // trayMenu is the tray's menu, kept in step with the daemon's state.

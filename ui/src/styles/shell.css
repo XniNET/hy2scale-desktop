@@ -216,8 +216,8 @@ html.tray-doc,html.tray-doc body{background:var(--surface);overflow:hidden}
 .tray-state.connecting{color:var(--orange)}.tray-state.connecting i{background:var(--orange)}
 .tray-state.error{color:var(--red)}.tray-state.error i{background:var(--red)}
 .tray-sec{padding:4px 16px 12px;border-bottom:1px solid var(--border-light);display:flex;flex-direction:column;gap:8px}
-.tray-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--input-bg)}
-.tray-mode{display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border:none;border-radius:999px;background:none;color:var(--text-secondary);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.tray-modes{display:flex;gap:4px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--input-bg)}
+.tray-mode{flex:1 1 auto;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border:none;border-radius:999px;background:none;color:var(--text-secondary);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .tray-mode:hover:not(:disabled){color:var(--text);background:var(--surface-hover)}
 .tray-mode:disabled{opacity:.4;cursor:default}
 .tray-mode.on{color:#fff}
