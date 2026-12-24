@@ -14,14 +14,19 @@ import (
 )
 
 const (
-	daemonLabel = "io.github.xninet.hy2scaled"
-	daemonPlist = "/Library/LaunchDaemons/" + daemonLabel + ".plist"
-	daemonConf  = "/Library/Application Support/hy2scale/hy2scale.yaml"
+	daemonPlist = "/Library/LaunchDaemons/" + appID + "d.plist"
+	// an old build's service: installing this one's replaces it
+	oldDaemonPlist = "/Library/LaunchDaemons/" + oldAppID + "d.plist"
+	daemonConf     = "/Library/Application Support/hy2scale/hy2scale.yaml"
 )
 
 func serviceInstalled() (bool, string) {
-	_, err := os.Stat(daemonPlist)
-	return err == nil, daemonPlist
+	for _, plist := range []string{daemonPlist, oldDaemonPlist} {
+		if _, err := os.Stat(plist); err == nil {
+			return true, plist
+		}
+	}
+	return false, daemonPlist
 }
 
 // shellQuote quotes s for /bin/sh.

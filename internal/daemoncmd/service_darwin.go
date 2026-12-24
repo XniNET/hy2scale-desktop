@@ -18,9 +18,12 @@ import (
 // `hy2scaled install` once with administrator rights (osascript); updates
 // replace the binary and restart the job.
 const (
-	label      = "io.github.xninet.hy2scaled"
+	label      = "io.xninet.hy2scaled"
 	installDir = "/Library/Application Support/hy2scale"
 	plistPath  = "/Library/LaunchDaemons/" + label + ".plist"
+	// the job of builds before 1.0.0: this one replaces it
+	oldLabel     = "io.github.xninet.hy2scaled"
+	oldPlistPath = "/Library/LaunchDaemons/" + oldLabel + ".plist"
 )
 
 var plistTmpl = `<?xml version="1.0" encoding="UTF-8"?>
@@ -109,7 +112,7 @@ func install(cfg string, operators []string, _ bool) error {
 	if err := os.WriteFile(plistPath, []byte(fmt.Sprintf(plistTmpl, label, bin, conf, darwin.CaptureGuardGroup)), 0o644); err != nil {
 		return err
 	}
-	if err := unloadService(); err != nil {
+	if err := unloadServices(); err != nil {
 		return err
 	}
 	if out, err := exec.Command("launchctl", "bootstrap", "system", plistPath).CombinedOutput(); err != nil {
@@ -118,8 +121,22 @@ func install(cfg string, operators []string, _ bool) error {
 	return nil
 }
 
-func unloadService() error {
-	job := "system/" + label
+// unloadServices stops this job and an old build's, whose file goes too: two
+// would start at the next boot.
+func unloadServices() error {
+	for _, name := range []string{label, oldLabel} {
+		if err := unloadService(name); err != nil {
+			return err
+		}
+	}
+	if err := os.Remove(oldPlistPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func unloadService(name string) error {
+	job := "system/" + name
 	if exec.Command("launchctl", "print", job).Run() != nil {
 		return nil
 	}
@@ -141,7 +158,7 @@ func uninstall(uninstallOptions) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("uninstall needs root")
 	}
-	if err := unloadService(); err != nil {
+	if err := unloadServices(); err != nil {
 		return err
 	}
 	if err := darwin.CleanupStaleCaptureGuard(); err != nil {

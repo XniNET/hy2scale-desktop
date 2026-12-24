@@ -62,6 +62,10 @@ func main() {
 	}
 	sh.srv = srv
 
+	id := instanceID()
+	if id == appID {
+		carryOver() // with an old copy running, this one is about to end
+	}
 	app := application.New(application.Options{
 		Name:        "hy2scale",
 		Description: "hy2scale client",
@@ -71,7 +75,7 @@ func main() {
 		},
 		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData(), WndProcInterceptor: messageHook},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "io.github.xninet.hy2scale",
+			UniqueID: id,
 			// a copy started while another runs tells it what it is; a
 			// newer one takes over (secondInstance)
 			OnSecondInstanceLaunch: sh.secondInstance,

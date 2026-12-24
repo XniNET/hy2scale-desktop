@@ -208,6 +208,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 			return nil, err
 		}
 		s.purged = a.Purge
+		forgetAutostart()
 		return nil, nil
 	case "save-file":
 		return s.saveFile(args)
@@ -285,6 +286,7 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		}
 		if name == "uninstall-service" && runsInstalled() {
 			// the installed app is gone with the service
+			forgetAutostart()
 			go func() { time.Sleep(300 * time.Millisecond); quitApp(s.app) }()
 		}
 		if name != "uninstall-service" {

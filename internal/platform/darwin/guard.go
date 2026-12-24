@@ -21,9 +21,12 @@ import (
 )
 
 const (
-	captureAnchor = "com.apple/io.github.xninet.hy2scaled.capture"
-	guardDir      = "/var/run/io.github.xninet.hy2scaled.capture"
-	guardTable    = "hy2scale_capture"
+	captureAnchor = "com.apple/io.xninet.hy2scaled.capture"
+	guardDir      = "/var/run/io.xninet.hy2scaled.capture"
+	// what builds before 1.0.0 used; cleared like this one's own
+	oldAnchor   = "com.apple/io.github.xninet.hy2scaled.capture"
+	oldGuardDir = "/var/run/io.github.xninet.hy2scaled.capture"
+	guardTable  = "hy2scale_capture"
 )
 
 type captureGuard struct {
@@ -71,6 +74,7 @@ func checkGuardAttach() error {
 		{captureAnchor, "dummynet", ""},
 		{captureAnchor, "Anchors", ""},
 		{captureAnchor, "Tables", ""},
+		{oldAnchor, "rules", ""},
 	}
 	for _, anchor := range []string{"com.apple", "com.apple/200.AirDrop", "com.apple/250.ApplicationFirewall"} {
 		checks = append(checks, check{anchor, "nat", ""}, check{anchor, "dummynet", ""})
@@ -90,7 +94,8 @@ func checkGuardAttach() error {
 		if entry.anchor == "com.apple" && entry.view == "Anchors" {
 			lines := strings.Split(out, "\n")
 			out = strings.Join(slices.DeleteFunc(lines, func(line string) bool {
-				return strings.TrimSpace(line) == captureAnchor
+				line = strings.TrimSpace(line)
+				return line == captureAnchor || line == oldAnchor
 			}), "\n")
 		}
 		if strings.Join(strings.Fields(out), " ") != strings.Join(strings.Fields(entry.want), " ") {
@@ -117,18 +122,18 @@ func checkGuardAttach() error {
 	return nil
 }
 
-func lockGuard() (*os.File, error) {
-	if err := os.Mkdir(guardDir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+func lockGuard(dir string) (*os.File, error) {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
 	var info unix.Stat_t
-	if err := unix.Lstat(guardDir, &info); err != nil {
+	if err := unix.Lstat(dir, &info); err != nil {
 		return nil, err
 	}
 	if info.Uid != 0 || info.Mode&(unix.S_IFMT|0o777) != unix.S_IFDIR|0o700 {
 		return nil, errors.New("capture guard: unsafe runtime directory")
 	}
-	fd, err := unix.Open(filepath.Join(guardDir, "lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
+	fd, err := unix.Open(filepath.Join(dir, "lock"), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -142,21 +147,25 @@ func lockGuard() (*os.File, error) {
 // CleanupStaleCaptureGuard clears this daemon's journaled PF footprint after an
 // unclean exit. Do not call it while an instance owns a capture guard.
 func CleanupStaleCaptureGuard() error {
-	if _, err := os.Lstat(guardDir); errors.Is(err, os.ErrNotExist) {
+	return errors.Join(cleanupStaleGuard(oldGuardDir, oldAnchor), cleanupStaleGuard(guardDir, captureAnchor))
+}
+
+func cleanupStaleGuard(dir, anchor string) error {
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	lock, err := lockGuard()
+	lock, err := lockGuard(dir)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	return cleanupLockedGuard()
+	return cleanupLockedGuard(dir, anchor)
 }
 
 func (p *darwinPlatform) CleanupStaleCaptureGuard() error { return CleanupStaleCaptureGuard() }
 
-func cleanupLockedGuard() error {
-	path := filepath.Join(guardDir, "reference")
+func cleanupLockedGuard(dir, anchor string) error {
+	path := filepath.Join(dir, "reference")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -177,18 +186,18 @@ func cleanupLockedGuard() error {
 		return err
 	}
 	if fields[0] == boot {
-		if _, err := pf("", "-a", captureAnchor, "-f", "-"); err != nil {
+		if _, err := pf("", "-a", anchor, "-f", "-"); err != nil {
 			return err
 		}
 		// after the rules, which would make new ones; before the table
 		killGuardStates()
-		if _, err := pf("", "-a", captureAnchor, "-t", guardTable, "-T", "kill"); err != nil {
+		if _, err := pf("", "-a", anchor, "-t", guardTable, "-T", "kill"); err != nil {
 			return err
 		}
 		// the on-link table (reply.go) and the pinged addresses
 		// (ping_pass.go); a guard of an older version has none
-		_, _ = pf("", "-a", captureAnchor, "-t", replyTable, "-T", "kill")
-		_, _ = pf("", "-a", captureAnchor, "-t", pingTable, "-T", "kill")
+		_, _ = pf("", "-a", anchor, "-t", replyTable, "-T", "kill")
+		_, _ = pf("", "-a", anchor, "-t", pingTable, "-T", "kill")
 		refs, err := pf("", "-s", "References")
 		if err != nil {
 			return err
@@ -339,12 +348,12 @@ func (p *darwinPlatform) SyncCaptureGuard(t platform.Tun, prefixes []netip.Prefi
 	if uint32(os.Getgid()) != gid || uint32(os.Getegid()) != gid {
 		return fmt.Errorf("capture guard: needs primary group %s", CaptureGuardGroup)
 	}
-	lock, err := lockGuard()
+	lock, err := lockGuard(guardDir)
 	if err != nil {
 		return err
 	}
 	p.guard = &captureGuard{lock: lock, tun: tun}
-	if err := cleanupLockedGuard(); err != nil {
+	if err := cleanupLockedGuard(guardDir, captureAnchor); err != nil {
 		return err
 	}
 	up := p.currentReplyUplink()
@@ -362,7 +371,7 @@ func (p *darwinPlatform) RemoveCaptureGuard(t platform.Tun) error {
 	if tun, ok := t.(*ownedTun); p.guard == nil || !ok || p.guard.tun != tun {
 		return nil
 	}
-	if err := cleanupLockedGuard(); err != nil {
+	if err := cleanupLockedGuard(guardDir, captureAnchor); err != nil {
 		p.guard.installed = false
 		return err
 	}

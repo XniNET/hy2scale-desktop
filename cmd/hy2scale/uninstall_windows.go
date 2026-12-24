@@ -40,7 +40,7 @@ func runUninstaller() {
 		Icon:    appIcon,
 		Windows: application.WindowsOptions{WebviewUserDataPath: windowsWebviewData()},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "io.github.xninet.hy2scale.uninstall",
+			UniqueID:               appID + ".uninstall",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { sh.showWindow() },
 		},
 		OnShutdown: cancel,
