@@ -41,7 +41,8 @@ export function useUpdate() {
       try {
         await shellAction('apply-update');
       } catch (e) {
-        showServiceError(e);
+        // declined at the system's prompt: nothing to report
+        if ((e as Error)?.message !== 'cancelled') showServiceError(e);
         setVersion(null);
         await qc.invalidateQueries({ queryKey: ['update'] });
       }
