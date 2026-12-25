@@ -46,6 +46,8 @@ type shell struct {
 	// replaced: this copy took over from an older one ("installed" or
 	// "portable"; secondInstance)
 	replaced string
+	// apply: an update started this copy to install itself at once
+	apply bool
 	// uninstalling: this is the uninstall window (runUninstaller); purged:
 	// its uninstall deleted the data too
 	uninstalling, purged bool
@@ -60,6 +62,9 @@ type Info struct {
 	// Replaced: this newer copy took over from a running older one,
 	// installed or portable (an installed one offers the upgrade).
 	Replaced string `json:"replaced,omitempty"`
+	// Apply: the upgrade was asked for already (an update downloaded by
+	// the client): install without asking again.
+	Apply bool `json:"apply,omitempty"`
 	// Installed: this is the installed app (Windows: Program Files), not
 	// a portable copy.
 	Installed bool        `json:"installed"`
@@ -88,7 +93,7 @@ type ServiceInfo struct {
 }
 
 func (s *shell) Info() any {
-	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled(), Replaced: s.replaced, Webview: s.web != nil}
+	inf := Info{Version: Version, OS: runtime.GOOS, Arch: runtime.GOARCH, Installed: runsInstalled(), Replaced: s.replaced, Apply: s.apply, Webview: s.web != nil}
 	if s.app != nil {
 		inf.Autostart, _ = autostartEnabled(s.app)
 	}
@@ -216,6 +221,11 @@ func (s *shell) Action(ctx context.Context, name string, args json.RawMessage) (
 		return s.pickApp(args)
 	case "open-file":
 		return s.openFile(args)
+	case "apply-update":
+		// the downloaded version in this one's place
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return nil, s.applyUpdate(ctx)
 	case "keep-installed":
 		// the upgrade declined: the installed app again
 		return nil, s.keepInstalled()

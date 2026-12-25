@@ -324,6 +324,15 @@ function Welcome({ info, onDone, entry, notes, upgrade: upgradeProp, demo }: {
     if (!demo) markSeen(info?.version ?? '');
     void act('install-app');
   };
+  // an update the client downloaded: "restart to update" was the question,
+  // so it installs at once (declined at the system's prompt, the buttons
+  // stay); the installed app shows the notes after
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!upgrade || demo || !info?.apply || applied.current) return;
+    applied.current = true;
+    void act('install-app');
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   // the running service is older than the app: the notes' main button brings
   // it up to date (closing the page alone would leave the old one running)
   const oldService = !demo && !upgrade && !!info?.service.outdated;

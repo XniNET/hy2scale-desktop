@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/platform/darwin"
 )
 
@@ -165,6 +166,7 @@ func uninstall(uninstallOptions) error {
 		return err
 	}
 	os.Remove(plistPath)
+	os.RemoveAll(filepath.Join(installDir, daemon.UpdateDirName))
 	return os.Remove(filepath.Join(installDir, "hy2scaled"))
 }
 

@@ -52,10 +52,11 @@ func main() {
 		return
 	}
 	waitAfter(os.Args[1:]) // the app that installed (or handed over to) this one exits first
+	go dropReplaced(os.Args[1:])
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dc := ipc.NewClient(ipc.DefaultPath())
-	sh := &shell{daemon: dc, replaced: argValue(os.Args[1:], "--replaced")}
+	sh := &shell{daemon: dc, replaced: argValue(os.Args[1:], "--replaced"), apply: slices.Contains(os.Args[1:], applyNow)}
 	srv := &uiserver.Server{Addr: uiAddr(), Fallback: true, Assets: ui.FS(), Daemon: dc, Shell: sh, Logf: log.Printf}
 	if err := srv.Start(ctx); err != nil {
 		log.Fatalf("ui server: %v", err)

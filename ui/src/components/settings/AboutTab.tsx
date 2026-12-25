@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, DetailGrid, IconExternalLink, IconGithub, toast } from '@hy2scale/ui';
 import { getShellInfo, getSystem, shellAction } from '@/api';
 import BrandLogo from '@/components/BrandLogo';
+import UpdateCard from './UpdateCard';
 import { useLive } from '@/store/live';
 import { copyToClipboard } from '@/utils/clipboard';
 
@@ -50,6 +51,7 @@ export default function AboutTab() {
           <ExtLink url={CORE_URL}><IconGithub size={14} />hy2scale<IconExternalLink size={12} /></ExtLink>
         </div>
       </div>
+      <UpdateCard />
       <Card title={t('about.build')}>
         <DetailGrid variant="plain" items={[
           [t('settings.appVersion'), version || '—'],

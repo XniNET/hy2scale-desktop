@@ -40,3 +40,5 @@
   .about-hero{padding:20px}
   .about-logo{width:84px;height:84px;border-radius:20px}
 }
+.upd-state{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.upd-text{flex:1;min-width:160px;font-size:13px;color:var(--text)}

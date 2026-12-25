@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/wintundll"
 	"io"
 	"log"
@@ -554,7 +555,9 @@ func uninstall(opts uninstallOptions) error {
 	}
 	progress("remove")
 	errs := []error{removeApp(), removeServiceLog()}
+	os.RemoveAll(filepath.Join(paths.dataDir, daemon.UpdateDirName))
 	if _, err := os.Stat(paths.binDir); err == nil {
+		os.RemoveAll(filepath.Join(paths.binDir, daemon.UpdateDirName))
 		// Windows does not delete a running program: run from the install
 		// folder (not by uninstall.exe, which runs a copy elsewhere), this
 		// one and what is in use go once this process has exited.
@@ -687,6 +690,10 @@ func (daemonService) Execute(_ []string, requests <-chan svc.ChangeRequest, upda
 	defer cancel()
 	ready := make(chan struct{})
 	done := make(chan error, 1)
+	if paths, err := windowsServicePaths(); err == nil {
+		// every user may run it from there, only administrators change it
+		daemon.UpdateDir = filepath.Join(paths.binDir, daemon.UpdateDirName)
+	}
 	go func() { done <- runContext(ctx, func() { close(ready) }, nil) }()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()

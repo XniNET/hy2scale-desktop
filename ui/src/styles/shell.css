@@ -742,7 +742,7 @@ input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
 
 /* A line at the top of a page, under the title bar (TopBanner): run
    without installing (info), rules taking over everything (warn) */
-.top-banner{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 16px;background:var(--primary-light);color:var(--text);font-size:12.5px;border-bottom:1px solid var(--border)}
+.top-banner{position:relative;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 16px;background:var(--primary-light);color:var(--text);font-size:12.5px;border-bottom:1px solid var(--border)}
 .top-banner.warn{background:var(--orange-bg)}
 .top-banner-body{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .top-banner-link{display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -751,6 +751,7 @@ input.web-addr:focus{border-color:var(--primary);background:var(--surface)}
 .top-banner.warn .pcap-title{color:var(--c-orange);font-weight:600}
 .top-banner-close{display:grid;place-items:center;padding:3px;border:none;border-radius:var(--radius-sm);background:none;color:var(--text-muted);cursor:pointer}
 .top-banner-close:hover{background:var(--surface-hover);color:var(--text)}
+.top-banner-bar{position:absolute;left:0;bottom:-1px;height:2px;background:var(--primary);transition:width .4s linear}
 /* a page's banner sits flush under the bar above it, across the content (the overview has no padding to undo) */
 .win-content .hy-page>.top-banner:first-child{margin:-24px -24px 0}
 .win-content .ov-page>.top-banner:first-child{margin:0}

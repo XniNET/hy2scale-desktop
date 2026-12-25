@@ -65,6 +65,7 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	mesh.SetPublicResolver(mesh.DoHResolver())
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
+	k.updates = k.newUpdates()
 	k.startGeoStore()
 	// the main switch covers the member networks (without a client there
 	// is no switch)

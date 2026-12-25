@@ -8,6 +8,7 @@
 //	hy2scaled allow ID                                    (adds an operator)
 //	hy2scaled uninstall
 //	hy2scaled restart
+//	hy2scaled apply-update [-operator ID]... APP          (installs the downloaded update, macOS)
 //	hy2scaled attach -parent PID [-operator ID]...       (the portable app, Windows)
 //
 // On Windows the app's own executable is the daemon too (Role).
@@ -110,6 +111,15 @@ func Main() {
 				log.Fatalf("attach: %v", err)
 			}
 			log.Printf("hy2scaled: stopped")
+			return
+		case "apply-update": // hy2scaled apply-update [-operator ID]... APP
+			fs := flag.NewFlagSet("apply-update", flag.ExitOnError)
+			var ops operatorFlags
+			fs.Var(&ops, "operator", "an account allowed to use the control socket (repeatable)")
+			fs.Parse(os.Args[2:])
+			if err := applyUpdate(fs.Arg(0), ops); err != nil {
+				log.Fatalf("apply-update: %v", err)
+			}
 			return
 		case "restart": // restart the installed service
 			if err := restart(); err != nil {

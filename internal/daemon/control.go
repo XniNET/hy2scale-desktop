@@ -34,6 +34,7 @@ import (
 	"github.com/xninet/hy2scale-desktop/internal/engine"
 	"github.com/xninet/hy2scale-desktop/internal/geostore"
 	"github.com/xninet/hy2scale-desktop/internal/overlay"
+	"github.com/xninet/hy2scale-desktop/internal/update"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -56,6 +57,7 @@ type File struct {
 	Overlay           overlay.Config           `yaml:"overlay,omitempty" json:"-"`
 	Rendezvous        mesh.PublicCatalogConfig `yaml:"rendezvous,omitempty" json:"-"`
 	RendezvousRouting []mesh.DHTNode           `yaml:"rendezvous_routing,omitempty" json:"-"`
+	Update            update.Settings          `yaml:"update,omitempty" json:"-"`
 }
 
 // Load reads a configuration file and writes back startup migrations.
@@ -117,6 +119,7 @@ type Control struct {
 	rendezvous rendezvousControl
 	icons      appIcons
 	publicIP   *PublicIP
+	updates    *update.Keeper
 	geo        *geostore.Store // GeoIP databases (nil without a configuration directory)
 	canvasOnce sync.Once
 	canvases   *graphCanvases // the Nodes topology's custom canvases
@@ -147,6 +150,7 @@ func (k *Control) Sample(ctx context.Context) {
 	if k.publicIP != nil {
 		go k.publicIP.Run(ctx)
 	}
+	go k.updates.Run(ctx)
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
@@ -397,6 +401,7 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	f.Connect = k.file.Connect // the switch sets it, not the editor
 	f.Overlay = k.file.Overlay
 	f.Rendezvous = k.file.Rendezvous
+	f.Update = k.file.Update
 	f.Capture = f.Capture.Defaults()
 	// the client has no nesting of its own any more (the gateways decide)
 	f.Nested = nil
@@ -878,6 +883,7 @@ func (k *Control) Handler() http.Handler {
 	k.geoRoutes(mux)
 	k.graphCanvasRoutes(mux)
 	k.rendezvousRoutes(mux)
+	k.updateRoutes(mux)
 	return mux
 }
 

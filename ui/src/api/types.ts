@@ -378,6 +378,8 @@ export interface ShellInfo {
   installed?: boolean;
   /** this newer copy took over from a running older one */
   replaced?: 'installed' | 'portable';
+  /** an update downloaded by the client: this copy installs itself without asking again */
+  apply?: boolean;
   /** the daemon: installed as a service, reachable, or refusing this account;
    * portable: it runs for this run of the app only (Windows) */
   service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; portable?: boolean };
