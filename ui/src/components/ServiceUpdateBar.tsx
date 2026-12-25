@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, IconRotateCw, toast } from '@hy2scale/ui';
 import { getShellInfo, shellAction } from '@/api';
 import { showServiceError } from '@/components/ServiceError';
+import { useUpdating } from '@/store/updating';
 
 /** Shown above the page while the running service is not the app's version. */
 export default function ServiceUpdateBar() {
@@ -11,7 +12,8 @@ export default function ServiceUpdateBar() {
   const qc = useQueryClient();
   const { data: info } = useQuery({ queryKey: ['shell'], queryFn: getShellInfo, refetchInterval: 30000 });
   const [busy, setBusy] = useState(false);
-  if (!info?.service.outdated) return null;
+  const updating = useUpdating((s) => !!s.version);
+  if (!info?.service.outdated || updating) return null;
   const update = async () => {
     setBusy(true);
     try {

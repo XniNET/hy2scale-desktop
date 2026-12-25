@@ -17,6 +17,14 @@ import (
 
 const applyNow = "--apply" // Windows only
 
+// reopen opens the app $2 once the process $1 is gone. The system takes the
+// app for running a moment longer and refuses to open it (-600): again then.
+const reopen = `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	/usr/bin/open "$2" 2>/dev/null && exit
+	sleep 0.5
+done`
+
 // ownBundle is the .app this program runs from, where it can be replaced.
 func ownBundle() (string, error) {
 	self, err := os.Executable()
@@ -52,8 +60,7 @@ func (s *shell) applyUpdate(ctx context.Context) error {
 	if err := runInstalledElevated("apply-update", "-operator", id, bundle); err != nil {
 		return err
 	}
-	open := exec.Command("/bin/sh", "-c", `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open "$2"`,
-		"sh", strconv.Itoa(os.Getpid()), bundle)
+	open := exec.Command("/bin/sh", "-c", reopen, "sh", strconv.Itoa(os.Getpid()), bundle)
 	open.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := open.Start(); err != nil {
 		return err

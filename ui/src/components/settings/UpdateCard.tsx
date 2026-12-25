@@ -8,10 +8,11 @@ import { fmtDateTime } from '@/utils/time';
 /** The client's updates: the state with what to do next, the channel, the scheduled checks. */
 export default function UpdateCard() {
   const { t } = useTranslation();
-  const { data, busy, check, download, cancel, apply, set } = useUpdate();
+  const { data, busy, applying, check, download, cancel, apply, set } = useUpdate();
   if (!data) return null;
   const version = data.release?.version ?? '';
-  const state = data.checking || busy === 'check' ? t('update.checking')
+  const state = applying ? t('update.applying', { version: applying })
+    : data.checking || busy === 'check' ? t('update.checking')
     : data.state === 'ready' ? t('update.ready', { version })
       : data.state === 'downloading' ? t('update.downloading', { version, percent: percent(data) })
         : data.error ? t(`update.error.${data.error}`)
@@ -24,8 +25,8 @@ export default function UpdateCard() {
           hint={data.last_check ? t('update.lastCheck', { time: fmtDateTime(data.last_check) }) : undefined}>
           <div className="upd-state">
             <span className="upd-text" data-testid="update-state">{state}</span>
-            {data.state === 'ready' ? (
-              <Button size="sm" variant="primary" loading={busy === 'apply'} onClick={apply} data-testid="update-apply">{t('update.apply')}</Button>
+            {applying ? <span className="hy-spinner sm" /> : data.state === 'ready' ? (
+              <Button size="sm" variant="primary" onClick={apply} data-testid="update-apply">{t('update.apply')}</Button>
             ) : data.state === 'downloading' ? (
               <Button size="sm" onClick={cancel} data-testid="update-cancel">{t('app.cancel')}</Button>
             ) : (<>

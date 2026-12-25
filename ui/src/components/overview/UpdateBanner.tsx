@@ -11,9 +11,16 @@ const HIDDEN = 'hy-update-hidden';
  */
 export default function UpdateBanner() {
   const { t } = useTranslation();
-  const { data, busy, download, cancel, apply } = useUpdate();
+  const { data, applying, download, cancel, apply } = useUpdate();
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN));
   const version = data?.release?.version;
+  if (applying) {
+    return (
+      <TopBanner testId="update-banner">
+        <span>{t('update.applying', { version: applying })}</span><span className="hy-spinner sm" />
+      </TopBanner>
+    );
+  }
   if (!data || !version || data.state === 'idle' || hidden === version) return null;
   const failed = data.state === 'available' && !!data.error;
   const [text, action, run] = data.state === 'ready' ? [t('update.ready', { version }), t('update.apply'), apply]
@@ -25,8 +32,8 @@ export default function UpdateBanner() {
       onClose={() => { localStorage.setItem(HIDDEN, version); setHidden(version); }}>
       {/* under way, only the word itself cancels */}
       {data.state === 'downloading' && <span>{text}</span>}
-      <button type="button" className="top-banner-link" onClick={run} disabled={busy === 'apply'} data-testid="update-banner-action">
-        {data.state !== 'downloading' && text}{busy === 'apply' ? <span className="hy-spinner sm" /> : <b>{action}</b>}
+      <button type="button" className="top-banner-link" onClick={run} data-testid="update-banner-action">
+        {data.state !== 'downloading' && text}<b>{action}</b>
       </button>
       {data.state === 'downloading' && <span className="top-banner-bar" style={{ width: `${percent(data)}%` }} aria-hidden="true" />}
     </TopBanner>

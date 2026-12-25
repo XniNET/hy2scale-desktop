@@ -1,5 +1,6 @@
 {
   "update.apply": "Restart to update",
+  "update.applying": "Installing {{version}}…",
   "update.auto": "Check automatically",
   "update.available": "Version {{version}} is available.",
   "update.channel": "Channel",

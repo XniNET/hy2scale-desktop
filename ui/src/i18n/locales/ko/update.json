@@ -1,5 +1,6 @@
 {
   "update.apply": "다시 시작하여 업데이트",
+  "update.applying": "{{version}} 설치 중…",
   "update.auto": "자동으로 확인",
   "update.available": "새 버전 {{version}}이(가) 있습니다.",
   "update.channel": "업데이트 채널",

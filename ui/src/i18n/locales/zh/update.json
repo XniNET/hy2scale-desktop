@@ -1,5 +1,6 @@
 {
   "update.apply": "重启更新",
+  "update.applying": "正在安装 {{version}}…",
   "update.auto": "自动检查更新",
   "update.available": "有新版本 {{version}}。",
   "update.channel": "更新通道",
