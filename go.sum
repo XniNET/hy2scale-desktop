@@ -1,7 +1,7 @@
 github.com/FrankoonG/hy2scale/core v0.0.0-20261223074556-3b33452e7377 h1:xiPM/2nQq0CTyVbJLk2q3ypzMCl84vZoPrdcokMiaK8=
 github.com/FrankoonG/hy2scale/core v0.0.0-20261223074556-3b33452e7377/go.mod h1:JNR1HLe32jVPKglLY/GfMd7lg/1HuVJVQfULKqvU784=
-github.com/FrankoonG/hy2scale/core v0.0.0-20261225044354-7338d109c80b h1:T9ynG4bsuXkd7Q0E+yARlp8zjtY6MhzDaywWvOEpTn8=
-github.com/FrankoonG/hy2scale/core v0.0.0-20261225044354-7338d109c80b/go.mod h1:JNR1HLe32jVPKglLY/GfMd7lg/1HuVJVQfULKqvU784=
+github.com/FrankoonG/hy2scale/core v0.0.0-20261225135445-64f1c6b444b0 h1:fgrpvw71cDxpCmWXqN+LmAJDIsvZiqHrak2L4sEFBTs=
+github.com/FrankoonG/hy2scale/core v0.0.0-20261225135445-64f1c6b444b0/go.mod h1:JNR1HLe32jVPKglLY/GfMd7lg/1HuVJVQfULKqvU784=
 github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261218201559-cd629d6fff68 h1:lEs4eZVEv23XE8URjMqHUl2X7JALS+8EuA/o+VO9mUY=
 github.com/FrankoonG/hy2scale/third_party/hysteria-core/v2 v2.0.0-20261218201559-cd629d6fff68/go.mod h1:Fe4Ywiw6XVN0LG/aFne29Lwo8vkQwJWpEZHJ3bzXNHQ=
 github.com/andybalholm/brotli v1.1.0 h1:eLKJA0d02Lf0mVpIDgYnqXcUn0GqVmEFny3VuID1U3M=
