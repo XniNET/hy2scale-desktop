@@ -30,12 +30,14 @@ type overlayControl struct {
 }
 
 // overlayOnline is cfg as the main switch allows it: off takes every
-// network offline without changing the saved switches.
+// network offline without changing the saved switches, and holds back what a
+// left network still has to hand over.
 func overlayOnline(cfg overlay.Config, offline bool) overlay.Config {
 	if !offline {
 		return cfg
 	}
 	cfg = cfg.Clone()
+	cfg.Offline = true
 	for i := range cfg.Networks {
 		cfg.Networks[i].Enabled = false
 	}
