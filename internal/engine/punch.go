@@ -2,6 +2,10 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -113,6 +117,14 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 		return "", ctx.Err()
 	}
 	addr := result.Addr.String()
+	// the login carries the password: only to the certificate the target
+	// told while signalling, on top of the entry's own check (every target
+	// of the current protocol tells it)
+	if result.CertSHA256 == "" {
+		result.Close()
+		return addr, errors.New("no_pin: the target told no certificate")
+	}
+	tlsCfg.VerifyPeerCertificate = pinCert(result.CertSHA256)
 	client, send, err := dialGateway(result.Factory(), result.Addr, addr, gs.dial(tlsCfg))
 	if err != nil {
 		result.Close()
@@ -123,6 +135,21 @@ func (e *Engine) joinPunched(ctx context.Context, gs *gatewayState, tlsCfg hycli
 	defer e.setStatus(gs, func(s *GatewayStatus) { s.Punched = false })
 	_, err = e.attachGateway(ctx, gs, client, addr, send)
 	return addr, err
+}
+
+// pinCert is a TLS check accepting only the certificate whose SHA-256 is
+// pin (hex).
+func pinCert(pin string) func([][]byte, [][]*x509.Certificate) error {
+	return func(raw [][]byte, _ [][]*x509.Certificate) error {
+		if len(raw) == 0 {
+			return errors.New("no certificate")
+		}
+		sum := sha256.Sum256(raw[0])
+		if !strings.EqualFold(hex.EncodeToString(sum[:]), pin) {
+			return errors.New("the certificate is not the one the target told")
+		}
+		return nil
+	}
 }
 
 func (e *Engine) punchReflectors(ctx context.Context, target string) []punch.Reflector {
