@@ -10,7 +10,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   fullWidth?: boolean;
 }
 
-export function Button({
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
   variant = 'default',
   size = 'md',
   icon,
@@ -20,9 +20,9 @@ export function Button({
   children,
   className,
   ...props
-}: ButtonProps) {
-  return (
+}, ref) => (
     <button
+      ref={ref}
       className={clsx('hy-btn', variant !== 'default' && variant, size === 'sm' && 'sm', fullWidth && 'full-width', className)}
       disabled={disabled || loading}
       {...props}
@@ -30,8 +30,8 @@ export function Button({
       {loading ? <span className="hy-spinner sm" /> : icon}
       {children}
     </button>
-  );
-}
+));
+Button.displayName = 'Button';
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   icon: IconComponent;

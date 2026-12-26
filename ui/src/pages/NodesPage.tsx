@@ -24,6 +24,7 @@ import { useRemote } from '@/store/remoteDialog';
 import NodeDetailModal from '@/components/nodes/NodeDetailModal';
 import NodesGraphView from '@/components/nodes/NodesGraphView';
 import GatewayModal from '@/components/gateways/GatewayModal';
+import { GatewayShareModal } from '@/components/gateways/GatewayShare';
 import GatewayImportModal from '@/components/gateways/GatewayImportModal';
 import GatewayDetailModal from '@/components/gateways/GatewayDetailModal';
 import { dropPaths, findGateway, lastError, pathRoot, type GatewayRow } from '@/components/gateways/rows';
@@ -137,6 +138,7 @@ export default function NodesPage() {
   const edit = useModalState<EditTarget>();
   const importer = useModalState();
   const gwDetail = useModalState<string>();
+  const share = useModalState<GatewayRow>();
   // the service may rename the entry shown to its node's own name
   const gwShown = useRef<GatewayRow | undefined>(undefined);
   const gwDetailRow = gwDetail.data === undefined || gwDetail.data === null ? undefined
@@ -441,7 +443,9 @@ export default function NodesPage() {
         row={gwDetailRow}
         onRetry={(r) => retry([r])}
         onEdit={(r, anchor) => { gwDetail.close(); openEdit(r, anchor); }}
+        onShare={(r, anchor) => { gwDetail.close(); share.show(r, anchor); }}
       />
+      <GatewayShareModal {...share.modalProps} row={share.data ?? undefined} />
     </div>
   );
 }

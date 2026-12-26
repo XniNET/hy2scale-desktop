@@ -38,5 +38,12 @@
   "gateways.send": "发送方式",
   "gateways.obfs": "混淆密码",
   "gateways.obfsNone": "无",
-  "gateways.obfsShort": "混淆密码至少 4 个字符。"
+  "gateways.obfsShort": "混淆密码至少 4 个字符。",
+  "share.open": "分享",
+  "share.title": "分享 {{name}}",
+  "share.copy": "复制链接",
+  "share.secret": "链接含密码",
+  "share.noCa": "不含 CA 证书",
+  "share.via": "打洞，经 {{name}}",
+  "share.none": "请选择地址或打洞"
 }

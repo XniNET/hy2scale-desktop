@@ -6,6 +6,7 @@ import { fmtSince } from '@/utils/time';
 import { latencyClass } from '@/utils/latency';
 import { VersionBadge } from '@/components/nodes/cells';
 import { AccessBadges, Arrow, copyValue, EgressChips, Hop, latencyFigure, MetaRow, rate, Stat } from '@/components/nodes/detail';
+import { ShareButton } from './GatewayShare';
 import { addrLatency, addressInUse, isConnected, lastError, retryIn, type GatewayRow } from './rows';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   row: GatewayRow | undefined;
   onRetry: (row: GatewayRow) => void;
   onEdit: (row: GatewayRow, anchor: { x: number; y: number }) => void;
+  onShare: (row: GatewayRow, anchor: { x: number; y: number }) => void;
 }
 
 const profileKey: Record<string, string> = {
@@ -36,7 +38,7 @@ function sendLabel(t: (k: string) => string, send: string): string {
  * its traffic leaves, then rows that copy themselves. A failure is told
  * at the top.
  */
-export default function GatewayDetailModal({ open, onClose, animateFrom, row, onRetry, onEdit }: Props) {
+export default function GatewayDetailModal({ open, onClose, animateFrom, row, onRetry, onEdit, onShare }: Props) {
   const { t } = useTranslation();
   const remote = (p: string, restr?: boolean) => { onClose(); useRemote.getState().show(p, restr ? 'access' : 'manage'); };
   if (!row) return <Modal open={open} onClose={onClose} title="">{null}</Modal>;
@@ -73,6 +75,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
           const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
           onEdit(row, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
         }}>{t('app.edit')}</Button>
+        <ShareButton row={row} onOpen={(at) => onShare(row, at)} />
         <span className="spacer" />
         <Button onClick={onClose}>{t('app.close')}</Button>
       </>}

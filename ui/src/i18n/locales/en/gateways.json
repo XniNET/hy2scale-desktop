@@ -38,5 +38,12 @@
   "gateways.send": "Sending with",
   "gateways.obfs": "Obfuscation password",
   "gateways.obfsNone": "None",
-  "gateways.obfsShort": "The obfuscation password needs at least 4 characters."
+  "gateways.obfsShort": "The obfuscation password needs at least 4 characters.",
+  "share.open": "Share",
+  "share.title": "Share {{name}}",
+  "share.copy": "Copy link",
+  "share.secret": "The link holds the password",
+  "share.noCa": "CA certificate not included",
+  "share.via": "Punched, through {{name}}",
+  "share.none": "Choose an address or punching"
 }
