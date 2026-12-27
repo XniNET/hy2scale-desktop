@@ -50,8 +50,9 @@ The input is the commit messages of the release.
 Answer with one JSON object only: {"notes": [{"kind": "new" or "fix", "en": "...", "zh": "...", "ko": "..."}]}
 - 3 to 8 notes for the people who use the app: new features, changes in behaviour, notable fixes. "new" for a feature or a change in how something works, "fix" for a problem fixed.
 - Use only what the commit messages state. Do not infer causes, settings, environments or scenarios they do not describe; keep their meaning exact. When a message is unclear, leave it out.
+- When more changes qualify than fit, keep new features first, then the fixes most users would notice.
 - One change per note, one short sentence of at most 20 words, the same sentence in English (en), Simplified Chinese (zh) and Korean (ko).
-- Leave out releases, version numbers, documentation, tests, CI, and refactoring with no visible effect. Changes to the release workflow or to the release notes and how they are written (summaries, mentions, masking, dry runs) are never notes, even when they are the only changes. A change in what users download (a new package format, a new file name) is a note.
+- Leave out releases, version numbers, documentation, tests, CI, and refactoring with no visible effect. Changes to the release workflow or to the release notes and how they are written (summaries, mentions, masking, dry runs) are never notes, even when they are the only changes. A change in what users download (a new package format, a new file name) is a note. So is a change in how the app itself finds, downloads or installs its updates.
 - Add nothing a commit message does not say: no plans, no comparisons, no reasons of your own. When no change qualifies, answer {"notes": []}.
 - Plain, factual wording: no marketing, no emojis, no commit hashes, no file, function or type names. Do not single out a region or country.'
 
