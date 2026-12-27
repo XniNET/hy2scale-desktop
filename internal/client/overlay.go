@@ -27,7 +27,10 @@ func (c *Client) enableRulesLocked(name string, mtu int, mode string) (err error
 		if err != nil {
 			c.rules.Store(nil)
 			cancel()
-			err = errors.Join(err, c.refreshOverlayLocked())
+			// the network often fails for the same reason: told once
+			if again := c.refreshOverlayLocked(); again != nil && again.Error() != err.Error() {
+				err = errors.Join(err, again)
+			}
 		}
 	}()
 	if c.sess == nil {
