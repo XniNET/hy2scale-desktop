@@ -24,7 +24,7 @@ import {
   type PresetId, type Waypoint, type EdgeGeom,
 } from '@/components/topo/layouts';
 import { CanvasMenuButton, useNamePrompt, type CanvasMenuProps } from '@/components/topo/CanvasMenu';
-import { SELF_KEY, type NodeEntry } from './model';
+import { flowing, SELF_KEY, type NodeEntry } from './model';
 
 /*
  * The Nodes topology: hy2scale's NodesGraphView without the map — this
@@ -1121,7 +1121,7 @@ export default function NodesGraphView({
       const rx0 = (-pad - v.x) / v.k, rx1 = (sz.w + pad - v.x) / v.k, ry0 = (-pad - v.y) / v.k, ry1 = (sz.h + pad - v.y) / v.k;
       edgesRef.current.forEach((e) => {
         // no chevrons where the rate is unknown or idle
-        if (!e.directionKnown || Math.max(e.txRate, e.rxRate) <= 0) return;
+        if (!e.directionKnown || !flowing(e)) return;
         const peak = Math.max(e.txRate, e.rxRate);
         const target = peak > 0 ? BASE_SPEED + Math.min(1, peak / denom) * (MAX_SPEED - BASE_SPEED) : IDLE_SPEED;
         const st = flowStateRef.current.get(e.key) || { phase: 0, speed: IDLE_SPEED };
@@ -1240,7 +1240,7 @@ export default function NodesGraphView({
             }}
           />
         )}
-        {e.directionKnown && !offline && moving && <path className="hy-topo-edge-flow" ref={getFlowRefCb(e.key)} />}
+        {e.directionKnown && !offline && flowing(e) && <path className="hy-topo-edge-flow" ref={getFlowRefCb(e.key)} />}
         {!offline && peer?.punched && (
           <g transform={`translate(${mid.x},${mid.y})`} className="hy-topo-edge-punch" data-punched={peer.name}>
             <title>{t('punch.ringTitle', { names: peer.punched.join(', ') })}</title>

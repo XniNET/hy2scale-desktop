@@ -188,6 +188,11 @@ function markRestricted(list?: NodeEntry[]) {
   }
 }
 
+/** From this rate on (bytes/s, the busier direction) a line shows arrows: what
+ *  keeps an idle connection alive stays below it. The phone app uses the same. */
+export const FLOW_MIN = 1000;
+export const flowing = (r: { txRate: number; rxRate: number }) => Math.max(r.txRate, r.rxRate) >= FLOW_MIN;
+
 /** Below the gateways core reports no rates (0): unknown rather than idle. */
 export const rateUnknown = (n: NodeEntry) => n.depth > 0 && !n.tx_rate && !n.rx_rate;
 
