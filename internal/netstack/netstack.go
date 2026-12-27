@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -207,6 +208,13 @@ type Stack struct {
 
 const nicID = 1
 
+var bufferLimit atomic.Int64
+
+// SetBufferLimit holds each direction of a TCP connection of the stacks built
+// from now on to n bytes, for a process with little memory. n <= 0, the
+// default: the stack's own sizes, which grow to megabytes.
+func SetBufferLimit(n int) { bufferLimit.Store(int64(n)) }
+
 // New builds the stack on dev; Run starts it.
 func New(dev Device, h Handler) (*Stack, error) {
 	s := stack.New(stack.Options{
@@ -226,8 +234,17 @@ func New(dev Device, h Handler) (*Stack, error) {
 	})
 	sack := tcpip.TCPSACKEnabled(true)
 	s.SetTransportProtocolOption(tcp.ProtocolNumber, &sack)
+	limit := max(int(bufferLimit.Load()), 0)
+	if limit > 0 {
+		send := tcpip.TCPSendBufferSizeRangeOption{Min: min(limit, tcp.MinBufferSize), Default: limit, Max: limit}
+		s.SetTransportProtocolOption(tcp.ProtocolNumber, &send)
+		receive := tcpip.TCPReceiveBufferSizeRangeOption{Min: min(limit, tcp.MinBufferSize), Default: limit, Max: limit}
+		s.SetTransportProtocolOption(tcp.ProtocolNumber, &receive)
+	}
 	ns := &Stack{dev: dev, h: h, s: s, ep: ep}
-	tf := tcp.NewForwarder(s, 0, 2048, ns.onTCP)
+	// The window given here sizes an accepted connection's receive buffer,
+	// whatever the option above says; 0 = the stack's own.
+	tf := tcp.NewForwarder(s, limit, 2048, ns.onTCP)
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tf.HandlePacket)
 	uf := udp.NewForwarder(s, ns.onUDP)
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, uf.HandlePacket)
