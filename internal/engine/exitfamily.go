@@ -49,23 +49,38 @@ func (e *Engine) pathFamilies(path string) (Families, bool) {
 	if overlay.IsMemberPath(path) {
 		return All, false
 	}
+	_, egress := e.exitReport(path)
+	return parseFamilies(egress)
+}
+
+// exitReport: what the last node of a node path tells of itself. A node
+// named alone that is not connected directly is reached through others
+// (core/exit), and known from them.
+func (e *Engine) exitReport(path string) (attrs proto.Attrs, egress json.RawMessage) {
 	path = strings.Trim(path, "/")
-	parent, last := "", path
-	if i := strings.LastIndex(path, "/"); i >= 0 {
-		parent, last = path[:i], path[i+1:]
+	paths := []string{path}
+	if !strings.Contains(path, "/") {
+		if e.node.HasPeer(path) {
+			attrs = e.node.PeerAttrs(path)
+			return attrs, attrs[proto.AttrEgress]
+		}
+		paths = e.exit.FindPaths(path)
 	}
-	var raw json.RawMessage
-	if parent == "" {
-		raw = e.node.PeerAttrs(last)[proto.AttrEgress]
-	} else if e.tree != nil {
-		for _, p := range e.tree.Cached(parent) {
-			if p.Name == last {
-				raw = p.Egress
-				break
+	if e.tree == nil {
+		return nil, nil
+	}
+	for _, p := range paths {
+		i := strings.LastIndex(p, "/")
+		if i < 0 {
+			continue
+		}
+		for _, node := range e.tree.Cached(p[:i]) {
+			if node.Name == p[i+1:] {
+				return node.Attrs, node.Egress
 			}
 		}
 	}
-	return parseFamilies(raw)
+	return nil, nil
 }
 
 // parseFamilies reads an egress report ({"ipv4":{"ip","ok"},"ipv6":null});

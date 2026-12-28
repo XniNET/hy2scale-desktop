@@ -62,22 +62,7 @@ func (e *Engine) ExitDNS() bool {
 
 // nodeExitDNS: the path's final node announces proto.AttrExitDNS.
 func (e *Engine) nodeExitDNS(path string) bool {
-	path = strings.Trim(path, "/")
-	parent, last := "", path
-	if i := strings.LastIndex(path, "/"); i >= 0 {
-		parent, last = path[:i], path[i+1:]
-	}
-	var attrs proto.Attrs
-	if parent == "" {
-		attrs = e.node.PeerAttrs(last)
-	} else if e.tree != nil {
-		for _, p := range e.tree.Cached(parent) {
-			if p.Name == last {
-				attrs = p.Attrs
-				break
-			}
-		}
-	}
+	attrs, _ := e.exitReport(path)
 	var on bool
 	return json.Unmarshal(attrs[proto.AttrExitDNS], &on) == nil && on
 }
