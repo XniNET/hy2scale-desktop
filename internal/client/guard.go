@@ -69,13 +69,15 @@ func (c *Client) syncGuardLocked(prefixes []netip.Prefix) error {
 // blocking them does is cut off what is on the link itself: IPv6
 // link-local and its multicast (without which neighbour discovery, and
 // so IPv6 on the LAN, stops), IPv4 link-local, the local multicast block
-// (mDNS, LLMNR) and limited broadcast (DHCP). Wider multicast, such as
-// SSDP's, is not among them.
+// (mDNS, LLMNR) and limited broadcast (DHCP). SSDP's group, which finds
+// televisions and players, is of a wider scope but as a rule stays on the
+// LAN too; other wide multicast is not among them.
 var linkScoped = []netip.Prefix{
 	netip.PrefixFrom(netip.AddrFrom16([16]byte{0xfe, 0x80}), 10),
 	netip.PrefixFrom(netip.AddrFrom16([16]byte{0xff, 0x02}), 16),
 	netip.PrefixFrom(netip.AddrFrom4([4]byte{169, 254}), 16),
 	netip.PrefixFrom(netip.AddrFrom4([4]byte{224}), 24),
+	netip.PrefixFrom(netip.AddrFrom4([4]byte{239, 255, 255, 250}), 32),
 	netip.PrefixFrom(netip.AddrFrom4([4]byte{255, 255, 255, 255}), 32),
 }
 
