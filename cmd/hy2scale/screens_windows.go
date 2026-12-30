@@ -15,10 +15,13 @@ import (
 // force; a change of the scale alone it never notices. Sizes are then
 // computed with the old factor: the tray's popover opens too small, and the
 // main window's size is kept too large and opens beyond the screen's edges.
+// A maximised window is resized before the change is announced: its page got
+// the old screen's size, a part of the window, until the next change.
 
 const (
 	wmSettingChange = 0x001A
 	wmDisplayChange = 0x007E
+	wmNcCalcSize    = 0x0083
 	wmDpiChanged    = 0x02E0
 )
 
@@ -26,6 +29,7 @@ var (
 	scSendMessage    = wvUser32.NewProc("SendMessageW")
 	scFindWindowEx   = wvUser32.NewProc("FindWindowExW")
 	scWindowThreadID = wvUser32.NewProc("GetWindowThreadProcessId")
+	scIsZoomed       = wvUser32.NewProc("IsZoomed")
 
 	scReading atomic.Bool
 	scPopover atomic.Pointer[application.WebviewWindow]
@@ -36,6 +40,11 @@ func messageHook(hwnd uintptr, msg uint32, wParam, lParam uintptr) (uintptr, boo
 	switch msg {
 	case wmSettingChange:
 		readScreens()
+	case wmNcCalcSize:
+		// Wails fits a maximised window's page to the screen it has kept
+		if zoomed, _, _ := scIsZoomed.Call(hwnd); wParam != 0 && zoomed != 0 {
+			readScreens()
+		}
 	case wmDpiChanged:
 		readScreens()
 		if pop := scPopover.Load(); pop != nil && lParam != 0 && uintptr(pop.NativeWindow()) == hwnd {
