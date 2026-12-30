@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -32,7 +31,7 @@ func (s *shell) secondInstance(d application.SecondInstanceData) {
 	if runsInstalled() {
 		role = "installed"
 	}
-	if err := exec.Command(exe, "--after", strconv.Itoa(os.Getpid()), "--replaced", role).Start(); err != nil {
+	if err := startCopy(exe, "--after", strconv.Itoa(os.Getpid()), "--replaced", role); err != nil {
 		s.showWindow()
 		return
 	}

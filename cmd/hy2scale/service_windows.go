@@ -32,7 +32,7 @@ func serviceInstalled() (bool, string) {
 		return false, ""
 	}
 	windows.CloseServiceHandle(s)
-	return true, daemonService
+	return true, installedDaemon()
 }
 
 // startService starts the stopped service with the user's own rights

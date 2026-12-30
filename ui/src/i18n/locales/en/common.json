@@ -201,6 +201,7 @@
   "service.starting": "Connecting to the service",
   "service.notRunning": "Service not running",
   "service.notRunningHint": "The background service is installed but not answering.",
+  "service.openInstalled": "Open new version",
   "service.outdated": "The service is {{service}}, the app {{app}}.",
   "service.repair": "Repair",
   "service.repaired": "Service repaired",

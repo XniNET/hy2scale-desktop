@@ -4,7 +4,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -51,7 +50,7 @@ func installAll(onLine func(string)) error {
 // relaunchInstalled starts the installed app, which waits for this one
 // to exit (one instance at a time).
 func relaunchInstalled(args ...string) error {
-	return exec.Command(installedApp(), append([]string{"--after", strconv.Itoa(os.Getpid())}, args...)...).Start()
+	return startCopy(installedApp(), append([]string{"--after", strconv.Itoa(os.Getpid())}, args...)...)
 }
 
 // waitAfter: started with --after PID (by relaunchInstalled), wait until

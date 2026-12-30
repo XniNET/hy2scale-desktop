@@ -201,6 +201,7 @@
   "service.starting": "正在连接服务",
   "service.notRunning": "服务未运行",
   "service.notRunningHint": "后台服务已安装，但没有响应。",
+  "service.openInstalled": "打开新版",
   "service.outdated": "服务版本 {{service}}，应用版本 {{app}}。",
   "service.repair": "修复",
   "service.repaired": "服务已修复",

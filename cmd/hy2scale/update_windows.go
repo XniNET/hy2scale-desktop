@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -55,7 +54,7 @@ func (s *shell) applyUpdate(ctx context.Context) error {
 			args = append(args, firstInstall) // the login entry names the file
 		}
 	}
-	if err := exec.Command(exe, args...).Start(); err != nil {
+	if err := startCopy(exe, args...); err != nil {
 		return err
 	}
 	go func() { time.Sleep(300 * time.Millisecond); quitApp(s.app) }()

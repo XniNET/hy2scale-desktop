@@ -51,7 +51,12 @@ func main() {
 		cleanUp(os.Args[2:])
 		return
 	}
+	logToFile()
 	waitAfter(os.Args[1:]) // the app that installed (or handed over to) this one exits first
+	replacing := slices.Contains(os.Args[1:], "--after")
+	if replacing {
+		awaitWebview(windowsWebviewData(), 5*time.Second)
+	}
 	go dropReplaced(os.Args[1:])
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -82,7 +87,8 @@ func main() {
 			OnSecondInstanceLaunch: sh.secondInstance,
 			AdditionalData:         instanceData(),
 		},
-		OnShutdown: cancel,
+		OnShutdown:   cancel,
+		ErrorHandler: onAppError,
 		// macOS: the Dock's Quit and Command-Q put the window away; the
 		// tray's Quit quits (quitApp)
 		ShouldQuit: sh.shouldQuit,
@@ -128,6 +134,10 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		watchWheel()
 		fitWindow(win)
+		if replacing && !startHidden() {
+			raiseWindow(uintptr(win.NativeWindow()))
+			win.Focus()
+		}
 	})
 	if w := newNativeWeb(win); w != nil {
 		sh.web = w

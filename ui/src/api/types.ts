@@ -381,8 +381,9 @@ export interface ShellInfo {
   /** an update downloaded by the client: this copy installs itself without asking again */
   apply?: boolean;
   /** the daemon: installed as a service, reachable, or refusing this account;
+   * outdated / newer: its version against this app's;
    * portable: it runs for this run of the app only (Windows) */
-  service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; portable?: boolean };
+  service: { installed: boolean; running: boolean; denied?: boolean; path?: string; version?: string; outdated?: boolean; newer?: boolean; portable?: boolean };
   /** dev harness: native actions are simulated */
   dev?: boolean;
   /** sites open in native web views (else the page frames them) */

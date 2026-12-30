@@ -84,9 +84,11 @@ type ServiceInfo struct {
 	Denied    bool   `json:"denied,omitempty"`
 	Path      string `json:"path,omitempty"`
 	// Version: the running daemon's; Outdated: it is not this app's
-	// (an update installed the app, not yet the service).
+	// (an update installed the app, not yet the service); Newer: this app
+	// is the older one, and must not put its own version in place.
 	Version  string `json:"version,omitempty"`
 	Outdated bool   `json:"outdated,omitempty"`
+	Newer    bool   `json:"newer,omitempty"`
 	// Portable: the daemon runs for this run of the app only (Windows,
 	// no service installed).
 	Portable bool `json:"portable,omitempty"`
@@ -109,9 +111,18 @@ func (s *shell) Info() any {
 	inf.Service.Denied = err != nil && inf.Service.Installed && refused(err)
 	if err == nil {
 		inf.Service.Version = sys.Version
-		inf.Service.Outdated = sys.Version != "" && sys.Version != Version
+		inf.Service.Outdated, inf.Service.Newer = compareService(sys.Version, Version)
 	}
 	return inf
+}
+
+// compareService: what the service's version is to the app's.
+func compareService(service, app string) (outdated, newer bool) {
+	if service == "" || service == app {
+		return false, false
+	}
+	newer = newerVersion(service, app)
+	return !newer, newer
 }
 
 // firstInstall tells the installed app that nothing was installed before.
@@ -386,6 +397,11 @@ func daemonPath() (string, error) {
 		return "", err
 	}
 	if runtime.GOOS == "windows" {
+		// an older copy opened beside a newer installed one (a download
+		// kept from before) repairs that one, never replaces it
+		if newerVersion(installedVersion(), Version) {
+			return installedDaemon(), nil
+		}
 		return self, nil
 	}
 	p := filepath.Join(filepath.Dir(self), "hy2scaled")
@@ -464,11 +480,11 @@ func setLang(l string) {
 
 var trayWords = map[string]map[string]string{
 	"en": {"connect": "Connect", "disconnect": "Disconnect", "open": "Open HY2 SCALE", "quit": "Quit",
-		"connected": "Connected", "off": "Off", "serviceDown": "Service not running"},
+		"connected": "Connected", "off": "Off", "serviceDown": "Service not running", "startFailed": "The app could not start."},
 	"zh": {"connect": "连接", "disconnect": "断开", "open": "打开 HY2 SCALE", "quit": "退出",
-		"connected": "已连接", "off": "未开启", "serviceDown": "服务未运行"},
+		"connected": "已连接", "off": "未开启", "serviceDown": "服务未运行", "startFailed": "应用无法启动。"},
 	"ko": {"connect": "연결", "disconnect": "연결 해제", "open": "HY2 SCALE 열기", "quit": "종료",
-		"connected": "연결됨", "off": "꺼짐", "serviceDown": "서비스 중지됨"},
+		"connected": "연결됨", "off": "꺼짐", "serviceDown": "서비스 중지됨", "startFailed": "앱을 시작할 수 없습니다."},
 }
 
 func tr(key string) string {

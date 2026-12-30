@@ -55,7 +55,7 @@ export default function ServiceTab() {
         actions={svc?.installed ? (
           <>
             <Button size="sm" icon={<IconRotateCw size={14} />} loading={busy === 'restart-service'} onClick={restart} data-testid="svc-restart">{t('settings.restart')}</Button>
-            <Button size="sm" loading={busy === 'update-service'} onClick={repair} data-testid="svc-repair">{svc.outdated ? t('service.update') : t('service.repair')}</Button>
+            {!svc.newer && <Button size="sm" loading={busy === 'update-service'} onClick={repair} data-testid="svc-repair">{svc.outdated ? t('service.update') : t('service.repair')}</Button>}
             <Button size="sm" variant="danger" icon={<IconTrash size={14} />} loading={busy === 'uninstall-service'} onClick={uninstall} data-testid="svc-uninstall">{t('settings.uninstall')}</Button>
           </>
         ) : undefined}>
