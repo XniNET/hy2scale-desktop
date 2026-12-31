@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"strings"
@@ -35,12 +36,12 @@ func (e *Engine) conn(f Flow) *policy.Conn {
 	}
 	return &policy.Conn{
 		HostValues: host,
-		SrcKind: policy.KindLocal,
-		SrcIP:   f.Src.Addr(),
-		SrcPort: f.Src.Port(),
-		Proto:   f.Network,
-		DstIP:   f.Dst.Addr().Unmap(),
-		DstPort: f.Dst.Port(),
+		SrcKind:    policy.KindLocal,
+		SrcIP:      f.Src.Addr(),
+		SrcPort:    f.Src.Port(),
+		Proto:      f.Network,
+		DstIP:      f.Dst.Addr().Unmap(),
+		DstPort:    f.Dst.Port(),
 		DomainOf: func(ip netip.Addr) string {
 			return e.Names().Lookup(ip)
 		},
@@ -175,19 +176,69 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 	}
 	if cfg.Capture.Mode == CaptureGlobal {
 		d = e.decide(ctx, c, cfg)
-		if d.Terminal.Type == policy.TermExit {
-			up, via, err = e.dialExit(policy.WithDecided(ctx), d, "tcp", dst, f.Src.Port())
-		} else if d.Reason == reasonOverlay {
-			up, err = e.dialOverlay(ctx, f)
-		} else {
-			up, err = e.dialHere(ctx, d.Terminal, "tcp", dst)
-		}
+		up, via, err = e.dialDecided(ctx, d, f, dst)
 		return up, nil, d, via, err
 	}
 	waited := false
 	if exit.WantSniff(dst) {
 		peeked, waited = exit.PeekHello(client, nil)
 	}
+	up, d, via, err = e.dialByRules(ctx, cfg, c, f, func(ctx context.Context, route exit.RouteFunc, here dialHereFunc) (net.Conn, error) {
+		return e.exit.DialSniffed(ctx, route, here, dst, peeked, waited, true)
+	})
+	return up, peeked, d, via, err
+}
+
+// DialUDP dials the UDP flow f (one Read or Write = one datagram) whose
+// client side is client (nil: no name is looked for). When the destination
+// may carry a name (QUIC), the client's first datagrams are read to recover it; they are returned and
+// the caller must write them to the returned connection before relaying.
+func (e *Engine) DialUDP(ctx context.Context, f Flow, client net.Conn) (up net.Conn, peeked [][]byte, d policy.Decision, via []string, err error) {
+	c := e.conn(f)
+	dst := f.Dst.String()
+	cfg := e.cfg.Load()
+	start := time.Now()
+	defer func() {
+		// a plain datagram stream opens without an answer of the exit
+		if _, session := up.(*msess.Conn); session || err != nil {
+			e.health.note(d, start, time.Now(), err)
+		}
+	}()
+	if manager := e.members.Load(); cfg.Capture.Mode == CaptureGlobal || manager != nil && manager.ClaimsDestination(c.DstIP) {
+		d = e.decide(ctx, c, cfg)
+		up, via, err = e.dialDecided(ctx, d, f, dst)
+		return up, nil, d, via, err
+	}
+	name := ""
+	if client != nil && exit.WantSniffUDP(dst) {
+		peeked, name = exit.PeekQUIC(client)
+	}
+	up, d, via, err = e.dialByRules(ctx, cfg, c, f, func(ctx context.Context, route exit.RouteFunc, here dialHereFunc) (net.Conn, error) {
+		return e.exit.DialSniffedUDP(ctx, route, here, dst, name, true)
+	})
+	return up, peeked, d, via, err
+}
+
+// dialDecided dials f to target as d says.
+func (e *Engine) dialDecided(ctx context.Context, d policy.Decision, f Flow, target string) (up net.Conn, via []string, err error) {
+	switch {
+	case d.Reason == reasonOverlay:
+		up, err = e.dialOverlay(ctx, f)
+	case d.Terminal.Type == policy.TermExit:
+		return e.dialExit(policy.WithDecided(ctx), d, f.Network, target, f.Src.Port())
+	default:
+		up, err = e.dialHere(ctx, d.Terminal, f.Network, target)
+	}
+	return up, nil, err
+}
+
+type dialHereFunc = func(ctx context.Context, addr string) (net.Conn, error)
+
+// dialByRules dials f as the rules say. dial (core's DialSniffed or
+// DialSniffedUDP) asks route with the name the client's first bytes gave,
+// then with the address; the first question decides, once.
+func (e *Engine) dialByRules(ctx context.Context, cfg *Config, c *policy.Conn, f Flow,
+	dial func(ctx context.Context, route exit.RouteFunc, here dialHereFunc) (net.Conn, error)) (up net.Conn, d policy.Decision, via []string, err error) {
 	decided := false
 	decide := func() policy.Decision {
 		if !decided {
@@ -218,49 +269,31 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 		return exit.Route{}, nil
 	}
 	here := func(ctx context.Context, addr string) (net.Conn, error) {
-		decision := decide()
-		if decision.Reason == reasonOverlay {
-			return e.dialOverlay(ctx, f)
-		}
-		if decision.Terminal.Type == policy.TermExit {
-			var conn net.Conn
-			var err error
-			conn, via, err = e.dialExit(ctx, decision, "tcp", addr, f.Src.Port())
-			return conn, err
-		}
-		return e.dialHere(ctx, decision.Terminal, "tcp", addr)
+		up, by, err := e.dialDecided(ctx, decide(), f, addr)
+		via = by
+		return up, err
 	}
-	up, err = e.exit.DialSniffed(policy.WithDecided(ctx), route, here, dst, peeked, waited, true)
-	d = decide()
+	up, err = dial(policy.WithDecided(ctx), route, here)
+	d = withName(decide(), c.Sniffed)
 	if err == nil && len(via) == 0 {
 		via = e.dialVia(up, d)
 	}
-	return up, peeked, d, via, err
+	return up, d, via, err
 }
 
-// DialUDP dials the UDP flow f (one Write = one datagram).
-func (e *Engine) DialUDP(ctx context.Context, f Flow) (net.Conn, policy.Decision, []string, error) {
-	d := e.Decide(ctx, e.conn(f))
-	if d.Reason == reasonOverlay {
-		conn, err := e.dialOverlay(ctx, f)
-		return conn, d, nil, err
+// withName adds the name the client gave to what the decision read, for the
+// list of connections: rules that ask for no domain leave it out.
+func withName(d policy.Decision, name string) policy.Decision {
+	if name == "" || d.Fields["dst_domain"] != "" {
+		return d
 	}
-	ctx = policy.WithDecided(ctx)
-	dst := f.Dst.String()
-	switch d.Terminal.Type {
-	case policy.TermDeny:
-		return nil, d, nil, deny(d)
-	case policy.TermExit:
-		start := time.Now()
-		conn, via, err := e.dialExit(ctx, d, "udp", dst, f.Src.Port())
-		// a plain datagram stream opens without an answer of the exit
-		if _, session := conn.(*msess.Conn); session || err != nil {
-			e.health.note(d, start, time.Now(), err)
-		}
-		return conn, d, via, err
+	fields := maps.Clone(d.Fields)
+	if fields == nil {
+		fields = map[string]string{}
 	}
-	conn, err := e.dialHere(ctx, d.Terminal, "udp", dst)
-	return conn, d, nil, err
+	fields["dst_domain"] = name
+	d.Fields = fields
+	return d
 }
 
 // dialVia snapshots the data carriers of this connection, not the last

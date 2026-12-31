@@ -252,7 +252,7 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 	}
 	t := h.client.flows
 	host := h.client.eng.Names().Lookup(dst.Addr())
-	up, d, via, err := h.client.eng.DialUDP(rules.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst})
+	up, peeked, d, via, err := h.client.eng.DialUDP(rules.ctx, engine.Flow{Network: "udp", Src: src, Dst: dst}, conn)
 	if up != nil {
 		defer closeOnCancel(rules.ctx, up)()
 	}
@@ -269,6 +269,11 @@ func (h *handler) HandleUDP(src, dst netip.AddrPort, conn net.Conn) {
 			h.stack.Unreachable(src, dst, 17)
 		}
 		return // dropped, or unreachable
+	}
+	for _, b := range peeked {
+		if n, err := up.Write(b); err == nil {
+			t.count(f, true, n)
+		}
 	}
 	datagram.Relay(conn, up, udpIdle, func(upload bool, count int) { t.count(f, upload, count) })
 	t.done(f, nil)
