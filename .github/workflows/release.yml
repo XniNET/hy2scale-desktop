@@ -75,13 +75,17 @@ jobs:
             # dry run: ci.N after the last pre-release of this version
             # (newer than it, older than the next), or after the version
             TAG=""
-            BASE="$(sed -n 's/^var Version = "\([0-9]*\.[0-9]*\.[0-9]*\).*"$/\1/p' internal/daemon/control.go)"
+            BASE="$(sed -n 's/^var Version = "\([0-9]*\.[0-9]*\.[0-9]*\).*"$/\1/p' internal/product/product.go)"
+            if [ -z "$BASE" ]; then
+              echo "::error::no version in internal/product/product.go"
+              exit 1
+            fi
             REF="$(git rev-parse HEAD)"
             PRE=true
             PREV="$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
             case "$PREV" in
-              "v${BASE:-0.0.0}-"*) VERSION="${PREV#v}.ci.${RUN}" ;;
-              *) VERSION="${BASE:-0.0.0}-ci.${RUN}" ;;
+              "v${BASE}-"*) VERSION="${PREV#v}.ci.${RUN}" ;;
+              *) VERSION="${BASE}-ci.${RUN}" ;;
             esac
           fi
           {
