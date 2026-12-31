@@ -89,6 +89,7 @@
 
 /* config mode */
 .pset-tabs{margin-top:2px}
+.gw-addr-tabs{margin-bottom:10px}
 .config-editor{height:min(60vh,560px);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
 .config-editor .cm-editor{height:100%}
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, EditableTitle, Modal, Tabs, useConfirm, useToast } from '@hy2scale/ui';
+import { Button, Card, EditableTitle, Modal, SegmentedControl, useConfirm, useToast } from '@hy2scale/ui';
 import { ApiError } from '@/api';
 import type { End, PolicyConfig, Rule } from '@/api/policy';
 import { useDialogInit } from '@/hooks/useFormInit';
@@ -230,7 +230,7 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
     <div className="pset" data-testid="set-modal">
 
       <div className="pset-tabs" data-testid="set-tabs">
-        <Tabs variant="underline" activeKey={tab} onChange={switchTab}
+        <SegmentedControl value={tab} onChange={switchTab}
           items={[
             { key: 'flow', label: t('policy.tabFlow') },
             { key: 'visual', label: t('policy.tabVisual') },

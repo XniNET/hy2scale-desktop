@@ -69,8 +69,6 @@ export type { DetailGridProps, DetailItem, KeyValueListProps, KeyValueProps } fr
 export { Progress } from './components/Progress';
 
 // Navigation / layout
-export { Tabs } from './components/Tabs';
-export type { TabsProps, TabItem } from './components/Tabs';
 export { TabPanel } from './components/TabPanel';
 export { Sidebar } from './components/Sidebar';
 export type { SidebarProps, SidebarItem as SidebarNavItem, SidebarSection } from './components/Sidebar';

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EditableTitle,
-  Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, Tabs, Collapsible,
+  Modal, Button, Input, PasswordInput, Toggle, Textarea, Select, SegmentedControl, Collapsible,
   FormGroup, FormGrid, Hint, SortableList, useToast,
 } from '@hy2scale/ui';
 import type { BBRProfile, Gateway } from '@/api';
@@ -277,13 +277,13 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
         {/* Addresses: manual rows and/or a punched connection */}
         <FormGroup label={t('nodes.addresses')}>
           <>
-            <Tabs
-              variant="underline"
-              activeKey={addrTab}
-              onChange={(k) => setAddrTab(k as 'manual' | 'punch')}
+            <SegmentedControl<'manual' | 'punch'>
+              value={addrTab}
+              onChange={setAddrTab}
+              className="gw-addr-tabs"
               items={[
-                { key: 'manual', label: `${t('nodes.addrManual')} (${manualBlank ? 0 : addrItems.length})` },
-                { key: 'punch', label: `${t('nodes.addrPunch')} (${signals.length})` },
+                { key: 'manual', label: t('nodes.addrManual'), count: manualBlank ? 0 : addrItems.length, testId: 'gw-addr-manual' },
+                { key: 'punch', label: t('nodes.addrPunch'), count: signals.length, testId: 'gw-addr-punch' },
               ]}
             />
             {addrError && <div className="field-error">{addrError}</div>}

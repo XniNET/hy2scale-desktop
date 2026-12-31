@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Modal, Tabs, useToast } from '@hy2scale/ui';
+import { Button, Modal, SegmentedControl, useToast } from '@hy2scale/ui';
 import type { ClientMember, ClientNetwork } from '@/api';
 import { useDialogInit } from '@/hooks/useFormInit';
 import { useMemberPathsEditor } from './MemberPathsEditor';
@@ -60,7 +60,7 @@ export function MemberSettingsModal({ n, m, tab: initialTab = 'paths', onClose }
         <Button onClick={close} data-testid="member-settings-close">{t('app.close')}</Button>
       </>}>
       <div className="pset-tabs" data-testid="member-settings-tabs">
-        <Tabs variant="underline" activeKey={tab} onChange={(k) => setTab(k === 'transport' ? 'transport' : 'paths')}
+        <SegmentedControl<MemberSettingsTab> value={tab} onChange={setTab}
           items={[
             { key: 'paths', label: label('paths', t('net.paths')) },
             { key: 'transport', label: label('transport', t('net.transport')) },

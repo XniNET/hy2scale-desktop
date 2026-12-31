@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { EditableTitle,
-  Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Tabs, Textarea, Toggle, useConfirm, useToast,
+  Badge, Button, FormGroup, FormStack, Input, Modal, SegmentedControl, Select, Textarea, Toggle, useConfirm, useToast,
 } from '@hy2scale/ui';
 import {
   connect, createNetwork, createNetworkInvite, forgetNetworkMember, joinNetwork, leaveNetwork, patchNetwork, removeNetworkMember,
@@ -141,7 +141,7 @@ export function useNetworkActions(onAdded: (id: string) => void) {
         </FormStack>
       ) : (
         <FormStack gap={16}>
-          <Tabs variant="underline" activeKey={dialog === 'join' ? 'join' : 'create'} onChange={(v) => { if (!busy) setDialog(v === 'join' ? 'join' : 'create'); }}
+          <SegmentedControl<'join' | 'create'> value={dialog === 'join' ? 'join' : 'create'} onChange={(v) => { if (!busy) setDialog(v); }}
             items={[{ key: 'join', label: t('net.join') }, { key: 'create', label: t('net.create') }]} />
           {dialog === 'join' ? (
             <FormGroup label={t('net.inviteCode')}>
