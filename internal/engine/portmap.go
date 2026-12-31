@@ -62,7 +62,7 @@ func randomName() string {
 }
 
 func newPortmap(opts Options) *portmap.Client {
-	return portmap.New(portmap.Options{Logf: opts.Logf, Description: opts.PortmapDescription})
+	return portmap.New(portmap.Options{Logf: opts.Logf, Description: opts.PortmapDescription, Gateway: opts.Gateway, Gateway6: opts.Gateway6})
 }
 
 // portmapInUse: some enabled gateway punches with port mapping on.

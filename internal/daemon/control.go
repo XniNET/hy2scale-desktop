@@ -74,6 +74,8 @@ func Load(path string) (*File, error) {
 	if err := f.Capture.Validate(); err != nil {
 		return nil, err
 	}
+	grouped := len(f.RuleGroups) > 0
+	upgraded := f.Upgrade()
 	if _, err := client.NormalizeOnLoss(f.Tun.OnLoss); err != nil {
 		return nil, err
 	}
@@ -91,7 +93,14 @@ func Load(path string) (*File, error) {
 		rand.Read(id[:])
 		f.Instance = hex.EncodeToString(id[:])
 	}
-	if newInstance || dropped != 0 {
+	if grouped {
+		// for going back to an older version, which does not find the groups
+		// where they are now
+		if err := os.WriteFile(path+".before-rule-groups", b, 0o600); err != nil {
+			return nil, fmt.Errorf("keep the configuration as it was: %w", err)
+		}
+	}
+	if newInstance || dropped != 0 || upgraded {
 		if err := saveFile(path, &f); err != nil {
 			return nil, fmt.Errorf("save configuration migration: %w", err)
 		}
@@ -404,6 +413,7 @@ func (k *Control) putConfig(p api.ConfigPut) (api.ConfigDoc, error) {
 	f.Rendezvous = k.file.Rendezvous
 	f.Update = k.file.Update
 	f.Capture = f.Capture.Defaults()
+	f.Upgrade()
 	// the client has no nesting of its own any more (the gateways decide)
 	f.Nested = nil
 	// database paths are installed into the store, not kept in the file
@@ -624,6 +634,7 @@ func (k *Control) previewCapture(p api.ConfigPut) (api.CaptureSummary, error) {
 	if err := dec.Decode(&f); err != nil {
 		return api.CaptureSummary{}, fmt.Errorf("config: %w", err)
 	}
+	f.Upgrade()
 	set, err := k.c.PreviewCapture(&f.Config)
 	if err != nil {
 		return api.CaptureSummary{}, err
@@ -731,9 +742,11 @@ func (k *Control) Handler() http.Handler {
 	// the sets that cannot be used, per rule group ("" = the default group)
 	mux.HandleFunc("GET /v1/rules/check", func(w http.ResponseWriter, r *http.Request) {
 		cfg := k.c.Engine().Config()
-		out := map[string]engine.SetIssues{"": engine.CheckSets(cfg.GroupRules(""))}
-		for _, g := range cfg.RuleGroups {
-			out[g.ID] = engine.CheckSets(cfg.GroupRules(g.ID))
+		out := map[string]policy.SetIssues{"": policy.CheckSets(cfg.GroupRules(""))}
+		if cfg.Policy != nil {
+			for _, g := range cfg.Policy.Groups {
+				out[g.ID] = policy.CheckSets(cfg.GroupRules(g.ID))
+			}
 		}
 		writeJSON(w, out)
 	})

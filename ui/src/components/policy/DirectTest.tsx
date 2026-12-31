@@ -43,7 +43,8 @@ export function TestPanel({ policy, scope = '' }: { policy?: PolicyConfig | null
 
   const policyNames = new Map((policy?.policies || []).map((p) => [p.id, p.name]));
   const hopLabel = (h: Hop) => ruleLabel(t, h.path || [], !!h.otherwise, h.rule_name);
-  const reason = res?.reason === 'depth' || res?.reason === 'missing' ? t(`policy.reason.${res.reason}`) : '';
+  const unusable = res?.reason === 'unusable';
+  const reason = unusable ? t('flows.reason.unusable') : res?.reason === 'depth' || res?.reason === 'missing' ? t(`policy.reason.${res.reason}`) : '';
 
   return (
       <form className="ptest" onSubmit={run} data-testid="test-modal">
@@ -68,7 +69,7 @@ export function TestPanel({ policy, scope = '' }: { policy?: PolicyConfig | null
               {reason && <span className="muted">({reason})</span>}
             </div>
             <div className="ptest-chain">
-              {!res.chain?.length && <span className="muted">{t('policy.testNoPolicy')}</span>}
+              {!res.chain?.length && !unusable && <span className="muted">{t('policy.testNoPolicy')}</span>}
               {(res.chain || []).map((h, i) => (
                 <div key={i} className="ptest-hop">
                   <span className="ptest-depth">{h.depth}</span>

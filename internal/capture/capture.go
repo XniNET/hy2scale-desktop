@@ -98,7 +98,8 @@ type Cause struct {
 	Path string
 	Rule string // rule id ("" = a default end)
 	// Reason: the decision's reason (policy.ReasonRule, ReasonDefault,
-	// ReasonDepth, ReasonExit) or ReasonBudget / ReasonUnmodeled.
+	// ReasonDepth, ReasonExit, ReasonUnusable) or ReasonBudget /
+	// ReasonUnmodeled.
 	Reason string
 	// Full: this rule alone makes S the whole address space (it decides
 	// without looking at the destination address).
@@ -208,7 +209,8 @@ type Analyzer struct {
 }
 
 // New prepares an analysis of cfg for flows that start at start (the
-// client's own traffic starts at policy.Direct).
+// client's own traffic starts at policy.Direct). cfg is one rule group's
+// rules (policy.Config.Group); further groups in it are not looked at.
 func New(cfg *policy.Config, start policy.Start, opts Options) (*Analyzer, error) {
 	a := &Analyzer{prog: policy.Compile(cfg), start: start, opts: opts, notesOK: notesWork()}
 	col := newCollector()
@@ -374,12 +376,12 @@ func notesWork() bool {
 			leaf(policy.FieldDstGeo, "AA"), leaf(policy.FieldDstASN, "2"),
 			leaf(policy.FieldDstIP, "198.51.100.0/24"),
 		}}
-		cfg := &policy.Config{Policies: []policy.PolicySet{{ID: "p", Rules: []policy.Rule{
+		cfg := &policy.Config{Direct: "p", Policies: []policy.PolicySet{{ID: "p", Rules: []policy.Rule{
 			{ID: "r", Enabled: true, When: when, Then: policy.Terminal{Type: policy.TermDeny}}}}}}
 		c := &policy.Conn{SrcKind: policy.KindLocal, SrcIP: netip.MustParseAddr("192.0.2.1"), SrcPort: 1,
 			DstIP: netip.MustParseAddr("192.0.2.2"), DstPort: 1, Proto: "tcp",
 			GeoIP: func(netip.Addr) (string, uint) { return "ZZ", 1 }}
-		d := policy.Compile(cfg).Evaluate(context.Background(), c, policy.AtPolicy("p"))
+		d := policy.Compile(cfg).Evaluate(context.Background(), c, policy.Direct)
 		ok := d.Terminal.Type == policy.TermDefault
 		for _, f := range fieldNames {
 			if _, seen := d.Fields[f]; !seen {

@@ -1,6 +1,6 @@
 // Shapes of the daemon's control API (Go: internal/api, internal/client,
 // internal/engine, core/node) and of the app shell (internal/uiserver).
-import type { ConditionSet, PolicyConfig, PolicySet } from './policy';
+import type { PolicyConfig } from './policy';
 
 export type CaptureState = 'off' | 'connecting' | 'on' | 'error';
 
@@ -218,8 +218,6 @@ export interface Config {
   nested?: string[];
   disabled_paths?: string[];
   policy?: PolicyConfig | null;
-  /** the other rule groups (the root rules are the default one) */
-  rule_groups?: RuleGroup[];
   geoip?: string[];
   dns_upstreams?: string;
   /** dns.block_doh: refuse encrypted DNS to well-known resolvers (unset = on) */
@@ -245,19 +243,6 @@ export interface CaptureMode {
   lan?: 'direct' | 'exit';
   /** the rule group the rule mode uses; absent = the default group (the root rules) */
   group?: string;
-}
-
-/**
- * A rule group: its own condition and policy sets (they refer only to each
- * other) and its primary policy set (direct), as the root rules are the
- * default group.
- */
-export interface RuleGroup {
-  id: string;
-  name: string;
-  direct: string;
-  conditions: ConditionSet[];
-  policies: PolicySet[];
 }
 
 export interface ConfigDoc {

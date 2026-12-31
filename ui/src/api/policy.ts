@@ -48,7 +48,22 @@ export interface PolicyConfig {
   system: PolicySystem;
   conditions: ConditionSet[];
   policies: PolicySet[];
+  /** the other rule groups (the sets above are the default one) */
+  groups?: RuleGroup[];
   migrated_notice?: boolean;
+}
+
+/**
+ * A rule group: its own condition and policy sets (they refer only to each
+ * other) and its primary policy set (direct), as the policy's own sets are
+ * the default group.
+ */
+export interface RuleGroup {
+  id: string;
+  name: string;
+  direct: string;
+  conditions: ConditionSet[];
+  policies: PolicySet[];
 }
 
 export interface Avail { available: boolean; reason?: string }

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, FormGroup, Input, Modal, useToast } from '@hy2scale/ui';
-import type { RuleGroup } from '@/api';
+import type { RuleGroup } from '@/api/policy';
 import { ApiError } from '@/api';
 import { useDialogInit } from '@/hooks/useFormInit';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
-import { newGroupId } from './groups';
+import { groupsOf, newGroupId } from './groups';
+import { emptyPolicy } from './shared';
 
 /** Name a new rule group, or rename one. */
 export default function GroupModal({ open, onClose, animateFrom, editing, onDone }: {
@@ -24,15 +25,16 @@ export default function GroupModal({ open, onClose, animateFrom, editing, onDone
   const submit = async () => {
     const nm = name.trim();
     if (!nm) { setError(t('policy.nameRequired')); return; }
-    if ((data?.config.rule_groups ?? []).some((g) => g.name.trim() === nm && g.id !== editing?.id)) { setError(t('policy.nameTaken')); return; }
+    if (groupsOf(data?.config).some((g) => g.name.trim() === nm && g.id !== editing?.id)) { setError(t('policy.nameTaken')); return; }
     setSaving(true);
     const id = editing?.id ?? newGroupId();
     try {
       await save((c) => {
-        c.rule_groups ??= [];
-        const g = c.rule_groups.find((x) => x.id === id);
+        c.policy ??= emptyPolicy();
+        const groups = (c.policy.groups ??= []);
+        const g = groups.find((x) => x.id === id);
         if (g) g.name = nm;
-        else c.rule_groups.push({ id, name: nm, direct: '', conditions: [], policies: [] });
+        else groups.push({ id, name: nm, direct: '', conditions: [], policies: [] });
       });
       toast.success(t('policy.saved'));
       onDone?.(id);

@@ -7,7 +7,7 @@ import {
   TreeCell, TreeTable, toast, useConfirm, useModalState, useSelection, type TreeColumn, type TreeNode,
 } from '@hy2scale/ui';
 import type { ConditionSet, PolicySet } from '@/api/policy';
-import type { RuleGroup } from '@/api';
+import type { RuleGroup } from '@/api/policy';
 import { isSaveCancelled, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { ApiError, getGeoStatus } from '@/api';
 import { useMayLeave } from '@/hooks/useLeaveGuard';
@@ -22,7 +22,7 @@ import ResponsiveActions from '@/components/ResponsiveActions';
 import { RulesArt } from '@/components/guide/art';
 import { useRulesImportExport } from '@/components/policy/RulesImportExport';
 import { setRefs, type SetKind } from '@/components/policy/shared';
-import { currentGroup, issueText, keepPrimary, scopePolicy, scopeTarget, useRulesCheck, type Scope } from '@/components/policy/groups';
+import { currentGroup, groupsOf, issueText, keepPrimary, scopePolicy, scopeTarget, useRulesCheck, type Scope } from '@/components/policy/groups';
 import { AreaList, useLayout } from '@/shell/area';
 import { usePageActions } from '@/store/barActions';
 import { useListView } from '@/store/listView';
@@ -47,7 +47,7 @@ export default function RulesPage() {
   const { data } = useConfig();
   const cfg = data?.config;
   const policy = cfg?.policy ?? null;
-  const groups = useMemo(() => cfg?.rule_groups ?? [], [cfg]);
+  const groups = useMemo(() => groupsOf(cfg), [cfg]);
   const using = currentGroup(cfg);
   // sets that cannot be used (too deep, a cycle, using one), per group
   const check = useRulesCheck();
@@ -137,7 +137,7 @@ export default function RulesPage() {
           keepPrimary(p);
         }
         if (goneGroups.size) {
-          c.rule_groups = (c.rule_groups ?? []).filter((x) => !goneGroups.has(x.id));
+          if (c.policy) c.policy.groups = groupsOf(c).filter((x) => !goneGroups.has(x.id));
           // the rule mode goes back to the default group
           if (c.capture?.group && goneGroups.has(c.capture.group)) c.capture = { ...c.capture, group: undefined };
         }

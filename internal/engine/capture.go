@@ -26,7 +26,7 @@ type CaptureConfig struct {
 	Scope string   `yaml:"scope" json:"scope"`
 	Exit  []string `yaml:"exit,omitempty" json:"exit,omitempty"`
 	LAN   string   `yaml:"lan" json:"lan"`
-	// Group: the rule group the rule mode uses (Config.RuleGroups); "" =
+	// Group: the rule group the rule mode uses (Config.Policy.Groups); "" =
 	// the default group, the rules at the root (Config.Policy).
 	Group string `yaml:"group,omitempty" json:"group,omitempty"`
 }

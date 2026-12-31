@@ -54,6 +54,12 @@ type Options struct {
 	// PortmapDescription: this install's UPnP mappings' description
 	// (PortmapDescription; "" = core's default).
 	PortmapDescription string
+	// Gateway and Gateway6 give the default gateways port mapping asks,
+	// where the program cannot read the system's routes (Android); an IPv6
+	// link-local one needs its zone. nil: read from the system. The
+	// addresses of the host's interfaces have an entry of their own in
+	// core, for the whole process: punch.SetHostNetworks.
+	Gateway, Gateway6 func() (netip.Addr, error)
 	// HostValues gives a flow's values of a host field (FieldApp), asked
 	// only when a rule needs them (nil: none).
 	HostValues func(ctx context.Context, f Flow, field string) []string

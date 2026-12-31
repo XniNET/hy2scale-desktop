@@ -6,7 +6,7 @@ import { fmtBytes } from '@/hooks/useFormat';
 import { fmtClock, fmtDur } from '@/utils/time';
 import { copyToClipboard } from '@/utils/clipboard';
 import { IPFlag } from '@/components/geo/CountryFlag';
-import { UNUSABLE_SET, durSec, endMs, rulePos } from './flowUtils';
+import { durSec, endMs, rulePos } from './flowUtils';
 import { ProtoBadge } from './FlowCells';
 import AppIcon from './AppIcon';
 import { appName, appPathOf, partName } from './apps';
@@ -56,7 +56,7 @@ export default function FlowDetail({ open, onClose, animateFrom, flow: f, now }:
 
   // the rule: set › rule, with its place and why
   // (rejected because the rule group in use cannot take traffic: said so)
-  const unusable = f.policy === UNUSABLE_SET;
+  const unusable = f.reason === 'unusable';
   const set = unusable ? t('flows.reason.unusable') : f.policy_name || f.policy;
   // a rule without a name is shown by its position (#n below), not its id
   const rule = unusable ? '' : f.rule_name || (rulePos(f) ? '' : f.rule);

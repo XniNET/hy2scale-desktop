@@ -182,10 +182,14 @@ func (c *Config) UsesApp(value string) bool {
 		}
 		return false
 	}
-	if p := c.Policy; p != nil && inSets(p.Conditions, p.Policies) {
+	p := c.Policy
+	if p == nil {
+		return false
+	}
+	if inSets(p.Conditions, p.Policies) {
 		return true
 	}
-	for _, g := range c.RuleGroups {
+	for _, g := range p.Groups {
 		if inSets(g.Conditions, g.Policies) {
 			return true
 		}

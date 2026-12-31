@@ -345,23 +345,11 @@ func (e *Engine) ExplainTarget(ctx context.Context, network, host string, ip net
 // ExplainInGroup is ExplainTarget by one rule group's rules alone ("" =
 // the default group), whatever the mode in use. An unknown group: error.
 func (e *Engine) ExplainInGroup(ctx context.Context, group, network, host string, ip netip.Addr, port uint16) (policy.Decision, netip.Addr, error) {
-	cfg := e.cfg.Load()
-	p := cfg.Policy
-	if group != "" {
-		p = nil
-		for _, g := range cfg.RuleGroups {
-			if g.ID == group {
-				p = cfg.groupPolicy(g)
-			}
-		}
-		if p == nil {
-			return policy.Decision{}, netip.Addr{}, fmt.Errorf("no rule group %q", group)
-		}
+	p := e.cfg.Load().GroupRules(group)
+	if p == nil && group != "" {
+		return policy.Decision{}, netip.Addr{}, fmt.Errorf("no rule group %q", group)
 	}
-	if p == nil {
-		p = policy.NewConfig()
-	}
-	prog := policy.Compile(usablePolicy(p))
+	prog := policy.Compile(p)
 	return e.explainTarget(ctx, network, host, ip, port, func(ctx context.Context, c *policy.Conn) policy.Decision {
 		if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
 			return policy.Decision{Reason: reasonOverlay}

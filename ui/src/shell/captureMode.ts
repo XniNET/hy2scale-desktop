@@ -8,7 +8,7 @@ import { configKey, useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit/topology';
 import { useNetworks } from '@/hooks/useNetworks';
 import { memberExits } from '@/components/network/members';
-import { currentGroup, scopePolicy, useRulesCheck } from '@/components/policy/groups';
+import { currentGroup, groupsOf, scopePolicy, useRulesCheck } from '@/components/policy/groups';
 
 export type Mode = 'off' | 'rule' | 'global';
 // the rule mode's ways: members only, what the rules may match, everything
@@ -230,7 +230,7 @@ export function useCaptureMode() {
     // scope: the way as it works (the dynamic way taking over everything is the full one)
     mode: shown.mode, scope: effScope, lan: shown.lan, exit: shown.exit, modes, rules, exitable, running, paths,
     /** the rule group in use ('' = default) and the groups to choose from */
-    group: shown.group, groups: doc?.config.rule_groups ?? [],
+    group: shown.group, groups: groupsOf(doc?.config),
     /** the group shown cannot take traffic: in the rule mode every flow is rejected */
     unusable: !!check[shown.group]?.unusable,
     /** whether a group ('' = default) cannot take traffic */

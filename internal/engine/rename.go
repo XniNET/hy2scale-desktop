@@ -119,9 +119,9 @@ func (c *Config) RenameGateways(names map[string]string) (*Config, error) {
 	}
 	if next.Policy != nil {
 		ends(next.Policy.Policies)
-	}
-	for _, g := range next.RuleGroups {
-		ends(g.Policies)
+		for _, g := range next.Policy.Groups {
+			ends(g.Policies)
+		}
 	}
 	return next, nil
 }

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Badge, Tooltip } from '@hy2scale/ui';
 import type { FlowInfo } from '@/api';
-import { UNUSABLE_SET, ruleText } from './flowUtils';
+import { ruleText } from './flowUtils';
 import AppIcon from './AppIcon';
 import { appName, appPathOf, partName } from './apps';
 import { PublicIP } from '@/components/geo/CountryFlag';
@@ -74,7 +74,7 @@ export function RouteCell({ f }: { f: FlowInfo }) {
 export function RuleCell({ f }: { f: FlowInfo }) {
   const { t } = useTranslation();
   // rejected because the rule group in use cannot take traffic
-  if (f.policy === UNUSABLE_SET) return <span className="flow-unusable">{t('flows.reason.unusable')}</span>;
+  if (f.reason === 'unusable') return <span className="flow-unusable">{t('flows.reason.unusable')}</span>;
   if (f.reason === 'default') return <span>{t('flows.reason.default')}</span>;
   const text = ruleText(f);
   if (text) return <span>{text}</span>;

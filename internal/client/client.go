@@ -61,6 +61,9 @@ type Options struct {
 	// PortmapDescription: this install's UPnP mappings' description
 	// (engine.PortmapDescription).
 	PortmapDescription string
+	// Gateway and Gateway6 give the default gateways, where the program
+	// cannot read the system's routes (engine.Options).
+	Gateway, Gateway6 func() (netip.Addr, error)
 }
 
 // Client is one running client.
@@ -190,6 +193,8 @@ func New(cfg *engine.Config, opts Options) (*Client, error) {
 		Logf:      opts.Logf,
 
 		PortmapDescription: opts.PortmapDescription,
+		Gateway:            opts.Gateway,
+		Gateway6:           opts.Gateway6,
 		HostValues:         c.hostValues,
 		HereFamilies:       c.uplinkFamilies,
 	})
