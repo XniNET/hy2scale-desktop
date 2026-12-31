@@ -5,11 +5,7 @@
 /* the tiles: as many columns as the width allows (the first row on the first screen, the rest below) */
 .ov-tiles{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));overflow:hidden}
 .ov-page .hy-card{min-width:0;margin:0}
-.ov-hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .ov-page{--ov-gap:0px}
-/* Anchor the controls at their normal position in the 600px window.
-   Only window height changes the top spacing. Extra rows grow downwards. */
-.ov-hero{background:none;border:none;border-radius:0;box-shadow:none;justify-content:flex-start;padding-top:max(12px,calc(32px + (100dvh - 600px) * .42))}
 .win-content .ov-page .hy-card{margin:0;border:none;padding:var(--ov-pad,18px 22px)}
 .win-content .ov-main>.hy-card:not(:first-child){border-left:1px solid var(--border-light)}
 /* each tile draws its right and bottom line (the box clips them at its edges): right for any column count and a part-filled last row */
