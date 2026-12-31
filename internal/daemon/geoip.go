@@ -23,6 +23,7 @@ func (k *Control) openGeoStore() {
 		return
 	}
 	k.geo = geostore.New(filepath.Join(filepath.Dir(k.path), GeoDir))
+	k.geo.UserAgent = k.userAgent()
 	k.geo.Load()
 	if k.c != nil {
 		k.c.Engine().UseGeoSet(k.geo.Set())

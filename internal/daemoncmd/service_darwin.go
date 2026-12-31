@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/platform/darwin"
+	"github.com/xninet/hy2scale-desktop/internal/selfupdate"
 )
 
 // The daemon is a launchd LaunchDaemon (root). The user interface runs
@@ -166,7 +166,7 @@ func uninstall(uninstallOptions) error {
 		return err
 	}
 	os.Remove(plistPath)
-	os.RemoveAll(filepath.Join(installDir, daemon.UpdateDirName))
+	os.RemoveAll(filepath.Join(installDir, selfupdate.DirName))
 	return os.Remove(filepath.Join(installDir, "hy2scaled"))
 }
 

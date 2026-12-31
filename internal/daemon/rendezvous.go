@@ -66,7 +66,7 @@ func (k *Control) newPublicList(catalog *mesh.PublicCatalog) *publist.Updater {
 		local = filepath.Join(filepath.Dir(k.path), LocalListFile)
 	}
 	u := &publist.Updater{
-		UserAgent: "hy2scale-desktop/" + Version,
+		UserAgent: k.userAgent(),
 		Apply: func(l *publist.List) {
 			catalog.SetList(meshPublicList(l))
 			if k.geo != nil {

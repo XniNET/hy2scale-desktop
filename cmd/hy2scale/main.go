@@ -23,14 +23,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/xninet/hy2scale-desktop/internal/api"
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/ipc"
+	"github.com/xninet/hy2scale-desktop/internal/product"
 	"github.com/xninet/hy2scale-desktop/internal/uiserver"
 	"github.com/xninet/hy2scale-desktop/ui"
 )
 
 // Version of the app; set at build time (-ldflags -X main.Version=).
-var Version = daemon.Version
+var Version = product.Version
 
 func main() {
 	// a site's web view (Windows: a process of its own, webhelper_windows.go)

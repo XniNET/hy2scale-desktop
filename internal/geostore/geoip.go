@@ -81,6 +81,9 @@ type Status struct {
 
 // Store holds the databases of one directory.
 type Store struct {
+	// UserAgent of the downloads; set before Load.
+	UserAgent string
+
 	dir string
 	set *core.Set
 

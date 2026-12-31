@@ -15,6 +15,8 @@
 package daemoncmd
 
 import (
+	"github.com/xninet/hy2scale-desktop/internal/selfupdate"
+	"github.com/xninet/hy2scale-desktop/internal/product"
 	"context"
 	"encoding/json"
 	"flag"
@@ -194,14 +196,14 @@ func runContext(parent context.Context, ready func(), wrap func(http.Handler) ht
 			return fmt.Errorf("clean up stale capture guard: %w", err)
 		}
 	}
-	c, err := client.New(&f.Config, client.Options{Platform: plat, TunName: f.Tun.Name, MTU: f.Tun.MTU, OnLoss: f.Tun.OnLoss, Connect: f.Connect,
+	c, err := client.New(&f.Config, client.Options{Platform: plat, DefaultName: product.Name, TunName: f.Tun.Name, MTU: f.Tun.MTU, OnLoss: f.Tun.OnLoss, Connect: f.Connect,
 		PortmapDescription: engine.PortmapDescription(filepath.Dir(*cfgPath))})
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	k := daemon.New(c, *cfgPath, f, logs)
+	k := daemon.New(c, *cfgPath, f, logs, daemon.WithProduct(product.Name, product.Version), selfupdate.Extension(*cfgPath))
 	defer k.Close()
 	go k.Sample(ctx)
 	if *every > 0 || *statusFile != "" {
@@ -243,6 +245,6 @@ func runContext(parent context.Context, ready func(), wrap func(http.Handler) ht
 	if ready != nil {
 		ready()
 	}
-	log.Printf("hy2scaled %s: %d gateway(s), %d capture prefix(es), capture on: %v", daemon.Version, len(f.Gateways), len(c.Capture().Prefixes), f.Connect)
+	log.Printf("hy2scaled %s: %d gateway(s), %d capture prefix(es), capture on: %v", product.Version, len(f.Gateways), len(c.Capture().Prefixes), f.Connect)
 	return c.Run(ctx)
 }

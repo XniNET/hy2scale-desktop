@@ -441,7 +441,7 @@ func parseIPBody(body []byte) (netip.Addr, error) {
 // engine's direct resolver. Finding the device's own address is not
 // rendezvous: it runs whatever the public-services switch says.
 func (k *Control) newPublicIP() *PublicIP {
-	p := &PublicIP{UserAgent: "hy2scale-desktop/" + Version}
+	p := &PublicIP{UserAgent: k.userAgent()}
 	// members see this device's public addresses (core keeps only public
 	// unicast ones)
 	p.OnChange = func(v4, v6 netip.Addr) {

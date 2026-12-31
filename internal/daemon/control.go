@@ -34,13 +34,8 @@ import (
 	"github.com/xninet/hy2scale-desktop/internal/engine"
 	"github.com/xninet/hy2scale-desktop/internal/geostore"
 	"github.com/xninet/hy2scale-desktop/internal/overlay"
-	"github.com/xninet/hy2scale-desktop/internal/update"
 	"go.yaml.in/yaml/v3"
 )
-
-// Version of this client; set at build time
-// (-ldflags -X github.com/xninet/hy2scale-desktop/internal/daemon.Version=).
-var Version = "1.0.0-dev"
 
 // File is the configuration file.
 type File struct {
@@ -57,7 +52,8 @@ type File struct {
 	Overlay           overlay.Config           `yaml:"overlay,omitempty" json:"-"`
 	Rendezvous        mesh.PublicCatalogConfig `yaml:"rendezvous,omitempty" json:"-"`
 	RendezvousRouting []mesh.DHTNode           `yaml:"rendezvous_routing,omitempty" json:"-"`
-	Update            update.Settings          `yaml:"update,omitempty" json:"-"`
+	// Update: settings of the program's own updates (UpdateSettings).
+	Update yaml.Node `yaml:"update,omitempty" json:"-"`
 }
 
 // Load reads a configuration file and writes back startup migrations.
@@ -128,10 +124,13 @@ type Control struct {
 	rendezvous rendezvousControl
 	icons      appIcons
 	publicIP   *PublicIP
-	updates    *update.Keeper
 	geo        *geostore.Store // GeoIP databases (nil without a configuration directory)
 	canvasOnce sync.Once
 	canvases   *graphCanvases // the Nodes topology's custom canvases
+
+	product, version string // of the program (WithProduct)
+	attach           []func(*Control) Extension
+	extensions       []Extension
 
 	forwards forwardSet // ports opened through an exit (forward.go)
 
@@ -145,11 +144,11 @@ const historyMax = 300
 
 // New returns the control of client c, whose configuration f was read
 // from path; logs receives the daemon's log (NewLogBuf).
-func New(c *client.Client, path string, f *File, logs *LogBuf) *Control {
+func New(c *client.Client, path string, f *File, logs *LogBuf, opts ...Option) *Control {
 	if c != nil {
-		return NewWithOverlayRoom(c, path, f, logs, c.Engine().RoomProvider())
+		return NewWithOverlayRoom(c, path, f, logs, c.Engine().RoomProvider(), opts...)
 	}
-	return NewWithOverlayRoom(c, path, f, logs, nil)
+	return NewWithOverlayRoom(c, path, f, logs, nil, opts...)
 }
 
 // Sample computes traffic rates and reconciles overlay system state until ctx ends.
@@ -159,7 +158,9 @@ func (k *Control) Sample(ctx context.Context) {
 	if k.publicIP != nil {
 		go k.publicIP.Run(ctx)
 	}
-	go k.updates.Run(ctx)
+	for _, x := range k.extensions {
+		go x.Run(ctx)
+	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	prev := k.c.Traffic()
@@ -199,7 +200,7 @@ func (k *Control) saveMinutes() {
 
 // Status is the daemon's state.
 func (k *Control) Status() api.Status {
-	s := api.Status{Version: Version, CoreVersion: engine.CoreVersion, Started: k.started,
+	s := api.Status{Version: k.version, CoreVersion: engine.CoreVersion, Started: k.started,
 		State: k.c.State(), Gateways: nonNil(k.c.Engine().Gateways()), Reconcile: k.c.Stats()}
 	s.Name = k.c.Engine().Config().Name
 	s.ConfigRevision = k.configRevision()
@@ -326,7 +327,7 @@ func (k *Control) memberPaths() []api.MemberPathStatus {
 
 func (k *Control) system() api.System {
 	host, _ := os.Hostname()
-	s := api.System{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: Version, CoreVersion: engine.CoreVersion,
+	s := api.System{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: k.version, CoreVersion: engine.CoreVersion,
 		Hostname: host, Instance: k.c.Engine().Config().Instance, Tun: k.c.TunName(), ConfigPath: k.path,
 		BlockOtherDNS: k.c.Platform().Capabilities().BlockOtherDNS}
 	if u, err := k.c.Platform().Uplink(); err == nil {
@@ -897,7 +898,9 @@ func (k *Control) Handler() http.Handler {
 	k.geoRoutes(mux)
 	k.graphCanvasRoutes(mux)
 	k.rendezvousRoutes(mux)
-	k.updateRoutes(mux)
+	for _, x := range k.extensions {
+		x.Routes(mux)
+	}
 	return mux
 }
 

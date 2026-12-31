@@ -46,8 +46,12 @@ func overlayOnline(cfg overlay.Config, offline bool) overlay.Config {
 
 // NewWithOverlayRoom attaches a room implementation to the daemon control.
 // A nil room starts the manager without a node transport.
-func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf, room overlay.Room) *Control {
-	k := &Control{c: c, path: path, file: file, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16)}
+func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf, room overlay.Room, opts ...Option) *Control {
+	k := &Control{c: c, path: path, file: file, logs: logs, started: time.Now(), eventSlots: make(chan struct{}, 16),
+		product: "hy2scale", version: "dev"}
+	for _, opt := range opts {
+		opt(k)
+	}
 	k.minutes = OpenTrafficMinutes(besideConfig(path, TrafficFile))
 	k.openGeoStore() // before the public-services list is restored: it supplies the sources
 	manager := overlay.NewManager(room, k.saveOverlayMembers)
@@ -67,7 +71,6 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 	mesh.SetPublicResolver(mesh.DoHResolver())
 	manager.SetPublicRendezvous(k.RendezvousCatalog(), NewPublicRendezvousLane, k.dhtOptions())
 	k.publicIP = k.newPublicIP() // after the catalog: the list is restored
-	k.updates = k.newUpdates()
 	k.startGeoStore()
 	// the main switch covers the member networks (without a client there
 	// is no switch)
@@ -96,6 +99,9 @@ func NewWithOverlayRoom(c *client.Client, path string, file *File, logs *LogBuf,
 		if err := k.refreshOverlaySystemLocked(true); err != nil {
 			log.Printf("[overlay] startup system setup: %v", err)
 		}
+	}
+	for _, attach := range k.attach {
+		k.extensions = append(k.extensions, attach(k))
 	}
 	return k
 }
@@ -253,8 +259,8 @@ type patchNetwork struct {
 	AllowExit *bool   `json:"allow_exit"`
 	// AllowExitLAN: as an exit, members may also reach this host's own
 	// networks (its LAN, its addresses)
-	AllowExitLAN *bool           `json:"allow_exit_lan"`
-	AllowRelay   *bool           `json:"allow_relay"`
+	AllowExitLAN *bool `json:"allow_exit_lan"`
+	AllowRelay   *bool `json:"allow_relay"`
 	// DiscoveryOff: no mDNS, SSDP or subnet broadcasts to and from members
 	DiscoveryOff *bool           `json:"discovery_off"`
 	DERP         json.RawMessage `json:"derp"`

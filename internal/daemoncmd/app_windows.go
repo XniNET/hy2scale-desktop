@@ -16,7 +16,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
+	"github.com/xninet/hy2scale-desktop/internal/product"
 	"github.com/xninet/hy2scale-desktop/internal/uninstaller"
 )
 
@@ -75,7 +75,7 @@ func installApp() error {
 	defer key.Close()
 	return errors.Join(
 		key.SetStringValue("DisplayName", appName),
-		key.SetStringValue("DisplayVersion", daemon.Version),
+		key.SetStringValue("DisplayVersion", product.Version),
 		key.SetStringValue("Publisher", "XniNET"),
 		key.SetStringValue("DisplayIcon", paths.bin),
 		key.SetStringValue("InstallLocation", paths.binDir),

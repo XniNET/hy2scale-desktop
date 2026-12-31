@@ -3,6 +3,8 @@
 package daemoncmd
 
 import (
+	"github.com/xninet/hy2scale-desktop/internal/selfupdate"
+	"github.com/xninet/hy2scale-desktop/internal/product"
 	"bytes"
 	"errors"
 	"fmt"
@@ -13,7 +15,6 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/update"
 )
 
@@ -39,7 +40,7 @@ func applyUpdate(bundle string, operators []string) error {
 	if err != nil {
 		return err
 	}
-	_, image, err := update.Ready(filepath.Join(installDir, daemon.UpdateDirName), daemon.Version)
+	_, image, err := update.Ready(filepath.Join(installDir, selfupdate.DirName), product.Version)
 	if err != nil {
 		return err
 	}

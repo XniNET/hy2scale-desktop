@@ -8,6 +8,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -54,6 +55,8 @@ type Options struct {
 	// PortmapDescription: this install's UPnP mappings' description
 	// (PortmapDescription; "" = core's default).
 	PortmapDescription string
+	// DefaultName is this device's name where the configuration has none.
+	DefaultName string
 	// Gateway and Gateway6 give the default gateways port mapping asks,
 	// where the program cannot read the system's routes (Android); an IPv6
 	// link-local one needs its zone. nil: read from the system. The
@@ -182,7 +185,7 @@ func New(cfg *Config, opts Options) (*Engine, error) {
 	e.cfg.Store(cfg)
 	name := cfg.Name
 	if name == "" {
-		name = "hy2scale-desktop"
+		name = cmp.Or(opts.DefaultName, "hy2scale")
 	}
 	// A terminal client: no node id (the gateway leaves it out of what it
 	// reports); the instance id comes from core per process.

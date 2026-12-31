@@ -68,9 +68,6 @@ type AutoStatus struct {
 	Reason     string `json:"reason"` // no_list | ""
 }
 
-// UserAgent of the downloads.
-var UserAgent = "hy2scale-desktop"
-
 // Timing of the checks.
 const (
 	FileTimeout   = 10 * time.Minute // one download
@@ -426,7 +423,9 @@ func (s *Store) fetch(ctx context.Context, url, kind, source string) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	req.Header.Set("User-Agent", UserAgent)
+	if s.UserAgent != "" {
+		req.Header.Set("User-Agent", s.UserAgent)
+	}
 	if fm := s.fileMeta(kind); fm != nil && fm.Source == source && fm.URL == url && s.loaded(kind) {
 		if fm.ETag != "" {
 			req.Header.Set("If-None-Match", fm.ETag)
