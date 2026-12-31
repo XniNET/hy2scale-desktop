@@ -82,7 +82,7 @@ export function ModeButton() {
   const Icon = c.mode === 'global' ? IconGlobe : c.mode === 'rule' ? (c.members ? IconUsers : IconSplit) : IconPower;
   return (
     <HoverCard className="mode-card" side="right" content={<ModePanel c={c} />}>
-      <button type="button" className={clsx('mode-orb', c.mode, c.busy && 'busy')} disabled={c.busy} onClick={c.toggle}
+      <button type="button" className={clsx('mode-orb', c.mode, c.mode === 'rule' && c.unusable && 'bad', c.busy && 'busy')} disabled={c.busy} onClick={c.toggle}
         aria-label={t(modeKey(c.mode, c.rules, c.scope))} data-testid="mode-orb">
         <Icon size={17} />
       </button>

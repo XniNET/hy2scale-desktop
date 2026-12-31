@@ -162,6 +162,7 @@
 .mode-orb:disabled{opacity:.7;cursor:default}
 .mode-orb.off{background:var(--text-muted)}
 .mode-orb.rule{background:var(--green)}
+.mode-orb.rule.bad{background:var(--red)}
 .mode-orb.global{background:var(--primary)}
 .mode-row{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-radius:var(--radius-sm);color:var(--text-secondary);cursor:pointer}
 .mode-row>svg{margin-top:2px;flex-shrink:0}
