@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -39,7 +40,9 @@ func pathValue(v string) bool { return strings.ContainsAny(v, `/\`) }
 
 // foldApp: the comparable form of an app value or a program's name or
 // path (lower case, forward slashes).
-func foldApp(s string) string { return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), `\`, "/")) }
+func foldApp(s string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), `\`, "/"))
+}
 
 func checkApp(v string) error {
 	if strings.TrimSpace(v) == "" {
@@ -51,8 +54,12 @@ func checkApp(v string) error {
 	return nil
 }
 
-// trimApp drops the executable or bundle extension of a name.
+// trimApp drops the executable or bundle extension of a name. A phone's apps
+// have none: ".app" there is the end of a package name.
 func trimApp(s string) string {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return s
+	}
 	for _, ext := range []string{".exe", ".app"} {
 		if strings.HasSuffix(s, ext) && len(s) > len(ext) {
 			return s[:len(s)-len(ext)]
