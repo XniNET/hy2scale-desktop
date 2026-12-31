@@ -287,8 +287,19 @@ func publishFile(dst string, r io.Reader, replace bool, acl string) error {
 	if replace {
 		flags = windows.MOVEFILE_REPLACE_EXISTING
 	}
-	return windows.MoveFileEx(from, to, flags)
+	// The file may be in use a little longer: the service counts as stopped
+	// before its process has gone, and a scanner may be reading the program.
+	for deadline := time.Now().Add(fileInUse); ; time.Sleep(servicePoll) {
+		err := windows.MoveFileEx(from, to, flags)
+		if !replace || !errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
+			time.Now().After(deadline) {
+			return err
+		}
+	}
 }
+
+// fileInUse bounds the wait for a file that is to be replaced.
+const fileInUse = 20 * time.Second
 
 // checkOperator: a Windows SID.
 func checkOperator(id string) error {
@@ -860,7 +871,8 @@ func upgrade(manager *mgr.Mgr, operators []string) error {
 	stopAppInstances(paths.bin)
 	progress("copy")
 	if _, err := putProgram(paths, self, true); err != nil {
-		return err
+		// the installed program is still there: it goes on
+		return errors.Join(err, startWait(service))
 	}
 	if err := writeOperators(paths, operators); err != nil {
 		return fmt.Errorf("operators: %w", err)
