@@ -8,16 +8,32 @@ import { parseHy2Url, type ParsedHy2 } from './parseHy2Url';
  *
  *   hy2scale://<base64url(JSON)>#<name>
  *
+ * A node also makes access links for its users (v 2, kind "user"), with a
+ * user's own password and, where the node can be met over public services,
+ * the contact for that; such a link may have no address at all.
+ *
  * Imports also take hysteria2:// / hy2:// links (single address, no punch).
  */
 
+/** What a node is met with over public services (proto.PunchContact); kept as it is. */
+export interface PunchContact {
+  v: number;
+  key: string;
+  secret: string;
+  cert?: string;
+  relays?: string[];
+}
+
 export interface ScaleLink {
-  v: 1;
+  v: 1 | 2;
   name: string;
   addrs: string[];
   password: string;
   sni?: string;
   insecure?: boolean;
+  /** SHA-256 (hex) of the node's certificate, checked also when insecure. */
+  cert?: string;
+  contact?: PunchContact;
   /** Nodes this one is connected to and that may carry punch signalling. */
   punch?: { via: string[] };
 }
@@ -40,10 +56,25 @@ const unb64url = (s: string) => {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 };
 
+/** A certificate's SHA-256 as written ("AB:CD:…" too) in lower-case hex; null when it is none. */
+export function certHash(s: string): string | null {
+  const hex = s.replace(/[:\s]/g, '').toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : null;
+}
+
+function parseContact(c: any): PunchContact | undefined {
+  if (!c || typeof c !== 'object' || c.v !== 1 || typeof c.key !== 'string' || typeof c.secret !== 'string') return undefined;
+  const out: PunchContact = { v: 1, key: c.key, secret: c.secret };
+  if (typeof c.cert === 'string') out.cert = c.cert;
+  if (Array.isArray(c.relays)) out.relays = c.relays.filter((x: unknown): x is string => typeof x === 'string');
+  return out;
+}
+
 export function buildScaleLink(l: Omit<ScaleLink, 'v'>): string {
   const body: ScaleLink = { v: 1, name: l.name, addrs: l.addrs, password: l.password };
   if (l.sni) body.sni = l.sni;
   if (l.insecure) body.insecure = true;
+  if (l.cert) body.cert = l.cert;
   if (l.punch?.via.length) body.punch = { via: l.punch.via };
   return `${PREFIX}${b64url(JSON.stringify(body))}#${encodeURIComponent(l.name)}`;
 }
@@ -53,14 +84,21 @@ function parseScaleLink(raw: string): ScaleLink | null {
   if (!body) return null;
   let o: any;
   try { o = JSON.parse(unb64url(body)); } catch { return null; }
-  if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.name !== 'string' || !o.name.trim()) return null;
+  if (!o || typeof o !== 'object' || !(o.v === 1 || (o.v === 2 && o.kind === 'user')) || typeof o.name !== 'string' || !o.name.trim()) return null;
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []);
-  const link: ScaleLink = { v: 1, name: o.name.trim(), addrs: strs(o.addrs), password: typeof o.password === 'string' ? o.password : '' };
+  const link: ScaleLink = { v: o.v, name: o.name.trim(), addrs: strs(o.addrs), password: typeof o.password === 'string' ? o.password : '' };
   if (typeof o.sni === 'string' && o.sni) link.sni = o.sni;
   if (o.insecure === true) link.insecure = true;
+  if (typeof o.cert === 'string' && o.cert) {
+    const cert = certHash(o.cert);
+    if (!cert) return null; // never less checked than the link says
+    link.cert = cert;
+  }
+  const contact = parseContact(o.contact);
+  if (contact) link.contact = contact;
   const via = strs(o.punch?.via);
   if (via.length) link.punch = { via };
-  if (!link.addrs.length && !link.punch) return null;
+  if (!link.addrs.length && !link.punch && !link.contact) return null;
   return link;
 }
 

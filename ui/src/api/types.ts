@@ -1,6 +1,7 @@
 // Shapes of the daemon's control API (Go: internal/api, internal/client,
 // internal/engine, core/node) and of the app shell (internal/uiserver).
 import type { PolicyConfig } from './policy';
+import type { PunchContact } from '@/utils/nodeLink';
 
 export type CaptureState = 'off' | 'connecting' | 'on' | 'error';
 
@@ -82,6 +83,10 @@ export interface GatewayStatus {
   phase: 'connecting' | 'connected' | 'retrying' | 'disabled' | 'unsupported';
   retry_at?: string;
   punched?: boolean;
+  /** that path was signalled over public services */
+  public?: boolean;
+  /** the gateway can be met over public services */
+  contact?: boolean;
   /** how this device sends on the connection: "bbr", "bbr (<profile>)", "brutal <n> Mbps" */
   send?: string;
   /** round trip per configured address (ms; -1 = down) */
@@ -198,6 +203,10 @@ export interface Gateway {
   sni?: string;
   insecure?: boolean;
   ca?: string;
+  /** SHA-256 (hex) of the only certificate taken */
+  cert?: string;
+  /** from an access link, handed in once: never told again (GatewayStatus.contact) */
+  contact?: PunchContact;
   /** Brutal rates (bytes/s) of this device's upload / download; unset = BBR for that direction */
   max_tx?: number;
   max_rx?: number;

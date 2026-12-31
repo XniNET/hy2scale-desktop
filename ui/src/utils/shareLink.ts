@@ -17,6 +17,8 @@ export interface ShareSource {
   password: string;
   sni?: string;
   insecure?: boolean;
+  /** SHA-256 (hex) of the only certificate taken */
+  cert?: string;
   /** Salamander password: only a Hysteria 2 link has a field for it */
   obfs?: string;
 }
@@ -46,7 +48,7 @@ export function shareFormats(s: ShareSource): ShareFormat[] {
 export function scaleLinkOf(s: ShareSource, addrs: string[], via: string[]): string {
   if (!addrs.length && !via.length) return '';
   return buildScaleLink({
-    name: s.name, addrs, password: s.password, sni: s.sni, insecure: s.insecure,
+    name: s.name, addrs, password: s.password, sni: s.sni, insecure: s.insecure, cert: s.cert,
     punch: via.length ? { via } : undefined,
   });
 }
@@ -66,6 +68,7 @@ export function hy2LinkOf(s: ShareSource, addr: string): string {
   if (first !== ports) q.set('mport', ports);
   if (s.sni) q.set('sni', s.sni);
   if (s.insecure) q.set('insecure', '1');
+  if (s.cert) q.set('pinSHA256', s.cert);
   if (s.obfs) { q.set('obfs', 'salamander'); q.set('obfs-password', s.obfs); }
   // a space as %20: not every app reads '+' as one
   const query = q.toString().replace(/\+/g, '%20');

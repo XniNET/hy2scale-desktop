@@ -45,5 +45,7 @@
   "share.secret": "The link holds the password",
   "share.noCa": "CA certificate not included",
   "share.via": "Punched, through {{name}}",
-  "share.none": "Choose an address or punching"
+  "share.none": "Choose an address or punching",
+  "gateways.cert": "Certificate SHA-256",
+  "gateways.certBad": "A certificate SHA-256 has 64 hex digits."
 }

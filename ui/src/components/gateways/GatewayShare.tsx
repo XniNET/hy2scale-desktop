@@ -11,7 +11,7 @@ import { pathRoot, type GatewayRow } from './rows';
 export function shareSource(cfg: Gateway, name = cfg.name): ShareSource {
   return {
     name, addrs: cfg.addrs ?? [], via: viaOf(cfg.punch?.signal), password: cfg.password,
-    sni: cfg.sni || undefined, insecure: cfg.insecure || undefined, obfs: cfg.obfs || undefined,
+    sni: cfg.sni || undefined, insecure: cfg.insecure || undefined, cert: cfg.cert || undefined, obfs: cfg.obfs || undefined,
   };
 }
 

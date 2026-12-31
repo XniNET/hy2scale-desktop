@@ -45,5 +45,7 @@
   "share.secret": "链接含密码",
   "share.noCa": "不含 CA 证书",
   "share.via": "打洞，经 {{name}}",
-  "share.none": "请选择地址或打洞"
+  "share.none": "请选择地址或打洞",
+  "gateways.cert": "证书 SHA-256",
+  "gateways.certBad": "证书 SHA-256 应为 64 位十六进制。"
 }

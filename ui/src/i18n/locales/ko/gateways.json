@@ -45,5 +45,7 @@
   "share.secret": "링크에 비밀번호가 들어 있습니다",
   "share.noCa": "CA 인증서는 포함되지 않습니다",
   "share.via": "홀 펀칭, {{name}} 경유",
-  "share.none": "주소 또는 홀 펀칭을 선택하세요"
+  "share.none": "주소 또는 홀 펀칭을 선택하세요",
+  "gateways.cert": "인증서 SHA-256",
+  "gateways.certBad": "인증서 SHA-256은 16진수 64자리입니다."
 }

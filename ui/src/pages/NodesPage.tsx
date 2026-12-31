@@ -239,7 +239,7 @@ export default function NodesPage() {
           <span className="hy-tree-toggle hy-tree-toggle-disabled" aria-hidden="true">{chevron(true)}</span>
         );
         const sub = n.gw
-          ? (n.connected ? (g?.addr || null) : (n.gw.cfg.disabled ? null : lastError(n.gw) || n.gw.cfg.addrs[0] || null))
+          ? (n.connected ? (g?.addr || null) : (n.gw.cfg.disabled ? null : lastError(n.gw) || n.gw.cfg.addrs?.[0] || null))
           : n.via ? t('nodes.via', { name: n.via }) : null;
         return (
           <TreeCell meta={meta}>

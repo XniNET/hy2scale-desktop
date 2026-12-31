@@ -9,6 +9,7 @@ import { useLive } from '@/store/live';
 import { useConfig, useSaveConfig } from '@/hooks/useConfig';
 import { useDialogInit } from '@/hooks/useFormInit';
 import { treePaths } from '@/components/nodes/model';
+import { certHash } from '@/utils/nodeLink';
 import { OrderedList, toListItems, fromListItems, type ListItem } from './OrderedList';
 import { findGateway, nameIsValid, renamePaths, rulesReference, standInName } from './rows';
 
@@ -96,6 +97,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
   const [sni, setSni] = useState('');
   const [insecure, setInsecure] = useState(true);
   const [ca, setCa] = useState('');
+  const [cert, setCert] = useState('');
   const [advanced, setAdvanced] = useState(false);
   // Brutal: on = fixed upload / download rates; an empty one = BBR there
   const [brutal, setBrutal] = useState(false);
@@ -124,11 +126,12 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     // certificates); a link says what it wants
     setInsecure(editing || prefill ? !!g.insecure : true);
     setCa(g.ca ?? '');
+    setCert(g.cert ?? '');
     setBrutal(!!(g.max_tx || g.max_rx));
     setMaxTx(toMbps(g.max_tx));
     setMaxRx(toMbps(g.max_rx));
     setBbrProfile(g.bbr_profile || '');
-    setAdvanced(!!(g.sni || g.ca || g.max_tx || g.max_rx || g.bbr_profile || g.obfs));
+    setAdvanced(!!(g.sni || g.ca || g.cert || g.max_tx || g.max_rx || g.bbr_profile || g.obfs));
   });
 
   // The entry as it is now: the service renames it to the node's own name
@@ -147,11 +150,13 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
   const manualBlank = addrItems.every((r) => !r.host.trim() && !r.port.trim());
   const signals = fromListItems(signal);
   const punchSet = signals.length > 0;
+  // met over public services: no address needed
+  const contact = !!prefill?.contact || !!st?.contact;
 
   const validateAddrs = (): string[] | null => {
     setAddrError('');
     if (manualBlank) {
-      if (punchSet) return [];
+      if (punchSet || contact) return [];
       setAddrTab('manual');
       setAddrError(t('gateways.needAddress'));
       return null;
@@ -189,7 +194,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     const addrs = validateAddrs();
     if (!addrs) return;
     const finalName = (keep ? (current ?? editing)?.name : typed)
-      || standInName(punchSet && !addrs.length ? signals[0].split('/').pop() || '' : addrs[0], others);
+      || standInName(punchSet && !addrs.length ? signals[0].split('/').pop() || '' : addrs[0] ?? '', others);
     if (punchSet) {
       const ends = new Set([finalName, actual].filter(Boolean));
       const bad = signals.find((p) => !ends.has(p.split('/').pop() || ''));
@@ -202,6 +207,8 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
     if (!password.trim()) { toast.error(t('nodes.passRequired')); return; }
     const obfsValue = punchSet ? '' : obfs.trim();
     if (obfsValue && new TextEncoder().encode(obfsValue).length < 4) { setAdvanced(true); toast.error(t('gateways.obfsShort')); return; }
+    const pin = cert.trim() ? certHash(cert) : undefined;
+    if (pin === null) { setAdvanced(true); toast.error(t('gateways.certBad')); return; }
     const tx = brutal ? toBytes(maxTx) : undefined;
 
     const entry: Gateway = {
@@ -218,6 +225,8 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
       sni: sni.trim() || undefined,
       insecure: insecure || undefined,
       ca: ca.trim() || undefined,
+      cert: pin,
+      contact: editing ? undefined : prefill?.contact,
       max_tx: tx,
       max_rx: brutal ? toBytes(maxRx) : undefined,
       // BBR sends the upload only where no Brutal rate is set
@@ -326,6 +335,7 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
                 )}
               />
             )}
+            {contact && <Hint className="hint-gap"><span data-testid="gateway-public-way">{t('punch.route')} · {t('settings.public')}</span></Hint>}
           </>
         </FormGroup>
 
@@ -391,6 +401,9 @@ export default function GatewayModal({ open, onClose, animateFrom, editing, pref
               </div>
             </FormGroup>
           </FormGrid>
+          <FormGroup label={t('gateways.cert')}>
+            <Input value={cert} onChange={(e) => setCert(e.target.value)} className="mono" spellCheck={false} data-testid="gateway-cert" />
+          </FormGroup>
           <FormGroup label={t('nodes.caCert')}>
             <Textarea value={ca} onChange={(e) => setCa(e.target.value)} rows={3} monospace placeholder="-----BEGIN CERTIFICATE-----" />
           </FormGroup>

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Button, Textarea, FormGroup, FormStack, Hint, KeyValueList, KeyValue } from '@hy2scale/ui';
 import type { Gateway } from '@/api';
 import { useLive } from '@/store/live';
-import { joinAddr, parseNodeLink, punchSignalPaths, type ParsedLink } from '@/utils/nodeLink';
+import { certHash, joinAddr, parseNodeLink, punchSignalPaths, type ParsedLink } from '@/utils/nodeLink';
 import { treePaths } from '@/components/nodes/model';
 
 interface Props {
@@ -46,11 +46,12 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
       // what a gateway entry has no field for
       const ignored = [...h.unsupportedNotes];
       if (h.fastOpen) ignored.push('fastopen');
-      if (h.pinSHA256) ignored.push('pinSHA256');
+      const cert = h.pinSHA256 ? certHash(h.pinSHA256) : null;
+      if (h.pinSHA256 && !cert) ignored.push('pinSHA256');
       return {
         kind: 'hy2', punchUnreachable: false, ignored,
         entry: {
-          name: cleanName(h.name) || cleanName(h.host.replace(/^\[|\]$/g, '')), addrs: [addr], password: h.password, sni: h.sni || undefined, insecure: h.insecure || undefined,
+          name: cleanName(h.name) || cleanName(h.host.replace(/^\[|\]$/g, '')), addrs: [addr], password: h.password, sni: h.sni || undefined, insecure: h.insecure || undefined, cert: cert || undefined,
           obfs: h.obfs,
           max_tx: h.upMbps ? Math.round(h.upMbps * 125000) : undefined,
           max_rx: h.downMbps ? Math.round(h.downMbps * 125000) : undefined,
@@ -59,12 +60,12 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
     }
     const l = p.link;
     const signal = l.punch ? punchSignalPaths(l.name, l.punch.via, paths) : [];
-    const entry: Plan['entry'] = { name: cleanName(l.name), addrs: l.addrs, password: l.password, sni: l.sni || undefined, insecure: l.insecure || undefined };
+    const entry: Plan['entry'] = { name: cleanName(l.name), addrs: l.addrs, password: l.password, sni: l.sni || undefined, insecure: l.insecure || undefined, cert: l.cert, contact: l.contact };
     if (signal.length) entry.punch = { signal };
-    return { kind: 'hy2scale', entry, punchUnreachable: !!l.punch && !signal.length, ignored: [] };
+    return { kind: 'hy2scale', entry, punchUnreachable: !!l.punch && !signal.length && !l.contact, ignored: [] };
   }, [url, paths]);
 
-  const usable = !!plan && (plan.entry.addrs.length > 0 || !!plan.entry.punch);
+  const usable = !!plan && (plan.entry.addrs.length > 0 || !!plan.entry.punch || !!plan.entry.contact);
   const e = plan?.entry;
 
   return (
@@ -114,9 +115,11 @@ export default function GatewayImportModal({ open, onClose, animateFrom, onImpor
               <KeyValue label={t('nodes.password')} mono>{e.password ? mask(e.password) : '—'}</KeyValue>
               {e.obfs && <KeyValue label={t('gateways.obfs')} mono>{mask(e.obfs)}</KeyValue>}
               {e.sni && <KeyValue label={t('nodes.sni')} mono>{e.sni}</KeyValue>}
-              <KeyValue label={t('nodes.skipVerify')}>{e.insecure ? '✓' : '—'}</KeyValue>
+              {e.cert ? <KeyValue label={t('gateways.cert')} mono>{e.cert.slice(0, 16)}…</KeyValue>
+                : <KeyValue label={t('nodes.skipVerify')}>{e.insecure ? '✓' : '—'}</KeyValue>}
               {e.max_tx !== undefined && <KeyValue label={t('nodes.upload')}>{`${Math.round(e.max_tx / 125000)} Mbps`}</KeyValue>}
               {e.max_rx !== undefined && <KeyValue label={t('nodes.download')}>{`${Math.round(e.max_rx / 125000)} Mbps`}</KeyValue>}
+              {e.contact && <KeyValue label={t('settings.public')}>✓</KeyValue>}
               {e.punch && <KeyValue label={t('nodes.addrPunch')} mono>{e.punch.signal.join(', ')}</KeyValue>}
             </KeyValueList>
             {plan.punchUnreachable && <Hint className="hint-gap">{t('nodes.importPunchUnreachable')}</Hint>}

@@ -109,7 +109,7 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
           </div>
         </section>
 
-        {addrs.length > 0 && (
+        {(addrs.length > 0 || (cfg.punch?.signal ?? []).length > 0 || st?.contact) && (
           <section className="fd-sec">
             <div className="fd-label">{t('nodes.addresses')}</div>
             <div className="nd-list">
@@ -128,6 +128,12 @@ export default function GatewayDetailModal({ open, onClose, animateFrom, row, on
               {(cfg.punch?.signal ?? []).map((s) => (
                 <span key={`p:${s}`} className="nd-val"><span className="nd-dot-none" /><span className="nd-note">{t('punch.route')}</span><span className="mono">{s}</span></span>
               ))}
+              {st?.contact && (
+                <span className={clsx('nd-val', up && st.public && 'used')} data-testid="gateway-public-way">
+                  <span className={up && st.public ? 'net-dot on' : 'nd-dot-none'} />
+                  <span className="nd-note">{t('punch.route')}</span>{t('settings.public')}
+                </span>
+              )}
             </div>
           </section>
         )}
