@@ -9,6 +9,7 @@ import TrafficCard from '@/components/overview/TrafficCard';
 import { useNavigate } from 'react-router-dom';
 import { IconDownload } from '@hy2scale/ui';
 import RivalBanner from '@/components/overview/RivalBanner';
+import ExitDownBanner from '@/components/overview/ExitDownBanner';
 import UpdateBanner from '@/components/overview/UpdateBanner';
 import PortableBanner, { INSTALL_PATH, usePortable } from '@/components/overview/PortableBanner';
 import { usePageActions } from '@/store/barActions';
@@ -94,6 +95,7 @@ export default function OverviewPage() {
       <UpdateBanner />
       <PortableBanner />
       <RivalBanner />
+      <ExitDownBanner />
       <div className="ov-main">
         <Hero />
         <TrafficCard />

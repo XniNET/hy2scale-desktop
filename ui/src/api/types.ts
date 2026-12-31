@@ -37,6 +37,8 @@ export interface CaptureSummary {
   guard_installed?: boolean;
   /** another program's tunnel that also takes all traffic (its interface) */
   rival?: string;
+  /** while capture is on: exits that do not answer the flows sent to them */
+  exits_down?: { paths: string[]; since: string; error: string }[];
   full_by?: Cause[];
   /** the rules that make the dynamic way take over everything, whatever way is chosen */
   dynamic_full_by?: Cause[];

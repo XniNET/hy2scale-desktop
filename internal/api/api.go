@@ -86,6 +86,10 @@ type CaptureSummary struct {
 	// Rival: while capture is on, the tunnel interface of another program
 	// that also takes all traffic ("" when there is none).
 	Rival string `json:"rival,omitempty"`
+	// ExitsDown: while capture is on, the exits flows are sent to that do
+	// not answer (told by the flows, not by the node tree, which lists a
+	// node as long as another path to it works).
+	ExitsDown []engine.ExitDown `json:"exits_down,omitempty"`
 	// FullBy: the rules that capture a whole family.
 	FullBy []Cause `json:"full_by,omitempty"`
 	// DynamicFullBy: the rules that make the rule mode's dynamic way take

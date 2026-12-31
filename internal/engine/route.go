@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/FrankoonG/hy2scale/core/exit"
 	"github.com/FrankoonG/hy2scale/core/msess"
@@ -166,6 +167,8 @@ func (e *Engine) DialTCP(ctx context.Context, f Flow, client net.Conn) (up net.C
 	c := e.conn(f)
 	dst := f.Dst.String()
 	cfg := e.cfg.Load()
+	start := time.Now()
+	defer func() { e.health.note(d, start, time.Now(), err) }()
 	if manager := e.members.Load(); manager != nil && manager.ClaimsDestination(c.DstIP) {
 		up, err = e.dialOverlay(ctx, f)
 		return up, nil, policy.Decision{Reason: reasonOverlay}, nil, err
@@ -248,7 +251,12 @@ func (e *Engine) DialUDP(ctx context.Context, f Flow) (net.Conn, policy.Decision
 	case policy.TermDeny:
 		return nil, d, nil, deny(d)
 	case policy.TermExit:
+		start := time.Now()
 		conn, via, err := e.dialExit(ctx, d, "udp", dst, f.Src.Port())
+		// a plain datagram stream opens without an answer of the exit
+		if _, session := conn.(*msess.Conn); session || err != nil {
+			e.health.note(d, start, time.Now(), err)
+		}
 		return conn, d, via, err
 	}
 	conn, err := e.dialHere(ctx, d.Terminal, "udp", dst)

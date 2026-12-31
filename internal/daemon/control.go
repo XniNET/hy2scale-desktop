@@ -203,6 +203,7 @@ func (k *Control) Status() api.Status {
 	s.Capture.OnLoss, s.Capture.GuardInstalled = k.c.CaptureGuardStatus()
 	if s.State.State != client.StateOff && s.Capture.Scope != engine.ScopeMembers {
 		s.Capture.Rival = k.c.Rival()
+		s.Capture.ExitsDown = k.c.Engine().ExitsDown()
 	}
 	k.tmu.Lock()
 	s.Traffic = k.now

@@ -81,6 +81,7 @@ type Engine struct {
 	// geoOwned: geo is the client's store (UseGeoSet); the configuration's
 	// geoip paths are then not used
 	geoOwned atomic.Bool
+	health   exitHealth // how the exits answer
 
 	mu       sync.Mutex
 	gateways map[string]*gatewayState // by configured name
@@ -253,6 +254,7 @@ func (e *Engine) Reload(cfg *Config) error {
 		return err
 	}
 	old := e.cfg.Swap(cfg)
+	e.health.clear()
 	e.loadPolicy(cfg)
 	e.tree.Kick()
 	if old != nil {
