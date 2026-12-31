@@ -15,12 +15,12 @@
 package daemoncmd
 
 import (
-	"github.com/xninet/hy2scale-desktop/internal/selfupdate"
-	"github.com/xninet/hy2scale-desktop/internal/product"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/xninet/hy2scale-desktop/internal/product"
+	"github.com/xninet/hy2scale-desktop/internal/selfupdate"
 	"io"
 	"log"
 	"net/http"
@@ -30,9 +30,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xninet/hy2scale-desktop/internal/client"
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
-	"github.com/xninet/hy2scale-desktop/internal/engine"
+	"github.com/FrankoonG/hy2scale/clientkit/client"
+	"github.com/FrankoonG/hy2scale/clientkit/daemon"
+	"github.com/FrankoonG/hy2scale/clientkit/engine"
 	"github.com/xninet/hy2scale-desktop/internal/ipc"
 )
 

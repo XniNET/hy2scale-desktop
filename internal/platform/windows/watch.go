@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 )
 
 // coalesceDelay: changes arriving within this window after the first one

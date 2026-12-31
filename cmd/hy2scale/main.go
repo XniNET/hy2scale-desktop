@@ -20,9 +20,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FrankoonG/hy2scale/clientkit/api"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/xninet/hy2scale-desktop/internal/api"
 	"github.com/xninet/hy2scale-desktop/internal/ipc"
 	"github.com/xninet/hy2scale-desktop/internal/product"
 	"github.com/xninet/hy2scale-desktop/internal/uiserver"

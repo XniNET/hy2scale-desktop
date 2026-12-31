@@ -22,7 +22,7 @@ import (
 	"os/signal"
 	"strconv"
 
-	"github.com/xninet/hy2scale-desktop/internal/api"
+	"github.com/FrankoonG/hy2scale/clientkit/api"
 	"github.com/xninet/hy2scale-desktop/internal/ipc"
 	"go.yaml.in/yaml/v3"
 )

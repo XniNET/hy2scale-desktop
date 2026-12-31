@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 )
 
 const overlayNRPTPrefix = nrptPrefix + "overlay-"

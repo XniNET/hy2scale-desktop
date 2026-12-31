@@ -13,7 +13,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 	"golang.org/x/sys/unix"
 )
 

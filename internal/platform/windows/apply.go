@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 )
 
 const (

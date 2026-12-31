@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 	"github.com/ebitengine/purego"
-	"github.com/xninet/hy2scale-desktop/internal/platform"
 	"golang.org/x/sys/unix"
 )
 

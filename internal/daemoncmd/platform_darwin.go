@@ -1,7 +1,7 @@
 package daemoncmd
 
 import (
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 	"github.com/xninet/hy2scale-desktop/internal/platform/darwin"
 )
 

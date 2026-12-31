@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 )
 
 // MDNSResponder: mDNSResponder takes no part on point-to-point interfaces,

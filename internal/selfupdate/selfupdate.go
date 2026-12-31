@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/FrankoonG/hy2scale/clientkit/daemon"
 	"github.com/FrankoonG/hy2scale/core/mesh"
 	"github.com/FrankoonG/hy2scale/core/publist"
 	"github.com/FrankoonG/hy2scale/core/sockmark"
-	"github.com/xninet/hy2scale-desktop/internal/daemon"
 	"github.com/xninet/hy2scale-desktop/internal/product"
 	"github.com/xninet/hy2scale-desktop/internal/update"
 )

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/xninet/hy2scale-desktop/internal/platform"
+	"github.com/FrankoonG/hy2scale/clientkit/platform"
 	"github.com/xninet/hy2scale-desktop/internal/platform/windows"
 	"github.com/xninet/hy2scale-desktop/internal/wintundll"
 )
