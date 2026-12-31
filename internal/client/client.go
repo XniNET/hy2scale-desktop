@@ -82,6 +82,8 @@ type Client struct {
 	hostCheck hostConflicts
 	// tunAddrs: the addresses last given to the Tun (ownSource)
 	tunAddrs atomic.Pointer[[]netip.Addr]
+	// sentBackLog: when a connection sent back was last logged (Unix time)
+	sentBackLog atomic.Int64
 	// uplinkFam: the uplink's families, read at most every few seconds
 	uplinkFam uplinkFamilyCache
 	rival     rivalCache
