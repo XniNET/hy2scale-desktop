@@ -76,6 +76,7 @@ func ProgramIcon(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("appicon: path is not absolute")
 	}
+	path = installedProgram(path)
 	// an app of a package: the picture Windows shows for it
 	pkg, inPackage := packagedProgram(path)
 	if inPackage && pkg.name != "" {

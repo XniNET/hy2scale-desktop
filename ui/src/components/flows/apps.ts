@@ -66,3 +66,53 @@ export function groupApps(live: FlowInfo[], recent: FlowInfo[]): AppGroups {
 
 /** Whether an app has more to show than itself. */
 export const hasParts = (a: AppGroup): boolean => a.programs.length > 1 || (a.programs.length === 1 && a.programs[0].name !== a.name);
+
+/** A value of the app field as shown: a path by its program's name, a name as it is. */
+export function appLabel(value: string): string {
+  if (!/[\\/]/.test(value)) return value;
+  const parts = value.split(/[\\/]+/).filter(Boolean);
+  // a program inside a macOS bundle goes by its bundle
+  const bundle = parts.find((p) => /\.app$/i.test(p));
+  return (bundle ?? parts[parts.length - 1] ?? value).replace(/\.(exe|app)$/i, '');
+}
+
+/** A program that is only a part of its app: from the app's bundle or folder, or a web view. */
+function isPartOf(program?: string, app?: string): boolean {
+  if (!program || !app || /\.xpc\/|\\msedgewebview2\.exe$/i.test(program)) return true;
+  const root = /\.app$/i.test(app) ? `${app}/` : app.slice(0, Math.max(app.lastIndexOf('/'), app.lastIndexOf('\\')) + 1);
+  return program.toLowerCase().startsWith(root.toLowerCase());
+}
+
+const isPath = (v: string) => /[\\/]/.test(v);
+
+/** What makes two values the same app: a Windows store app's folder names its version, which an update changes. */
+export const appKey = (v: string): string =>
+  v.toLowerCase().replace(/(\\windowsapps\\[^\\_]+)_[^\\_]*_[^\\_]*_[^\\_]*(_[^\\_]+)(?=\\)/, '$1$2');
+
+export interface AppChoice { value: string; name: string; path?: string }
+
+/** The apps a rule can name: those seen, and its own values. */
+export function appChoices(apps: AppGroup[], values: string[]): AppChoice[] {
+  // one entry per app (it covers its parts), then the programs run under
+  // it that are something of their own (a command in a terminal)
+  const seen = new Map<string, AppChoice>();
+  const list = (path: string | undefined, name: string, label = name) => {
+    const value = path || name;
+    if (value && !seen.has(appKey(value))) seen.set(appKey(value), { value, name: label, path: path || undefined });
+  };
+  for (const a of apps) {
+    list(a.path, a.name);
+    for (const p of a.programs) if (!isPartOf(p.path, a.path)) list(p.path, p.name, `${a.name} › ${appLabel(p.name)}`);
+  }
+  // the rule's own values stay listed (chosen by hand, or not seen lately);
+  // one that names a seen app by an older version's path is that app
+  const taken = new Set<string>();
+  for (const v of values) {
+    const key = appKey(v);
+    const app = seen.get(key);
+    if (app && !taken.has(key)) app.value = v;
+    else if (!app || app.value !== v) seen.set(v.toLowerCase(), { value: v, name: app?.name ?? appLabel(v), path: app?.path ?? (isPath(v) ? v : undefined) });
+    taken.add(key);
+  }
+  return [...seen.values()];
+}

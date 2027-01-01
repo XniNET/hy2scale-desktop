@@ -5,6 +5,7 @@ package windows
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"image/png"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -72,6 +74,37 @@ func packageRoot(file string) (root, below string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+// installedProgram is file, or the same program of the version installed now
+// when file's package was updated since a rule named it: its folder's name
+// has the version.
+func installedProgram(file string) string {
+	root, below, ok := packageRoot(file)
+	if !ok {
+		return file
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		return file
+	}
+	apps, old := filepath.Split(root)
+	entries, err := os.ReadDir(apps)
+	if err != nil {
+		return file
+	}
+	was := strings.Split(old, "_")
+	found, newest := file, time.Time{}
+	for _, e := range entries {
+		is := strings.Split(e.Name(), "_")
+		if len(is) != 5 || !strings.EqualFold(is[0], was[0]) || !strings.EqualFold(is[4], was[4]) {
+			continue
+		}
+		program := filepath.Join(apps, e.Name(), below)
+		if st, err := os.Stat(program); err == nil && !st.IsDir() && (found == file || st.ModTime().After(newest)) {
+			found, newest = program, st.ModTime()
+		}
+	}
+	return found
 }
 
 // packagedProgram reads what file's package says of it, once per file: the
