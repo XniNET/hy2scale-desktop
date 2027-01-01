@@ -95,7 +95,7 @@ func checkGuardAttach() error {
 			lines := strings.Split(out, "\n")
 			out = strings.Join(slices.DeleteFunc(lines, func(line string) bool {
 				line = strings.TrimSpace(line)
-				return line == captureAnchor || line == oldAnchor
+				return line == captureAnchor || line == oldAnchor || !strings.Contains(entry.want, line) && emptyAnchor(line)
 			}), "\n")
 		}
 		if strings.Join(strings.Fields(out), " ") != strings.Join(strings.Fields(entry.want), " ") {
@@ -120,6 +120,17 @@ func checkGuardAttach() error {
 		return errors.New("capture guard: unsupported PF layout (-s states); set protection to Allow in Settings")
 	}
 	return nil
+}
+
+// emptyAnchor: nothing is in the anchor. What another program has emptied
+// keeps its name until the system starts again.
+func emptyAnchor(anchor string) bool {
+	for _, view := range []string{"rules", "nat", "dummynet", "Anchors"} {
+		if out, err := pf("", "-a", anchor, "-s", view); err != nil || strings.TrimSpace(out) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func lockGuard(dir string) (*os.File, error) {
