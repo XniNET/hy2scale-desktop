@@ -79,11 +79,14 @@ func (*plat) FindProcess(network string, local, remote netip.AddrPort) (platform
 // setOwner fills in the app p belongs to.
 func setOwner(p *platform.Process) {
 	p.App, p.AppPath = p.Name, p.Path
+	if p.Path != "" {
+		p.App = AppTitle(p.Path)
+	}
 	owner, service, ok := platform.WindowsOwner(uint32(p.PID), readProcess)
 	if !ok || owner.Path == "" {
 		return
 	}
-	p.App, p.AppPath = programName(owner.Path), owner.Path
+	p.App, p.AppPath = AppTitle(owner.Path), owner.Path
 	if service {
 		p.AppRoot = platform.WindowsAppRoot(owner.Path)
 	}

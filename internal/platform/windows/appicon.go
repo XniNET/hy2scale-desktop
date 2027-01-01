@@ -76,13 +76,20 @@ func ProgramIcon(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("appicon: path is not absolute")
 	}
+	// an app of a package: the picture Windows shows for it
+	pkg, inPackage := packagedProgram(path)
+	if inPackage && pkg.name != "" {
+		if logo := packageLogo(pkg); logo != nil {
+			return logo, nil
+		}
+	}
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
 	}
 	icon, err := extractIcon(p)
 	if errors.Is(err, errNoIcon) {
-		return nil, nil
+		return packageLogo(pkg), nil
 	}
 	if err != nil {
 		return nil, err
