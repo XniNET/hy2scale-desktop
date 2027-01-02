@@ -41,8 +41,8 @@ function MenuItems(p: CanvasMenuProps & { close: () => void }) {
       data-testid={`canvas-item-${e.key}`}
       onClick={act(() => p.onSelect(e.key))}
     >
-      <span className="hy-dd-check">{e.key === p.activeKey && <IconCheck size={14} />}</span>
       <span className="hy-topo-canvas-name">{e.label}</span>
+      <span className="hy-dd-check">{e.key === p.activeKey && <IconCheck size={14} />}</span>
     </button>
   );
   return (
@@ -99,8 +99,8 @@ export function TopoMenuButton({ label, title, testId, icon: Icon = IconLayers, 
 }
 
 /** A check item that keeps the menu open. */
-export function TopoMenuCheck({ checked, onChange, label, count, testId }: {
-  checked: boolean; onChange: (on: boolean) => void; label: string; count?: number; testId: string;
+export function TopoMenuCheck({ checked, onChange, label, testId }: {
+  checked: boolean; onChange: (on: boolean) => void; label: string; testId: string;
 }) {
   return (
     <button
@@ -111,9 +111,8 @@ export function TopoMenuCheck({ checked, onChange, label, count, testId }: {
       data-testid={testId}
       onClick={() => onChange(!checked)}
     >
-      <span className="hy-dd-check">{checked && <IconCheck size={14} />}</span>
       <span className="hy-topo-canvas-name">{label}</span>
-      {count !== undefined && <span className="hy-dd-meta">{count}</span>}
+      <span className="hy-dd-check">{checked && <IconCheck size={14} />}</span>
     </button>
   );
 }

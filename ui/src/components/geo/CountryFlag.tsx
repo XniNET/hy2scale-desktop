@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@hy2scale/ui';
 import type { GeoResult as GeoInfo } from '@/api';
+import { cloth, clothNow } from '@/utils/flagCloth';
 import { useGeo, hostOf, isIPLiteral } from './useGeo';
 
 // Flags of public addresses (hy2scale's CountryFlag), from the daemon's
@@ -51,12 +52,25 @@ export function GeoDetails({ ip, geo }: { ip?: string; geo: GeoInfo }) {
   if (geo.lat !== undefined && geo.lon !== undefined) rows.push([t('geo.coords'), `${geo.lat.toFixed(2)}, ${geo.lon.toFixed(2)}`]);
   return (
     <div className="geo-card" data-testid="geo-card">
-      {ip && <div className="geo-card-ip">{ip}</div>}
+      {/* a long IPv6 address breaks at a colon */}
+      {ip && <div className="geo-card-ip">{ip.split(':').map((x, i) => <Fragment key={i}>{i > 0 && <>:<wbr /></>}{x}</Fragment>)}</div>}
       {rows.map(([k, v]) => (
         <div className="geo-card-row" key={k}><span>{k}</span><span>{v}</span></div>
       ))}
     </div>
   );
+}
+
+/** The flag behind its card, in the upper right half: flat until its cloth is made. */
+function LargeFlag({ code, flat }: { code: string; flat: string }) {
+  const [src, setSrc] = useState(clothNow(code));
+  useEffect(() => {
+    let live = true;
+    const svg = flags?.[code];
+    if (!src && svg) cloth(code, svg).then((u) => live && setSrc(u), () => {});
+    return () => { live = false; };
+  }, [code, src]);
+  return <span className="geo-flag" aria-hidden><img src={src ?? flat} alt="" draggable={false} data-cloth={src ? true : undefined} /></span>;
 }
 
 /** The flag of a two-letter country code, with `geo` details on hover. */
@@ -76,7 +90,11 @@ export function CountryFlag({ code, ip, geo }: { code?: string; ip?: string; geo
   if (!src) return flags ? null : <span className="cflag cflag-wait" aria-hidden />;
   const img = <img className="cflag" src={src} alt={code} data-country={code} draggable={false} />;
   if (!geo) return <span title={countryName(code, i18n.language)}>{img}</span>;
-  return <Tooltip content={<GeoDetails ip={ip} geo={geo} />}>{img}</Tooltip>;
+  return (
+    <Tooltip content={<><LargeFlag code={code} flat={src} /><GeoDetails ip={ip} geo={geo} /></>}>
+      {img}
+    </Tooltip>
+  );
 }
 
 /** The flag of an address ("ip", "ip:port", "[v6]:port"); nothing when unknown. */
