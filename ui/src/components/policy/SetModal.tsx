@@ -7,7 +7,7 @@ import { useDialogInit } from '@/hooks/useFormInit';
 import { useSaveConfig, isSaveCancelled } from '@/hooks/useConfig';
 import { useExitTopology } from '@/components/exit';
 import FlowEditor from './FlowEditor';
-import { newSetId, setRefs, walkRules, type AnySet, type SetKind } from './shared';
+import { foldAll, foldsAt, newSetId, setRefs, walkRules, type AnySet, type Folds, type SetKind } from './shared';
 import { keepPrimary, scopeTarget, type Scope } from './groups';
 import { ContentActions } from '@/shell/ContentActions';
 import { useUnsaved } from '@/hooks/useLeaveGuard';
@@ -25,6 +25,10 @@ const VisualEditor = lazy(loadVisual);
 
 type Tab = 'flow' | 'visual' | 'config';
 interface Diag { from: number; to: number; message: string }
+
+// The flow's open entries, kept when the same set is loaded again (edits
+// reverted, a new set saved). By rule id, so another set's do not match.
+let kept: Folds = {};
 
 /** Every exit path the rules use (offered first when choosing one). */
 export function usedExitPaths(cfg: PolicyConfig | null | undefined): string[] {
@@ -77,6 +81,8 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
   const [name, setName] = useState('');
   const [rules, setRules] = useState<Rule[]>([]);
   const [def, setDef] = useState<End | undefined>(undefined);
+  const [folds, setFolds] = useState<Folds>({});
+  const fold = (patch: Folds) => setFolds((f) => ({ ...f, ...patch }));
   const [saving, setSaving] = useState(false);
   const [error, setErrorState] = useState<{ msg: string; path?: string } | null>(null);
   const [tab, setTab] = useState<Tab>('flow');
@@ -89,6 +95,8 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
     setName(editing?.name ?? '');
     setRules(editing ? editing.rules.map((r) => ({ ...r })) : []);
     setDef(editing?.default);
+    setFolds({ ...foldAll(editing?.rules ?? []), ...kept });
+    kept = {};
     setErrorState(null);
     setTab('flow');
     setDiags([]);
@@ -109,7 +117,7 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
   const names = useMemo(() => new Map([...(policy?.conditions || []), ...(policy?.policies || [])].map((s) => [s.id, s.name])), [policy]);
   const recent = useMemo(() => usedExitPaths(policy), [policy]);
   const refs = editing ? setRefs(policy, editing.id) : [];
-  const flowCtx = useMemo(() => ({ kind, cond: { conditions, geo }, policies: callable, recent }), [kind, conditions, geo, callable, recent]);
+  const flowCtx = useMemo(() => ({ kind, cond: { conditions, geo }, policies: callable, recent, names: { cond: names, policies: names } }), [kind, conditions, geo, callable, recent, names]);
 
   /** The config text as a flow; null (with the error shown) when it does not parse. */
   const parseText = async () => {
@@ -145,15 +153,16 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
     setTab(k as Tab);
   };
 
-  const submit = async () => {
+  /** True once saved; otherwise the reason is shown. */
+  const submit = async (): Promise<boolean> => {
     const nm = name.trim();
-    if (!nm) { setErrorState({ msg: t('policy.nameRequired') }); return; }
+    if (!nm) { setErrorState({ msg: t('policy.nameRequired') }); return false; }
     const same = (isPolicy ? policy?.policies : policy?.conditions) || [];
-    if (same.some((s) => s.name.trim() === nm && s.id !== editing?.id)) { setErrorState({ msg: t('policy.nameTaken') }); return; }
+    if (same.some((s) => s.name.trim() === nm && s.id !== editing?.id)) { setErrorState({ msg: t('policy.nameTaken') }); return false; }
     let body: { rules: Rule[]; default?: End } = { rules, default: def };
     if (tab === 'config') {
       const parsed = await parseText();
-      if (!parsed) return;
+      if (!parsed) return false;
       body = parsed;
     }
     setSaving(true);
@@ -176,9 +185,11 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
         if (!editing && firstPolicy) p.direct = set.id;
       });
       toast.success(t('policy.saved'));
+      if (!editing) kept = folds;
       onDone(savedId);
+      return true;
     } catch (e: unknown) {
-      if (isSaveCancelled(e) || (e instanceof ApiError && e.status === 409)) return; // declined, or reloaded (the caller was told)
+      if (isSaveCancelled(e) || (e instanceof ApiError && e.status === 409)) return false; // declined, or reloaded (the caller was told)
       const raw = String((e as Error)?.message || e);
       const at = setError(raw, kind, index);
       const msg = at?.msg ?? raw;
@@ -190,7 +201,9 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
         setErrorState({ msg: t('policy.yamlSyntax', { line: loc.line, msg }) });
       } else {
         setErrorState({ msg, path: at?.path });
+        if (at) fold(foldsAt(body.rules, at.path));
       }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -238,7 +251,7 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
           ]} />
       </div>
       {tab === 'flow' ? (
-        <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef} ctx={flowCtx} />
+        <FlowEditor rules={rules} onRules={setRules} def={def} onDef={setDef} ctx={flowCtx} folds={folds} onFolds={fold} />
       ) : tab === 'visual' ? (
         <Suspense fallback={<div className="pvis-loading" />}>
           <VisualEditor rules={rules} onRules={setRules} def={def} onDef={setDef} ctx={flowCtx}
@@ -259,8 +272,8 @@ function useSetEditor({ open, kind, editing, policy, geo, scope = '', onDone, fi
   );
   const del = editing ? <Button variant="danger" onClick={remove} data-testid="set-delete">{t('app.delete')}</Button> : null;
   const saveBtn = <Button variant="primary" onClick={submit} loading={saving} disabled={!dirty} data-testid="set-save">{t('app.save')}</Button>;
-  const revert = () => setLoaded((n) => n + 1);
-  return { title, body, del, saveBtn, revert, dirty };
+  const revert = () => { kept = folds; setLoaded((n) => n + 1); };
+  return { title, body, del, saveBtn, submit, revert, dirty };
 }
 
 /** The set in a dialog (tabs layout). */
@@ -281,12 +294,12 @@ export default function SetModal({ open, onClose, animateFrom, ...rest }: Omit<E
 export function SetPane({ head, ...rest }: Omit<EditorProps, 'open'> & { head?: ReactNode }) {
   const { t } = useTranslation();
   const ed = useSetEditor({ ...rest, open: true, fill: true });
-  useUnsaved(ed.dirty);
+  useUnsaved(ed.dirty, { save: ed.submit, revert: ed.revert });
   // the set's own actions sit in the content's bar
   return (
     <>
       <Card title={ed.title}>{ed.body}</Card>
-      <ContentActions>{head}{ed.del}<Button size="sm" onClick={ed.revert} disabled={!ed.dirty} data-testid="set-revert">{t('policy.revert')}</Button>{ed.saveBtn}</ContentActions>
+      <ContentActions>{head}{ed.del}<Button size="sm" onClick={ed.revert} disabled={!ed.dirty} data-testid="set-revert">{t('app.revert')}</Button>{ed.saveBtn}</ContentActions>
     </>
   );
 }

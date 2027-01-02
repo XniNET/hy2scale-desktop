@@ -144,6 +144,7 @@ export const IconGlobe = icon('globe', <>
 // ---- chevrons / marks ----
 export const IconChevronDown = icon('chevron-down', <path d="m6 9 6 6 6-6" />);
 export const IconChevronRight = icon('chevron-right', <path d="m9 18 6-6-6-6" />);
+export const IconArrowRight = icon('arrow-right', <><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></>);
 export const IconChevronLeft = icon('chevron-left', <path d="m15 18-6-6 6-6" />);
 export const IconChevronUp = icon('chevron-up', <path d="m18 15-6-6-6 6" />);
 export const IconChevronsUpDown = icon('chevrons-up-down', <><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></>);

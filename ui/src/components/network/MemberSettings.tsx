@@ -54,7 +54,7 @@ export function MemberSettingsModal({ n, m, tab: initialTab = 'paths', onClose }
       footer={<>
         <span className="spacer" />
         {dirty && <>
-          <Button onClick={revert} disabled={busy} data-testid="member-settings-revert">{t('policy.revert')}</Button>
+          <Button onClick={revert} disabled={busy} data-testid="member-settings-revert">{t('app.revert')}</Button>
           <Button variant="primary" onClick={save} loading={busy} disabled={stuck === tab} data-testid="member-settings-save">{t('app.save')}</Button>
         </>}
         <Button onClick={close} data-testid="member-settings-close">{t('app.close')}</Button>

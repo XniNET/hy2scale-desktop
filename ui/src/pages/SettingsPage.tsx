@@ -30,25 +30,27 @@ export default function SettingsPage() {
   // every part's edits are saved, or put back, together from the dock
   const forms: DockForm[] = [general.dock, network.dock, relay.dock];
   const dirty = forms.some((f) => f.dirty);
-  useUnsaved(dirty);
   const invalid = forms.some((f) => f.dirty && f.invalid);
   const [saving, setSaving] = useState(false);
-  const saveAll = async () => {
-    if (!dirty || invalid || saving) return;
+  const saveAll = async (): Promise<boolean> => {
+    if (!dirty || invalid || saving) return false;
     setSaving(true);
     try {
       for (const f of forms) if (f.dirty) await f.save();
       toast.success(t('settings.saved'));
+      return true;
     } catch (e) {
       toast.error(String((e as Error).message || e));
+      return false;
     } finally {
       setSaving(false);
     }
   };
   const revertAll = () => forms.forEach((f) => f.dirty && f.revert());
+  useUnsaved(dirty, { save: invalid ? undefined : saveAll, revert: revertAll });
   const dock = (
     <ActionDock open={dirty || saving} label={t('settings.unsaved')} testId="settings-dock">
-      <Button onClick={revertAll} disabled={saving} data-testid="settings-revert">{t('settings.revert')}</Button>
+      <Button onClick={revertAll} disabled={saving} data-testid="settings-revert">{t('app.revert')}</Button>
       <Button variant="primary" onClick={saveAll} loading={saving} disabled={invalid} data-testid="settings-save">{t('app.save')}</Button>
     </ActionDock>
   );
@@ -83,7 +85,7 @@ export default function SettingsPage() {
     <TabbedPage title={t('nav.settings')} tabs={parts} onTab={setTab} />
     {shown.length > 0 && (
       <ContentActions>
-        <Button size="sm" onClick={() => shown.forEach((f) => f.dirty && f.revert())} disabled={!tabDirty || saving} data-testid="settings-revert">{t('settings.revert')}</Button>
+        <Button size="sm" onClick={() => shown.forEach((f) => f.dirty && f.revert())} disabled={!tabDirty || saving} data-testid="settings-revert">{t('app.revert')}</Button>
         <Button size="sm" variant="primary" onClick={saveTab} loading={saving} disabled={!tabDirty || tabInvalid} data-testid="settings-save">{t('app.save')}</Button>
       </ContentActions>
     )}
